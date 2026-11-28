@@ -11,6 +11,7 @@ set -uo pipefail
 RUNTIME="${XDG_RUNTIME_DIR:-/tmp}"
 PID_FILE="$RUNTIME/dotfiles-record.pid"
 LOG_FILE="$RUNTIME/dotfiles-record.log"
+COMBO_FILE="$RUNTIME/dotfiles-record-combo"
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/record.conf"
 
 MODE=region
@@ -67,16 +68,23 @@ output_dir() {
 }
 
 # List available monitors from hyprctl for mode=monitor.
-# Output: one line per monitor "name|description" (e.g. "DP-1|LG UltraSharp").
+# Parses the text output of "hyprctl monitors".
+# Output: one line per monitor "name|description" (e.g. "HDMI-A-2|Philips ...").
 list_monitors() {
     have hyprctl || return 1
     hyprctl monitors 2>/dev/null | awk '
-        /^Monitor/ {
+        /^Monitor / {
             if (name != "") print name "|" desc
-            name = ""; desc = ""
+            # Extract monitor name: "Monitor HDMI-A-2 (ID 0):" -> "HDMI-A-2"
+            sub(/^Monitor /, "")
+            sub(/ .*$/, "")
+            name = $0
+            desc = ""
         }
-        /^Monitor .*Name:/ { sub(/^Monitor .*Name:[[:space:]]*/, ""); name = $0 }
-        /^Monitor .*Description:/ { sub(/^Monitor .*Description:[[:space:]]*/, ""); desc = $0 }
+        /^[[:space:]]+description:/ {
+            sub(/^[[:space:]]+description:[[:space:]]*/, "")
+            desc = $0
+        }
         END { if (name != "") print name "|" desc }
     '
 }
@@ -96,26 +104,40 @@ pick_monitor() {
 
     # Map the displayed description back to the monitor name
     local selected_name=""
-    while IFS='|' read -r name desc; do
-        if [[ "${desc:-$name}" == "$choice" ]]; then
-            selected_name="$name"
+    while IFS='|' read -r mname mdesc; do
+        if [[ "${mdesc:-$mname}" == "$choice" ]]; then
+            selected_name="$mname"
             break
         fi
     done <<<"$monitor_list"
     [[ -n $selected_name ]] || return 1
 
-    # Get geometry from hyprctl JSON using portable parsing (no grep -oP).
+    # Get geometry from hyprctl text output for the selected monitor.
+    # Format: "Monitor NAME (ID N):\n\tWxH@R at XxY"
     local geo
-    geo="$(hyprctl monitors -j 2>/dev/null)"
-    local x y w h
-    x="$(echo "$geo" | sed -n 's/.*"x"\s*:\s*\([0-9]*\).*/\1/p' | tail -1)"
-    y="$(echo "$geo" | sed -n 's/.*"y"\s*:\s*\([0-9]*\).*/\1/p' | tail -1)"
-    w="$(echo "$geo" | sed -n 's/.*"width"\s*:\s*\([0-9]*\).*/\1/p' | tail -1)"
-    h="$(echo "$geo" | sed -n 's/.*"height"\s*:\s*\([0-9]*\).*/\1/p' | tail -1)"
-    if [[ -z $x || -z $y || -z $w || -z $h ]]; then
-        die "cannot parse monitor geometry (try region mode)"
-    fi
-    printf '%s,%s %sx%s' "$x" "$y" "$w" "$h"
+    geo="$(hyprctl monitors 2>/dev/null)"
+    local in_monitor=0 x y w h
+    while IFS= read -r line; do
+        if [[ "$line" =~ ^Monitor[[:space:]]+${selected_name}[[:space:]] ]]; then
+            in_monitor=1
+            continue
+        fi
+        if (( in_monitor )); then
+            local geo_re='^[[:space:]]+([0-9]+)x([0-9]+)@[^ ]+ at ([0-9]+)x([0-9]+)$'
+            if [[ "$line" =~ $geo_re ]]; then
+                w="${BASH_REMATCH[1]}"
+                h="${BASH_REMATCH[2]}"
+                x="${BASH_REMATCH[3]}"
+                y="${BASH_REMATCH[4]}"
+                printf '%s,%s %sx%s' "$x" "$y" "$w" "$h"
+                return 0
+            elif [[ "$line" =~ ^Monitor[[:space:]] ]]; then
+                # Moved to next monitor without finding geometry
+                break
+            fi
+        fi
+    done <<<"$geo"
+    die "cannot parse geometry for $selected_name (try region mode)"
 }
 
 audio_args() {
@@ -152,8 +174,8 @@ audio_args() {
                     2>/dev/null || true)"
                 if [[ -n $combo ]]; then
                     printf -- '-a%s.monitor\n' "dotfiles-rec-combo"
-                    # Clean up the combo sink on exit
-                    trap 'pactl unload-module "$combo" 2>/dev/null' EXIT
+                    # Write combo module ID for cleanup in stop()
+                    printf '%s\n' "$combo" >"$COMBO_FILE"
                     return 0
                 fi
             fi
@@ -265,6 +287,15 @@ stop() {
         kill -0 "$pid" 2>/dev/null || break
         sleep 0.1
     done
+
+    # Clean up combined audio sink if it was created
+    if [[ -r $COMBO_FILE ]]; then
+        local combo_id
+        combo_id="$(cat "$COMBO_FILE")"
+        pactl unload-module "$combo_id" 2>/dev/null || true
+        rm -f -- "$COMBO_FILE"
+    fi
+
     rm -f -- "$PID_FILE"
     notify "Recording saved: $file"
     printf '%s\n' "$file"
