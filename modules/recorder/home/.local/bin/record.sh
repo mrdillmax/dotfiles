@@ -104,14 +104,17 @@ pick_monitor() {
     done <<<"$monitor_list"
     [[ -n $selected_name ]] || return 1
 
-    # Get geometry from hyprctl JSON (works without jq)
+    # Get geometry from hyprctl JSON using portable parsing (no grep -oP).
     local geo
-    geo="$(hyprctl monitors -j 2>/dev/null | grep -E '"(name|x|y|width|height)"' | tr '\n' ' ')"
+    geo="$(hyprctl monitors -j 2>/dev/null)"
     local x y w h
-    x="$(echo "$geo" | grep -oP '"x"\s*:\s*\K[0-9]+')"
-    y="$(echo "$geo" | grep -oP '"y"\s*:\s*\K[0-9]+')"
-    w="$(echo "$geo" | grep -oP '"width"\s*:\s*\K[0-9]+')"
-    h="$(echo "$geo" | grep -oP '"height"\s*:\s*\K[0-9]+')"
+    x="$(echo "$geo" | sed -n 's/.*"x"\s*:\s*\([0-9]*\).*/\1/p' | tail -1)"
+    y="$(echo "$geo" | sed -n 's/.*"y"\s*:\s*\([0-9]*\).*/\1/p' | tail -1)"
+    w="$(echo "$geo" | sed -n 's/.*"width"\s*:\s*\([0-9]*\).*/\1/p' | tail -1)"
+    h="$(echo "$geo" | sed -n 's/.*"height"\s*:\s*\([0-9]*\).*/\1/p' | tail -1)"
+    if [[ -z $x || -z $y || -z $w || -z $h ]]; then
+        die "cannot parse monitor geometry (try region mode)"
+    fi
     printf '%s,%s %sx%s' "$x" "$y" "$w" "$h"
 }
 
@@ -136,14 +139,26 @@ audio_args() {
             fi
             ;;
         both)
-            have pactl && source="$(pactl get-default-source 2>/dev/null || true)"
-            have pactl && sink="$(pactl get-default-sink 2>/dev/null || true)"
-            [[ -n $source ]] && printf -- '-a%s\n' "$source"
-            if [[ -n $sink ]]; then
-                printf -- '-a%s.monitor\n' "$sink"
-            elif [[ -z $source ]]; then
-                printf -- '-a\n'
+            # wf-recorder accepts only one -a flag. Combine mic+system
+            # into a virtual sink so both are captured.
+            have pactl || { printf -- '-a\n'; return 0; }
+            source="$(pactl get-default-source 2>/dev/null || true)"
+            sink="$(pactl get-default-sink 2>/dev/null || true)"
+            if [[ -n $source && -n $sink ]]; then
+                local combo
+                combo="$(pactl load-module module-combine-sink \
+                    sink_name=dotfiles-rec-combo \
+                    slaves="$sink,$source" \
+                    2>/dev/null || true)"
+                if [[ -n $combo ]]; then
+                    printf -- '-a%s.monitor\n' "dotfiles-rec-combo"
+                    # Clean up the combo sink on exit
+                    trap 'pactl unload-module "$combo" 2>/dev/null' EXIT
+                    return 0
+                fi
             fi
+            # Fallback: system audio only
+            [[ -n $sink ]] && printf -- '-a%s.monitor\n' "$sink" || printf -- '-a\n'
             ;;
     esac
 }
@@ -169,7 +184,7 @@ recorder_args() {
         printf -- '-g\n%s\n' "$region"
     fi
     printf -- '-f\n%s\n' "$file"
-    printf -- '-c\nlibx264\n-p\npix_fmt=yuv420p,color_range=pc,colorspace=bt709\n-r\n%s\n' "$FPS"
+    printf -- '-c\nlibx264\n-p\npix_fmt=yuv444p,color_range=pc,colorspace=bt709\n-r\n%s\n' "$FPS"
     ((NO_DMABUF)) && printf -- '--no-dmabuf\n'
     while IFS= read -r device; do
         [[ -n $device ]] && printf '%s\n' "$device"
@@ -177,11 +192,13 @@ recorder_args() {
 }
 
 spawn() {
-    local region="$1" file="$2" mode="$3"
+    local region="$1" file="$2" audio_mode="$3"
     local -a args=()
-    mapfile -t args < <(recorder_args "$mode" "$region" "$file")
+    mapfile -t args < <(recorder_args "$audio_mode" "$region" "$file")
     : >"$LOG_FILE" 2>/dev/null || true
-    wf-recorder "${args[@]}" >"$LOG_FILE" 2>&1 &
+    # Log the command for debugging
+    printf 'wf-recorder %s\n' "${args[*]}" >>"$LOG_FILE"
+    wf-recorder "${args[@]}" >>"$LOG_FILE" 2>&1 &
     pid=$!
 }
 
