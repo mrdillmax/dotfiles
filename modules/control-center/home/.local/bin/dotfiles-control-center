@@ -552,6 +552,8 @@ nightlight_toggle() {
 nightlight_temp_page() {
     local current choice value
     current="$(nightlight.sh get temperature 2>/dev/null || printf '4000')"
+    # Guard against corrupted state (e.g. manual edit with non-numeric value)
+    [[ $current =~ ^[0-9]+$ ]] || current=4000
     local -a presets=(1000 1500 2000 2500 3000 3500 4000 4500 5000 5500 6000 6500 7500 8500 10000)
     local -a rows=()
     for p in "${presets[@]}"; do

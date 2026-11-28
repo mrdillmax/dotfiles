@@ -228,6 +228,45 @@ else
 fi
 
 (
+    # shellcheck disable=SC2329 # subshell override, rofi cancelled
+    : >"$stub/nightlight.calls"  # clear calls from previous test
+    pick_icon() {
+        return 1
+    }
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/nightlight-notify"; }
+    nightlight_temp_page
+)
+if ! grep -q 'temp ' "$stub/nightlight.calls"; then
+    pass "nightlight_temp_page exits cleanly on rofi cancel"
+else
+    fail "temp was called after cancel: $(cat "$stub/nightlight.calls")"
+fi
+
+(
+    # shellcheck disable=SC2329 # subshell override, nightlight.sh fails
+    pick_icon() {
+        printf '5000 K'
+        return 0
+    }
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/nightlight-notify"; }
+    # Override nightlight.sh to fail on temp
+    # shellcheck disable=SC2329 # subshell override, called by nightlight_temp_page
+    nightlight.sh() {
+        [[ "$1" == "temp" ]] && return 1
+        # shellcheck disable=SC2120
+        :
+    }
+    nightlight_temp_page
+)
+if grep -q 'Could not set temperature' "$stub/nightlight-notify"; then
+    pass "nightlight_temp_page shows error on temp failure"
+else
+    fail "no error notification on temp failure: $(cat "$stub/nightlight-notify")"
+fi
+
+(
     # shellcheck disable=SC2329 # called by menu_page
     pick_icon() {
         printf '%s\n' "$@" >"$stub/menu-rows"
