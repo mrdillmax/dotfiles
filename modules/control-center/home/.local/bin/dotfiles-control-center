@@ -581,7 +581,7 @@ nightlight_page() {
         case "$schedule" in
             times) schedule_label="Fixed times" ;;
             sun) schedule_label="Sunset to sunrise" ;;
-            *) schedule_label="Off" ;;
+            *) schedule_label="Disable" ;;
         esac
         choice="$(pick_icon "Night light" \
             $'\uf185|'"$(nightlight_label)" \
@@ -596,13 +596,13 @@ nightlight_page() {
                 ;;
             Schedule:*)
                 mode="$(pick_icon "Night light schedule" \
-                    $'\uf00d|Off' \
-                    $'\uf017|Fixed times' \
-                    $'\uf185|Sunset to sunrise')" || continue
+                    $'\uf00d|Disable' \
+                    $'\uf0e6|Enable (Fixed times)' \
+                    $'\uf0e6|Enable (Sunset to sunrise)')" || continue
                 case "$mode" in
-                    Off) nightlight.sh schedule off ;;
-                    "Fixed times") nightlight.sh schedule times ;;
-                    "Sunset to sunrise") nightlight.sh schedule sun ;;
+                    Disable) nightlight.sh schedule off ;;
+                    "Enable (Fixed times)") nightlight.sh schedule times ;;
+                    "Enable (Sunset to sunrise)") nightlight.sh schedule sun ;;
                 esac
                 ;;
             "On at:"*)
