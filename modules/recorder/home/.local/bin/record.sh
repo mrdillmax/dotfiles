@@ -113,7 +113,7 @@ running() {
 recorder_args() {
     local mode="$1" region="$2" file="$3" device
     printf -- '-g\n%s\n-f\n%s\n' "$region" "$file"
-    printf -- '-c\nlibx264\n-x\nyuv420p\n-r\n%s\n' "$FPS"
+    printf -- '-c\nlibx264\n-p\npix_fmt=yuv420p,color_range=pc,colorspace=bt709\n-r\n%s\n' "$FPS"
     ((NO_DMABUF)) && printf -- '--no-dmabuf\n'
     while IFS= read -r device; do
         [[ -n $device ]] && printf '%s\n' "$device"
