@@ -228,8 +228,8 @@ else
 fi
 
 (
-    # shellcheck disable=SC2329 # subshell override, rofi cancelled
     : >"$stub/nightlight.calls"  # clear calls from previous test
+    # shellcheck disable=SC2329 # subshell override, called by nightlight_temp_page
     pick_icon() {
         return 1
     }

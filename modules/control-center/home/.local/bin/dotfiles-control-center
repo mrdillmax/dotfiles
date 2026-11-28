@@ -550,6 +550,7 @@ nightlight_toggle() {
 }
 
 nightlight_temp_page() {
+    # Reachability: only called from nightlight_page, which checks have nightlight.sh
     local current choice value
     current="$(nightlight.sh get temperature 2>/dev/null || printf '4000')"
     # Guard against corrupted state (e.g. manual edit with non-numeric value)
