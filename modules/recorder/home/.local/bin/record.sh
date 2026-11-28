@@ -2,7 +2,8 @@
 # Screen recorder built on wf-recorder.
 #
 # Settings live in ~/.config/dotfiles/record.conf (written by the control
-# center): audio mode, frame rate and an optional output directory.
+# center): capture mode, audio mode, frame rate and an optional output
+# directory.
 #
 # Usage: record.sh start|stop|toggle|status
 set -uo pipefail
@@ -12,6 +13,7 @@ PID_FILE="$RUNTIME/dotfiles-record.pid"
 LOG_FILE="$RUNTIME/dotfiles-record.log"
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/record.conf"
 
+MODE=region
 AUDIO=system
 FPS=60
 NO_DMABUF=0
@@ -33,10 +35,11 @@ load_config() {
     local key value
     while IFS='=' read -r key value; do
         case "$key" in
-            AUDIO)    AUDIO="$value" ;;
-            FPS)      FPS="$value" ;;
+            MODE)      MODE="$value" ;;
+            AUDIO)     AUDIO="$value" ;;
+            FPS)       FPS="$value" ;;
             NO_DMABUF) NO_DMABUF="$value" ;;
-            OUTPUT)   OUTPUT="$value" ;;
+            OUTPUT)    OUTPUT="$value" ;;
         esac
     done <"$CONFIG"
 }
@@ -61,6 +64,55 @@ output_dir() {
     else
         printf '%s/Recordings' "$(videos_dir)"
     fi
+}
+
+# List available monitors from hyprctl for mode=monitor.
+# Output: one line per monitor "name|description" (e.g. "DP-1|LG UltraSharp").
+list_monitors() {
+    have hyprctl || return 1
+    hyprctl monitors 2>/dev/null | awk '
+        /^Monitor/ {
+            if (name != "") print name "|" desc
+            name = ""; desc = ""
+        }
+        /^Monitor .*Name:/ { sub(/^Monitor .*Name:[[:space:]]*/, ""); name = $0 }
+        /^Monitor .*Description:/ { sub(/^Monitor .*Description:[[:space:]]*/, ""); desc = $0 }
+        END { if (name != "") print name "|" desc }
+    '
+}
+
+# Present monitors to the user via pick_icon. Returns the wf-recorder region
+# string (x,y WxH) for the selected monitor.
+pick_monitor() {
+    local monitor_list="$1"
+    local -a specs=()
+    while IFS='|' read -r name desc; do
+        specs+=($'\uf185|'"${desc:-$name}")
+    done <<<"$monitor_list"
+
+    local choice
+    choice="$(pick_icon "Monitor" "${specs[@]}")" || return 1
+    [[ -n $choice ]] || return 1
+
+    # Map the displayed description back to the monitor name
+    local selected_name=""
+    while IFS='|' read -r name desc; do
+        if [[ "${desc:-$name}" == "$choice" ]]; then
+            selected_name="$name"
+            break
+        fi
+    done <<<"$monitor_list"
+    [[ -n $selected_name ]] || return 1
+
+    # Get geometry from hyprctl JSON (works without jq)
+    local geo
+    geo="$(hyprctl monitors -j 2>/dev/null | grep -E '"(name|x|y|width|height)"' | tr '\n' ' ')"
+    local x y w h
+    x="$(echo "$geo" | grep -oP '"x"\s*:\s*\K[0-9]+')"
+    y="$(echo "$geo" | grep -oP '"y"\s*:\s*\K[0-9]+')"
+    w="$(echo "$geo" | grep -oP '"width"\s*:\s*\K[0-9]+')"
+    h="$(echo "$geo" | grep -oP '"height"\s*:\s*\K[0-9]+')"
+    printf '%s,%s %sx%s' "$x" "$y" "$w" "$h"
 }
 
 audio_args() {
@@ -109,15 +161,19 @@ running() {
     kill -0 "$pid" 2>/dev/null
 }
 
-# Build the argument list for one attempt. $1 is the audio mode.
+# Build the argument list for one attempt. $1 is the audio mode, $2 is the
+# capture region (or empty for full-screen modes).
 recorder_args() {
-    local mode="$1" region="$2" file="$3" device
-    printf -- '-g\n%s\n-f\n%s\n' "$region" "$file"
+    local audio_mode="$1" region="$2" file="$3" device
+    if [[ -n $region ]]; then
+        printf -- '-g\n%s\n' "$region"
+    fi
+    printf -- '-f\n%s\n' "$file"
     printf -- '-c\nlibx264\n-p\npix_fmt=yuv420p,color_range=pc,colorspace=bt709\n-r\n%s\n' "$FPS"
     ((NO_DMABUF)) && printf -- '--no-dmabuf\n'
     while IFS= read -r device; do
         [[ -n $device ]] && printf '%s\n' "$device"
-    done < <(audio_args "$mode")
+    done < <(audio_args "$audio_mode")
 }
 
 spawn() {
@@ -131,14 +187,32 @@ spawn() {
 
 start() {
     running && die "already recording ($file)"
-    have slurp || die "slurp is not installed"
     have wf-recorder || die "wf-recorder is not installed"
 
     load_config
 
-    local region dir
-    region="$(slurp)" || die "region selection cancelled"
-    [[ -n $region ]] || die "region selection cancelled"
+    local region="" dir
+    case "$MODE" in
+        region)
+            have slurp || die "slurp is not installed"
+            region="$(slurp)" || die "region selection cancelled"
+            [[ -n $region ]] || die "region selection cancelled"
+            ;;
+        monitor)
+            have hyprctl || die "hyprctl is not installed"
+            local monitor_list monitor_choice
+            monitor_list="$(list_monitors)" || die "cannot list monitors"
+            [[ -n $monitor_list ]] || die "no monitors found"
+            monitor_choice="$(pick_monitor "$monitor_list")" || die "monitor selection cancelled"
+            region="$monitor_choice"
+            ;;
+        desktop|"")
+            # Full virtual-desktop capture: no -g flag needed.
+            ;;
+        *)
+            die "unknown capture mode: $MODE"
+            ;;
+    esac
 
     dir="$(output_dir)"
     mkdir -p "$dir" || die "cannot create $dir"

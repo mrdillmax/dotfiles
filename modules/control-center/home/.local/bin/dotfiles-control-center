@@ -1420,9 +1420,11 @@ sound_page() {
     fi
 }
 
-# Recorder settings: audio source, frame rate and destination. The values
-# live in ~/.config/dotfiles/record.conf, which record.sh reads on start.
+# Recorder settings: capture mode, audio source, frame rate and destination.
+# The values live in ~/.config/dotfiles/record.conf, which record.sh reads
+# on start.
 record_config_values() {
+    REC_MODE=region
     REC_AUDIO=system
     REC_FPS=60
     REC_OUTPUT=""
@@ -1430,9 +1432,10 @@ record_config_values() {
     [[ -r $file ]] || return 0
     while IFS='=' read -r key value; do
         case "$key" in
-            AUDIO) REC_AUDIO="$value" ;;
-            FPS) REC_FPS="$value" ;;
-            OUTPUT) REC_OUTPUT="$value" ;;
+            MODE)    REC_MODE="$value" ;;
+            AUDIO)   REC_AUDIO="$value" ;;
+            FPS)     REC_FPS="$value" ;;
+            OUTPUT)  REC_OUTPUT="$value" ;;
         esac
     done <"$file"
 }
@@ -1441,6 +1444,7 @@ record_save() {
     local file="$CONFIG_HOME/dotfiles/record.conf"
     mkdir -p "$(dirname "$file")" 2>/dev/null || return 1
     {
+        printf 'MODE=%s\n' "$REC_MODE"
         printf 'AUDIO=%s\n' "$REC_AUDIO"
         printf 'FPS=%s\n' "$REC_FPS"
         printf 'OUTPUT=%s\n' "$REC_OUTPUT"
@@ -1453,13 +1457,35 @@ record_page() {
         record_config_values
         local output_label="${REC_OUTPUT:-default (XDG Videos/Recordings)}"
         local audio_label="$REC_AUDIO"
+        local mode_label
+        case "$REC_MODE" in
+            region)    mode_label="Region (slurp)" ;;
+            monitor)   mode_label="Monitor" ;;
+            desktop)   mode_label="Virtual desktop" ;;
+            *)         mode_label="$REC_MODE" ;;
+        esac
         local -a specs=(
+            $'\uf128|Capture: '"$mode_label"
             $'\uf131|Audio: '"$audio_label"
             $'\uf017|Frame rate: '"$REC_FPS"
             $'\uf07b|Output folder: '"$output_label"
         )
         choice="$(pick_icon "Recording" "${specs[@]}")" || return 0
         case "$choice" in
+            "Capture:"*)
+                local mode_choice
+                mode_choice="$(pick_icon "Capture mode" \
+                    $'\uf03c|Region (slurp)' \
+                    $'\uf185|Monitor' \
+                    $'\uf108|Virtual desktop')" || continue
+                case "$mode_choice" in
+                    "Region (slurp)")    REC_MODE=region ;;
+                    Monitor)             REC_MODE=monitor ;;
+                    "Virtual desktop")   REC_MODE=desktop ;;
+                    *) continue ;;
+                esac
+                record_save && notify "Recording capture: $REC_MODE"
+                ;;
             "Audio:"*)
                 local audio_choice
                 audio_choice="$(pick_icon "Audio source" \
