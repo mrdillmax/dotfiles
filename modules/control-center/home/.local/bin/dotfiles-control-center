@@ -549,6 +549,28 @@ nightlight_toggle() {
     fi
 }
 
+nightlight_temp_page() {
+    local current choice value
+    current="$(nightlight.sh get temperature 2>/dev/null || printf '4000')"
+    local -a presets=(1000 1500 2000 2500 3000 3500 4000 4500 5000 5500 6000 6500 7500 8500 10000)
+    local -a rows=()
+    for p in "${presets[@]}"; do
+        if (( p == current )); then
+            rows+=($'\uf00d|'"${p} K (current)")
+        else
+            rows+=($'\uf096|'"${p} K")
+        fi
+    done
+    choice="$(pick_icon "Night light temperature" "${rows[@]}")" || return 0
+    [[ -n $choice ]] || return 0
+    value="${choice%% *}"
+    if nightlight.sh temp "$value" >/dev/null 2>&1; then
+        notify "Night light temperature: ${value} K"
+    else
+        notify "Could not set temperature to ${value} K"
+    fi
+}
+
 nightlight_page() {
     local choice mode value schedule schedule_label
     while :; do
@@ -563,7 +585,8 @@ nightlight_page() {
             $'\uf073|Schedule: '"$schedule_label" \
             $'\uf017|On at: '"$(nightlight.sh get on-time 2>/dev/null)" \
             $'\uf017|Off at: '"$(nightlight.sh get off-time 2>/dev/null)" \
-            $'\uf041|Location: '"$(nightlight.sh get location 2>/dev/null)")" || return 0
+            $'\uf041|Location: '"$(nightlight.sh get location 2>/dev/null)" \
+            $'\uf1cb|Temperature: '"$(nightlight.sh get temperature 2>/dev/null || printf '4000') K")" || return 0
         case "$choice" in
             "Enable night light"|"Disable night light")
                 nightlight_toggle
@@ -605,6 +628,9 @@ nightlight_page() {
                 else
                     notify "Use latitude,longitude such as 50.45,30.52"
                 fi
+                ;;
+            Temperature:*)
+                nightlight_temp_page
                 ;;
             "") return 0 ;;
         esac

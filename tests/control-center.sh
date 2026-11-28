@@ -169,7 +169,9 @@ case "$1" in
         on-time) echo 18:00 ;;
         off-time) echo 07:00 ;;
         location) echo 50.45,30.52 ;;
+        temperature) echo 4000 ;;
     esac ;;
+    temp) ;;
 esac
 ' "$stub" >"$stub/nightlight.sh"
 chmod +x "$stub/nightlight.sh"
@@ -191,6 +193,38 @@ if grep -q 'hyprsunset is not installed' "$stub/nightlight-error" 2>/dev/null; t
     pass "a failed night light toggle reports the helper's reason"
 else
     fail "the toggle failure reason was hidden"
+fi
+
+(
+    # shellcheck disable=SC2329 # called by nightlight_page
+    pick_icon() {
+        printf '%s\n' "$@" >"$stub/nightlight-rows"
+        return 1
+    }
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/nightlight-notify"; }
+    nightlight_page
+)
+if grep -q 'Temperature:' "$stub/nightlight-rows"; then
+    pass "nightlight page lists the Temperature row"
+else
+    fail "nightlight page misses Temperature: $(cat "$stub/nightlight-rows")"
+fi
+
+(
+    # shellcheck disable=SC2329 # subshell override, called by nightlight_temp_page
+    pick_icon() {
+        printf '3500 K'
+        return 0
+    }
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/nightlight-notify"; }
+    nightlight_temp_page
+)
+if grep -q 'temp 3500' "$stub/nightlight.calls"; then
+    pass "nightlight_temp_page applies the selected temperature"
+else
+    fail "temp_page did not call temp: $(cat "$stub/nightlight.calls")"
 fi
 
 (
