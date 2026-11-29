@@ -55,3 +55,47 @@ hl.gesture({
         end,
     },
 })
+
+-- Pinch-to-zoom: cursor zoom on pinch in/out.
+-- live mode updates zoom continuously during the pinch, anchored to cursor.
+hl.gesture({
+    fingers = 2,
+    direction = "pinch",
+    action = "cursor_zoom",
+    zoom_level = "1",
+    mode = "live",
+})
+
+-- Three-finger down closes the active window.
+hl.gesture({
+    fingers = 3,
+    direction = "down",
+    action = "close",
+})
+
+-- Four-finger down toggles fullscreen (maximized mode).
+hl.gesture({
+    fingers = 4,
+    direction = "down",
+    action = "fullscreen",
+    mode = "maximize",
+})
+
+-- Four-finger up opens the terminal.
+hl.gesture({
+    fingers = 4,
+    direction = "up",
+    action = function()
+        hl.exec_cmd(terminal)
+    end,
+})
+
+-- Four-finger tap opens rofi (application launcher).
+hl.gesture({
+    fingers = 4,
+    direction = "tap",
+    tap_count = 1,
+    action = function()
+        hl.exec_cmd(dmenu)
+    end,
+})

@@ -80,9 +80,9 @@ check "osd.lua" "$ROOT/modules/osd/home/.config/hypr/osd.lua" $'BIND\tXF86AudioR
 reject "nightlight.lua daemon" "$ROOT/modules/nightlight/home/.config/hypr/nightlight.lua" $'CMD\thyprsunset'
 check "nightlight.lua restore" "$ROOT/modules/nightlight/home/.config/hypr/nightlight.lua" $'CMD\tnightlight.sh restore'
 check "nightlight.lua watch" "$ROOT/modules/nightlight/home/.config/hypr/nightlight.lua" $'CMD\tnightlight.sh watch'
-check "input.lua" "$ROOT/hosts/desktop/input.lua" $'GESTURE\t3\thorizontal\tworkspace'
+check "input.lua" "$ROOT/hosts/laptop/input.lua" $'GESTURE\t3\thorizontal\tworkspace'
 check "input.lua window move" "$ROOT/hosts/laptop/input.lua" $'GESTURE\t4\thorizontal\ttable'
-check "input.lua distance" "$ROOT/hosts/desktop/input.lua" $'CONFIG\tworkspace_swipe_distance\t300'
+check "input.lua distance" "$ROOT/hosts/laptop/input.lua" $'CONFIG\tworkspace_swipe_distance\t300'
 
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))

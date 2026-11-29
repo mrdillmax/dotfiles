@@ -107,13 +107,18 @@ for input in "$ROOT"/hosts/*/input.lua; do
     else
         fail "hosts/$name/input.lua does not compile"
     fi
-    if grep -q 'hl.gesture({' "$input" &&
-        grep -q 'fingers = 3' "$input" &&
-        grep -q 'workspace_swipe_distance = 300' "$input" &&
-        grep -q 'workspace_swipe_cancel_ratio = 0.5' "$input"; then
-        pass "hosts/$name/input.lua sets the three-finger workspace swipe"
+    # Only laptops have touchpads; desktop input.lua has no gestures.
+    if [[ "$name" == "laptop" ]]; then
+        if grep -q 'hl.gesture({' "$input" &&
+            grep -q 'fingers = 3' "$input" &&
+            grep -q 'workspace_swipe_distance = 300' "$input" &&
+            grep -q 'workspace_swipe_cancel_ratio = 0.5' "$input"; then
+            pass "hosts/$name/input.lua sets the three-finger workspace swipe"
+        else
+            fail "hosts/$name/input.lua has no gesture block"
+        fi
     else
-        fail "hosts/$name/input.lua has no gesture block"
+        pass "hosts/$name/input.lua has no gestures (no touchpad)"
     fi
 done
 
