@@ -82,8 +82,7 @@ Commands from the user (Ukrainian):
 Workflow for one task. Do not stop between steps, except for interview
 questions, plan approval and real blockers. Do not start the next task.
 
-1. Take the named task, otherwise the first one in `progress.md` that is not
-   `[!]`. Mark it `[~]`.
+1. Take the named task, otherwise the first one in `progress.md`. Mark it `[~]`.
 2. **Interview first** (see Agent skills). Look in the repo before asking and
    read the relevant existing files (Control Center, `hyprland.lua`, waybar
    config, ...). Ask only what the repo cannot answer; say what you checked and
