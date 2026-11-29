@@ -134,14 +134,17 @@ hl.curve("easeInOutCubic", { type = "bezier", points = { {0.65, 0.05}, {0.36, 1}
 hl.curve("linear",         { type = "bezier", points = { {0, 0},       {1, 1}       } })
 hl.curve("almostLinear",   { type = "bezier", points = { {0.5, 0.5},   {0.75, 1}    } })
 hl.curve("quick",          { type = "bezier", points = { {0.15, 0},    {0.1, 1}     } })
+hl.curve("easeInQuad",     { type = "bezier", points = { {0.55, 0.085},{0.68, 0.53} } })
+hl.curve("overshoot",      { type = "bezier", points = { {0.5, 0.9},   {0.1, 1.1}   } })
 
 hl.curve("easy",           { type = "spring", mass = 1, stiffness = 238.1191, dampening = 24.21279333 })
+hl.curve("windowMove",     { type = "spring", mass = 1, stiffness = 180,    dampening = 28 })
 
 hl.animation({ leaf = "global",        enabled = true,  speed = 10,   bezier = "default" })
 hl.animation({ leaf = "border",        enabled = true,  speed = 5.39, bezier = "easeOutQuint" })
 hl.animation({ leaf = "windows",       enabled = true,  speed = 4.79, spring = "easy" })
 hl.animation({ leaf = "windowsIn",     enabled = true,  speed = 4.1,  spring = "easy",         style = "popin 87%" })
-hl.animation({ leaf = "windowsOut",    enabled = true,  speed = 1.49, bezier = "linear",       style = "popin 87%" })
+hl.animation({ leaf = "windowsOut",    enabled = true,  speed = 1.49, bezier = "linear",       style = "slide" })
 hl.animation({ leaf = "fadeIn",        enabled = true,  speed = 1.73, bezier = "almostLinear" })
 hl.animation({ leaf = "fadeOut",       enabled = true,  speed = 1.46, bezier = "almostLinear" })
 hl.animation({ leaf = "fade",          enabled = true,  speed = 3.03, bezier = "quick" })
@@ -154,6 +157,19 @@ hl.animation({ leaf = "workspaces",    enabled = true,  speed = 1.94, bezier = "
 hl.animation({ leaf = "workspacesIn",  enabled = true,  speed = 1.21, bezier = "almostLinear", style = "fade" })
 hl.animation({ leaf = "workspacesOut", enabled = true,  speed = 1.94, bezier = "almostLinear", style = "fade" })
 hl.animation({ leaf = "zoomFactor",    enabled = true,  speed = 7,    bezier = "quick" })
+
+-- Additional animation nodes per Hyprland wiki animation tree.
+hl.animation({ leaf = "windowsMove",       enabled = true,  speed = 5,    spring = "windowMove" })
+hl.animation({ leaf = "fadeSwitch",        enabled = true,  speed = 2.5,  bezier = "overshoot" })
+hl.animation({ leaf = "fadeDim",           enabled = true,  speed = 3,    bezier = "easeInQuad" })
+hl.animation({ leaf = "fadePopups",        enabled = true,  speed = 2,    bezier = "quick" })
+hl.animation({ leaf = "specialWorkspace",  enabled = true,  speed = 1.94, bezier = "almostLinear", style = "fade" })
+hl.animation({ leaf = "specialWorkspaceIn", enabled = true, speed = 1.21, bezier = "almostLinear", style = "fade" })
+hl.animation({ leaf = "specialWorkspaceOut",enabled = true, speed = 1.94, bezier = "almostLinear", style = "fade" })
+hl.animation({ leaf = "borderangle",       enabled = true,  speed = 10,   bezier = "linear" })
+hl.animation({ leaf = "shadowangle",       enabled = true,  speed = 10,   bezier = "linear" })
+hl.animation({ leaf = "glowangle",         enabled = true,  speed = 10,   bezier = "linear" })
+hl.animation({ leaf = "monitorAdded",      enabled = true,  speed = 3,    bezier = "easeOutQuint" })
 
 hl.config({
     dwindle = {
