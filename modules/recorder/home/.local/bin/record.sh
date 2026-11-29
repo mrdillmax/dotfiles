@@ -102,21 +102,17 @@ pick_monitor_ui() {
     local rows=()
     local spec
     for spec in "${specs[@]}"; do
-        rows+=("<span font='JetBrainsMono Nerd Font 13'>${spec%%|*}</span>  ${spec#*|}")
+        rows+=("${spec#*|}")
     done
 
-    local choice
-    choice="$(printf '%s\n' "${rows[@]}" | rofi -dmenu -i -p "Monitor" -no-fixed-num-lines -markup-rows)" || return 1
-    [[ -n $choice ]] || return 1
+    local idx
+    idx="$(printf '%s\n' "${rows[@]}" | rofi -dmenu -i -p "Monitor" -no-fixed-num-lines -format i)" || return 1
+    [[ $idx =~ ^[0-9]+$ ]] || return 1
+    (( idx < ${#specs[@]} )) || return 1
 
-    # Map the displayed description back to the monitor name
-    local selected_name=""
-    while IFS='|' read -r mname mdesc; do
-        if [[ "${mdesc:-$mname}" == "$choice" ]]; then
-            selected_name="$mname"
-            break
-        fi
-    done <<<"$monitor_list"
+    # Map index back to monitor name (first field before '|')
+    local selected_name
+    selected_name="$(sed -n "$((idx + 1))p" <<<"$monitor_list" | cut -d'|' -f1)"
     [[ -n $selected_name ]] || return 1
 
     # Get geometry from hyprctl text output for the selected monitor.
@@ -258,41 +254,46 @@ start() {
             region="$monitor_choice"
             ;;
         desktop|"")
-            # Full-screen capture: get active monitor geometry from hyprctl.
-            # Single monitor: use it directly. Multiple: prompt user.
+            # Record the full virtual desktop (all monitors combined).
+            # Hyprland only renders the active workspace on each output,
+            # so recording the bounding box captures exactly the active
+            # workspaces without any other workspace content.
             have hyprctl || die "hyprctl is not installed"
-            local monitor_count
-            monitor_count="$(hyprctl monitors 2>/dev/null | grep -c '^Monitor ')"
-            if (( monitor_count == 1 )); then
-                local monitor_list geo in_monitor=0 active_name x y w h
-                local geo_re='^[[:space:]]+([0-9]+)x([0-9]+)@[^ ]+ at ([0-9]+)x([0-9]+)$'
-                monitor_list="$(list_monitors)"
-                geo="$(hyprctl monitors 2>/dev/null)"
-                active_name="$(echo "$monitor_list" | head -1 | cut -d'|' -f1)"
-                while IFS= read -r line; do
-                    if [[ "$line" =~ ^Monitor[[:space:]]+${active_name}[[:space:]] ]]; then
-                        continue
+            local geo
+            geo="$(hyprctl monitors 2>/dev/null)" || die "cannot list monitors"
+            [[ -n $geo ]] || die "no monitors found"
+
+            # Parse all monitor positions/sizes to compute bounding box
+            local min_x=999999 min_y=999999 max_x=0 max_y=0
+            local geo_re='^[[:space:]]+([0-9]+)x([0-9]+)@[^ ]+ at ([0-9]+)x([0-9]+)$'
+            local in_monitor=0
+            while IFS= read -r line; do
+                if [[ "$line" =~ ^Monitor[[:space:]] ]]; then
+                    in_monitor=1
+                    continue
+                fi
+                if (( in_monitor )); then
+                    if [[ "$line" =~ $geo_re ]]; then
+                        local w="${BASH_REMATCH[1]}" h="${BASH_REMATCH[2]}"
+                        local x="${BASH_REMATCH[3]}" y="${BASH_REMATCH[4]}"
+                        (( x < min_x )) && min_x=$x
+                        (( y < min_y )) && min_y=$y
+                        (( x + w > max_x )) && max_x=$(( x + w ))
+                        (( y + h > max_y )) && max_y=$(( y + h ))
+                    elif [[ "$line" =~ ^[[:space:]]+description: ]]; then
+                        # skip description line
+                        :
                     fi
-                    if (( in_monitor == 0 )) && [[ "$line" =~ ^[[:space:]] ]]; then
-                        in_monitor=1
-                    fi
-                    if (( in_monitor )); then
-                        if [[ "$line" =~ $geo_re ]]; then
-                            w="${BASH_REMATCH[1]}"
-                            h="${BASH_REMATCH[2]}"
-                            x="${BASH_REMATCH[3]}"
-                            y="${BASH_REMATCH[4]}"
-                            region="${x},${y} ${w}x${h}"
-                            break
-                        elif [[ "$line" =~ ^Monitor[[:space:]] ]]; then
-                            break
-                        fi
-                    fi
-                done <<<"$geo"
-                [[ -n $region ]] || die "cannot get monitor geometry"
-            else
-                region="$(pick_monitor_ui "$(list_monitors)")" || die "monitor selection cancelled"
+                fi
+            done <<<"$geo"
+
+            if (( max_x == 0 || max_y == 0 )); then
+                die "cannot compute desktop geometry"
             fi
+
+            local desktop_w=$(( max_x - min_x ))
+            local desktop_h=$(( max_y - min_y ))
+            region="${min_x},${min_y} ${desktop_w}x${desktop_h}"
             ;;
         *)
             die "unknown capture mode: $MODE"
