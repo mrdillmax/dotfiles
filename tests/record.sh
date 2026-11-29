@@ -11,7 +11,9 @@ fail() { FAIL=$((FAIL + 1)); printf 'FAIL %s\n' "$*"; }
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-mkdir -p "$work/bin" "$work/run" "$work/videos"
+mkdir -p "$work/bin" "$work/run" "$work/videos" "$work/config/dotfiles"
+# Isolate from user's real config so tests are reproducible.
+export XDG_CONFIG_HOME="$work/config"
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/ffargs"\nsleep 30\n' "$work" >"$work/bin/wf-recorder"
 printf '#!/bin/sh\nprintf "10,10 100x100\\n"\n' >"$work/bin/slurp"
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/notes"\n' "$work" >"$work/bin/notify-send"
@@ -24,7 +26,8 @@ pidfile="$work/run/dotfiles-record.pid"
 
 start_out="$("$HELPER" start)"
 if [[ -s $pidfile ]] && grep -q '10,10 100x100' "$work/ffargs" &&
-    grep -q "$work/videos/Recordings/rec-" "$work/ffargs"; then
+    grep -q "$work/videos/Recordings/rec-" "$work/ffargs" &&
+    grep -q '\-c' "$work/ffargs"; then
     pass "start records the selected region to the recordings directory"
 else
     fail "start: ${start_out} / $(cat "$work/ffargs" 2>/dev/null)"

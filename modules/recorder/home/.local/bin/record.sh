@@ -89,17 +89,24 @@ list_monitors() {
     '
 }
 
-# Present monitors to the user via pick_icon. Returns the wf-recorder region
-# string (x,y WxH) for the selected monitor.
-pick_monitor() {
+# Present monitors to the user via rofi. Returns the wf-recorder region
+# string (x,y WxH) for the selected monitor. Self-contained — no dependency
+# on pick_icon from the control center.
+pick_monitor_ui() {
     local monitor_list="$1"
     local -a specs=()
     while IFS='|' read -r name desc; do
         specs+=($'\uf185|'"${desc:-$name}")
     done <<<"$monitor_list"
 
+    local rows=()
+    local spec
+    for spec in "${specs[@]}"; do
+        rows+=("<span font='JetBrainsMono Nerd Font 13'>${spec%%|*}</span>  ${spec#*|}")
+    done
+
     local choice
-    choice="$(pick_icon "Monitor" "${specs[@]}")" || return 1
+    choice="$(printf '%s\n' "${rows[@]}" | rofi -dmenu -i -p "Monitor" -no-fixed-num-lines -markup-rows)" || return 1
     [[ -n $choice ]] || return 1
 
     # Map the displayed description back to the monitor name
@@ -206,7 +213,12 @@ recorder_args() {
         printf -- '-g\n%s\n' "$region"
     fi
     printf -- '-f\n%s\n' "$file"
-    printf -- '-c\nlibx264\n-p\npix_fmt=yuv444p,color_range=pc,colorspace=bt709\n-r\n%s\n' "$FPS"
+    # libx264rgb encodes RGB directly, avoiding the grey/washed-out issue
+    # caused by RGB→YUV range mismatch (TV 16-235 vs PC 0-255).
+    # For VAAPI codecs (h264_vaapi, hevc_vaapi): use -p color_range=full
+    # instead, e.g. wf-recorder -c h264_vaapi -d /dev/dri/renderD128 -p color_range=full
+    printf -- '-c\nlibx264rgb\n-p\ncrf=23\n-r\n%s\n' "$FPS"
+    printf -- '--no-damage\n'
     ((NO_DMABUF)) && printf -- '--no-dmabuf\n'
     while IFS= read -r device; do
         [[ -n $device ]] && printf '%s\n' "$device"
@@ -242,11 +254,45 @@ start() {
             local monitor_list monitor_choice
             monitor_list="$(list_monitors)" || die "cannot list monitors"
             [[ -n $monitor_list ]] || die "no monitors found"
-            monitor_choice="$(pick_monitor "$monitor_list")" || die "monitor selection cancelled"
+            monitor_choice="$(pick_monitor_ui "$monitor_list")" || die "monitor selection cancelled"
             region="$monitor_choice"
             ;;
         desktop|"")
-            # Full virtual-desktop capture: no -g flag needed.
+            # Full-screen capture: get active monitor geometry from hyprctl.
+            # Single monitor: use it directly. Multiple: prompt user.
+            have hyprctl || die "hyprctl is not installed"
+            local monitor_count
+            monitor_count="$(hyprctl monitors 2>/dev/null | grep -c '^Monitor ')"
+            if (( monitor_count == 1 )); then
+                local monitor_list geo in_monitor=0 active_name x y w h
+                local geo_re='^[[:space:]]+([0-9]+)x([0-9]+)@[^ ]+ at ([0-9]+)x([0-9]+)$'
+                monitor_list="$(list_monitors)"
+                geo="$(hyprctl monitors 2>/dev/null)"
+                active_name="$(echo "$monitor_list" | head -1 | cut -d'|' -f1)"
+                while IFS= read -r line; do
+                    if [[ "$line" =~ ^Monitor[[:space:]]+${active_name}[[:space:]] ]]; then
+                        continue
+                    fi
+                    if (( in_monitor == 0 )) && [[ "$line" =~ ^[[:space:]] ]]; then
+                        in_monitor=1
+                    fi
+                    if (( in_monitor )); then
+                        if [[ "$line" =~ $geo_re ]]; then
+                            w="${BASH_REMATCH[1]}"
+                            h="${BASH_REMATCH[2]}"
+                            x="${BASH_REMATCH[3]}"
+                            y="${BASH_REMATCH[4]}"
+                            region="${x},${y} ${w}x${h}"
+                            break
+                        elif [[ "$line" =~ ^Monitor[[:space:]] ]]; then
+                            break
+                        fi
+                    fi
+                done <<<"$geo"
+                [[ -n $region ]] || die "cannot get monitor geometry"
+            else
+                region="$(pick_monitor_ui "$(list_monitors)")" || die "monitor selection cancelled"
+            fi
             ;;
         *)
             die "unknown capture mode: $MODE"
