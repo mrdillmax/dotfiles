@@ -168,31 +168,35 @@ audio_args() {
             # into a virtual sink so both are captured.
             # Use module-null-sink (not module-combine-sink) to avoid
             # feedback: null-sink discards audio, so nothing plays back
-            # through speakers. Then loopback both default sink and mic
-            # into it, and record the combined monitor.
+            # through speakers. Then loopback both the system monitor and
+            # mic into it, and record the combined monitor.
             have pactl || { printf -- '-a\n'; return 0; }
             source="$(pactl get-default-source 2>/dev/null || true)"
             sink="$(pactl get-default-sink 2>/dev/null || true)"
             if [[ -n $source && -n $sink ]]; then
-                local combo
+                local combo lb_system lb_mic
                 # Create a null sink (no hardware, no feedback)
                 combo="$(pactl load-module module-null-sink \
                     sink_name=dotfiles-rec-combo \
                     sink_properties=device.description="Recording+Combo" \
                     2>/dev/null || true)"
                 if [[ -n $combo ]]; then
-                    # Route system audio (default sink) → null sink
-                    pactl load-module module-loopback \
+                    # Route system audio (default sink monitor) → null sink
+                    lb_system="$(pactl load-module module-loopback \
+                        source="$sink.monitor" \
                         sink="dotfiles-rec-combo" \
-                        2>/dev/null || true
+                        2>/dev/null || true)"
                     # Route mic → null sink
-                    pactl load-module module-loopback \
+                    lb_mic="$(pactl load-module module-loopback \
                         source="$source" \
                         sink="dotfiles-rec-combo" \
-                        2>/dev/null || true
+                        2>/dev/null || true)"
                     printf -- '-a%s.monitor\n' "dotfiles-rec-combo"
-                    # Write combo module ID for cleanup in stop()
-                    printf '%s\n' "$combo" >"$COMBO_FILE"
+                    # Store all created module IDs for cleanup in stop().
+                    # Loading loopbacks and not removing them is what caused
+                    # the persistent microphone feedback after recording.
+                    printf '%s\n%s\n%s\n' "$combo" "$lb_system" "$lb_mic" \
+                        >"$COMBO_FILE"
                     return 0
                 fi
             fi
@@ -278,16 +282,23 @@ start() {
             local win_info x y w h
             win_info="$(hyprctl activewindow 2>/dev/null || true)"
             [[ -n $win_info ]] || die "no active window"
-            local win_re='geometry:[[:space:]]*([0-9]+)x([0-9]+)[[:space:]]*at[[:space:]]*([0-9]+)x([0-9]+)'
-            if [[ "$win_info" =~ $win_re ]]; then
+            # hyprctl format: "\tat: X,Y" and "\tsize: W,H"
+            local at_line size_line
+            at_line="$(printf '%s\n' "$win_info" | grep -m1 '^[[:space:]]*at:')"
+            size_line="$(printf '%s\n' "$win_info" | grep -m1 '^[[:space:]]*size:')"
+            if [[ "$at_line" =~ at:[[:space:]]*([0-9]+),([0-9]+) ]]; then
+                x="${BASH_REMATCH[1]}"
+                y="${BASH_REMATCH[2]}"
+            else
+                die "cannot parse window position"
+            fi
+            if [[ "$size_line" =~ size:[[:space:]]*([0-9]+),([0-9]+) ]]; then
                 w="${BASH_REMATCH[1]}"
                 h="${BASH_REMATCH[2]}"
-                x="${BASH_REMATCH[3]}"
-                y="${BASH_REMATCH[4]}"
-                region="${x},${y} ${w}x${h}"
             else
-                die "cannot parse window geometry"
+                die "cannot parse window size"
             fi
+            region="${x},${y} ${w}x${h}"
             ;;
         *)
             die "unknown capture mode: $MODE"
@@ -329,11 +340,12 @@ stop() {
         sleep 0.1
     done
 
-    # Clean up combined audio sink if it was created
+    # Clean up the combined audio sink and its loopback modules.
     if [[ -r $COMBO_FILE ]]; then
-        local combo_id
-        combo_id="$(cat "$COMBO_FILE")"
-        pactl unload-module "$combo_id" 2>/dev/null || true
+        local module_id
+        while IFS= read -r module_id; do
+            [[ -n $module_id ]] && pactl unload-module "$module_id" 2>/dev/null || true
+        done <"$COMBO_FILE"
         rm -f -- "$COMBO_FILE"
     fi
 

@@ -1490,7 +1490,7 @@ record_page() {
         case "$REC_MODE" in
             region)    mode_label="Region (slurp)" ;;
             monitor)   mode_label="Monitor" ;;
-            desktop)   mode_label="Virtual desktop" ;;
+            window)    mode_label="Window" ;;
             *)         mode_label="$REC_MODE" ;;
         esac
         local -a specs=(
@@ -1506,11 +1506,11 @@ record_page() {
                 mode_choice="$(pick_icon "Capture mode" \
                     $'\uf03c|Region (slurp)' \
                     $'\uf185|Monitor' \
-                    $'\uf108|Virtual desktop')" || continue
+                    $'\uf2d0|Window')" || continue
                 case "$mode_choice" in
                     "Region (slurp)")    REC_MODE=region ;;
                     Monitor)             REC_MODE=monitor ;;
-                    "Virtual desktop")   REC_MODE=desktop ;;
+                    Window)              REC_MODE=window ;;
                     *) continue ;;
                 esac
                 record_save && notify "Recording capture: $REC_MODE"

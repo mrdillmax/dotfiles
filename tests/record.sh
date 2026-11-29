@@ -59,5 +59,26 @@ else
     fail "pid file exists after a cancelled slurp"
 fi
 
+# Window mode: geometry comes from hyprctl activewindow (comma separated).
+printf '#!/bin/sh\nprintf "Window 1 -> title:\\n\\tat: 7,51\\n\\tsize: 1906,1022\\n"\n' >"$work/bin/hyprctl"
+chmod +x "$work/bin/hyprctl"
+printf 'MODE=window\nAUDIO=off\nFPS=60\n' >"$work/config/dotfiles/record.conf"
+: >"$work/ffargs"
+if "$HELPER" start >/dev/null 2>&1 && grep -q '7,51 1906x1022' "$work/ffargs"; then
+    pass "window mode records the active window geometry"
+else
+    fail "window mode: $(cat "$work/ffargs" 2>/dev/null)"
+fi
+"$HELPER" stop >/dev/null 2>&1
+
+# A window with no parsable geometry must fail, not record.
+printf '#!/bin/sh\nprintf "Window 1 -> title:\\n"\n' >"$work/bin/hyprctl"
+chmod +x "$work/bin/hyprctl"
+if "$HELPER" start >/dev/null 2>&1; then
+    fail "window mode survived missing geometry"
+else
+    pass "window mode fails without window geometry"
+fi
+
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))
