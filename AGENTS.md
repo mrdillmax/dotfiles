@@ -62,6 +62,14 @@ Read the tree for the rest. Non-obvious parts:
 - Tests use a temporary HOME and stub system tools; they never touch live
   files.
 
+## Information sources
+
+Before using `websearch` or `webfetch`, try local sources first:
+- `man <command>` or `<command> --help` for CLI tools
+- `README.md`, `docs/`, or module files in the repo
+
+Use `websearch` only when local sources don't exist or don't cover the question.
+
 ## Task workflow
 
 Every task is done by a fresh agent that remembers nothing. The user runs
