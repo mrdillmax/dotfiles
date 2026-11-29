@@ -70,6 +70,18 @@ Before using `websearch` or `webfetch`, try local sources first:
 
 Use `websearch` only when local sources don't exist or don't cover the question.
 
+## External config options
+
+When adding any config option for an external tool (Hyprland, systemd,
+playerctl, dunst, etc.), verify it exists before writing it.
+
+- For Hyprland: `hyprctl getoption <name>` or the wiki.
+- For systemd: `systemctl show -p <property> <unit>` or `man <unit>.service`.
+- For other tools: `--help`, `man`, or source code.
+
+Do not guess option names. A wrong option silently breaks the feature
+at runtime — the test suite cannot catch it.
+
 ## Task workflow
 
 Every task is done by a fresh agent that remembers nothing. The user runs
