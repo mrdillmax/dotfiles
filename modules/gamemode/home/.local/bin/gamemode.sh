@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Toggle a lightweight gaming mode for Hyprland.
 #
-# Disables animations, blur, shadows, rounding, opacity, and window rounding.
+# Disables animations, blur, shadows, rounding, and opacity.
 # The values that were active before the first enable are captured with
 # `hyprctl getoption` and kept in ~/.local/state/dotfiles/gamemode.conf.
 # Enabling again never overwrites them, so `off` always restores the real
@@ -22,7 +22,6 @@ OPTIONS=(
     decoration:rounding
     decoration:active_opacity
     decoration:inactive_opacity
-    general:force_window_rounding
 )
 
 # Lua literals applied while gamemode is on.
@@ -33,7 +32,6 @@ GAMEMODE_LUA=(
     decoration:rounding=0
     decoration:active_opacity=1.0
     decoration:inactive_opacity=1.0
-    general:force_window_rounding=0
 )
 
 DRY_RUN=0
@@ -44,7 +42,7 @@ usage() {
 Usage: gamemode.sh <on|off|toggle|status> [--dry-run]
 
   on       capture the current values once, then disable animations,
-           blur, shadows, rounding, opacity, and window rounding
+           blur, shadows, rounding, and opacity
   off      restore the captured values (no-op when gamemode is off)
   toggle   on when off, off when on
   status   show whether gamemode is enabled and the captured values
