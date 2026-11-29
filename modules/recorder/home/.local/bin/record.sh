@@ -171,11 +171,17 @@ audio_args() {
             sink="$(pactl get-default-sink 2>/dev/null || true)"
             if [[ -n $source && -n $sink ]]; then
                 local combo
+                # Create a combined sink from the default system sink
                 combo="$(pactl load-module module-combine-sink \
                     sink_name=dotfiles-rec-combo \
-                    slaves="$sink,$source" \
+                    slaves="$sink" \
                     2>/dev/null || true)"
                 if [[ -n $combo ]]; then
+                    # Route mic into the combined sink via loopback
+                    pactl load-module module-loopback \
+                        source="$source" \
+                        sink="dotfiles-rec-combo" \
+                        2>/dev/null || true
                     printf -- '-a%s.monitor\n' "dotfiles-rec-combo"
                     # Write combo module ID for cleanup in stop()
                     printf '%s\n' "$combo" >"$COMBO_FILE"
@@ -202,11 +208,15 @@ running() {
 }
 
 # Build the argument list for one attempt. $1 is the audio mode, $2 is the
-# capture region (or empty for full-screen modes).
+# capture region (or empty for full-screen modes), $3 is the output file,
+# $4 is the wf-recorder output name (empty for region/monitor modes).
 recorder_args() {
-    local audio_mode="$1" region="$2" file="$3" device
+    local audio_mode="$1" region="$2" file="$3" output="$4" device
     if [[ -n $region ]]; then
         printf -- '-g\n%s\n' "$region"
+    fi
+    if [[ -n $output ]]; then
+        printf -- '-o\n%s\n' "$output"
     fi
     printf -- '-f\n%s\n' "$file"
     # libx264rgb encodes RGB directly, avoiding the grey/washed-out issue
@@ -222,9 +232,9 @@ recorder_args() {
 }
 
 spawn() {
-    local region="$1" file="$2" audio_mode="$3"
+    local region="$1" file="$2" audio_mode="$3" output="${4:-}"
     local -a args=()
-    mapfile -t args < <(recorder_args "$audio_mode" "$region" "$file")
+    mapfile -t args < <(recorder_args "$audio_mode" "$region" "$file" "$output")
     : >"$LOG_FILE" 2>/dev/null || true
     # Log the command for debugging
     printf 'wf-recorder %s\n' "${args[*]}" >>"$LOG_FILE"
@@ -238,7 +248,7 @@ start() {
 
     load_config
 
-    local region="" dir
+    local region="" dir output=""
     case "$MODE" in
         region)
             have slurp || die "slurp is not installed"
@@ -254,46 +264,17 @@ start() {
             region="$monitor_choice"
             ;;
         desktop|"")
-            # Record the full virtual desktop (all monitors combined).
-            # Hyprland only renders the active workspace on each output,
-            # so recording the bounding box captures exactly the active
-            # workspaces without any other workspace content.
+            # Record the focused output. wf-recorder records the focused
+            # output by default; -o makes it explicit and non-interactive.
             have hyprctl || die "hyprctl is not installed"
-            local geo
-            geo="$(hyprctl monitors 2>/dev/null)" || die "cannot list monitors"
-            [[ -n $geo ]] || die "no monitors found"
-
-            # Parse all monitor positions/sizes to compute bounding box
-            local min_x=999999 min_y=999999 max_x=0 max_y=0
-            local geo_re='^[[:space:]]+([0-9]+)x([0-9]+)@[^ ]+ at ([0-9]+)x([0-9]+)$'
-            local in_monitor=0
-            while IFS= read -r line; do
-                if [[ "$line" =~ ^Monitor[[:space:]] ]]; then
-                    in_monitor=1
-                    continue
-                fi
-                if (( in_monitor )); then
-                    if [[ "$line" =~ $geo_re ]]; then
-                        local w="${BASH_REMATCH[1]}" h="${BASH_REMATCH[2]}"
-                        local x="${BASH_REMATCH[3]}" y="${BASH_REMATCH[4]}"
-                        (( x < min_x )) && min_x=$x
-                        (( y < min_y )) && min_y=$y
-                        (( x + w > max_x )) && max_x=$(( x + w ))
-                        (( y + h > max_y )) && max_y=$(( y + h ))
-                    elif [[ "$line" =~ ^[[:space:]]+description: ]]; then
-                        # skip description line
-                        :
-                    fi
-                fi
-            done <<<"$geo"
-
-            if (( max_x == 0 || max_y == 0 )); then
-                die "cannot compute desktop geometry"
+            local focused_output
+            focused_output="$(hyprctl monitors 2>/dev/null | awk '/^Monitor /{if(active)exit; if(/focused/){sub(/^Monitor /,""); sub(/ .*$/,""); print; active=1}}')"
+            if [[ -z $focused_output ]]; then
+                # Fallback: use first monitor
+                focused_output="$(hyprctl monitors 2>/dev/null | awk '/^Monitor /{sub(/^Monitor /,""); sub(/ .*$/,""); print; exit}')"
             fi
-
-            local desktop_w=$(( max_x - min_x ))
-            local desktop_h=$(( max_y - min_y ))
-            region="${min_x},${min_y} ${desktop_w}x${desktop_h}"
+            [[ -n $focused_output ]] || die "cannot detect focused output"
+            output="$focused_output"
             ;;
         *)
             die "unknown capture mode: $MODE"
@@ -304,13 +285,13 @@ start() {
     mkdir -p "$dir" || die "cannot create $dir"
     file="$dir/rec-$(date +%Y%m%d-%H%M%S).mp4"
 
-    spawn "$region" "$file" "$AUDIO"
+    spawn "$region" "$file" "$AUDIO" "$output"
     sleep 0.4
 
     # Recording both sources fails on builds that accept a single --audio
     # device. Fall back to system audio instead of losing the whole take.
     if ! kill -0 "$pid" 2>/dev/null && [[ $AUDIO == both ]]; then
-        spawn "$region" "$file" system
+        spawn "$region" "$file" system "$output"
         sleep 0.4
     fi
 
