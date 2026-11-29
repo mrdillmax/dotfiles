@@ -166,18 +166,26 @@ audio_args() {
         both)
             # wf-recorder accepts only one -a flag. Combine mic+system
             # into a virtual sink so both are captured.
+            # Use module-null-sink (not module-combine-sink) to avoid
+            # feedback: null-sink discards audio, so nothing plays back
+            # through speakers. Then loopback both default sink and mic
+            # into it, and record the combined monitor.
             have pactl || { printf -- '-a\n'; return 0; }
             source="$(pactl get-default-source 2>/dev/null || true)"
             sink="$(pactl get-default-sink 2>/dev/null || true)"
             if [[ -n $source && -n $sink ]]; then
                 local combo
-                # Create a combined sink from the default system sink
-                combo="$(pactl load-module module-combine-sink \
+                # Create a null sink (no hardware, no feedback)
+                combo="$(pactl load-module module-null-sink \
                     sink_name=dotfiles-rec-combo \
-                    slaves="$sink" \
+                    sink_properties=device.description="Recording+Combo" \
                     2>/dev/null || true)"
                 if [[ -n $combo ]]; then
-                    # Route mic into the combined sink via loopback
+                    # Route system audio (default sink) → null sink
+                    pactl load-module module-loopback \
+                        sink="dotfiles-rec-combo" \
+                        2>/dev/null || true
+                    # Route mic → null sink
                     pactl load-module module-loopback \
                         source="$source" \
                         sink="dotfiles-rec-combo" \
