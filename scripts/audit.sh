@@ -69,6 +69,13 @@ else
     fail "forbidden paths are present (see above)"
 fi
 
+# Task entry format: every ## heading must have [ ], [~], or [x].
+if "$DOTFILES_DIR/scripts/check-progress-format.sh" >/dev/null 2>&1; then
+    pass "task entries in progress.md have status markers"
+else
+    fail "task entries in progress.md missing status markers"
+fi
+
 section "Secrets"
 if scan_secrets "$DOTFILES_DIR"; then
     pass "no high-confidence secret patterns found"
