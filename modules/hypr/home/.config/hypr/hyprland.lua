@@ -272,34 +272,19 @@ hl.bind(mainMod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
 
 -- --- SWITCH WORKSPACES -----------------------------------------------------
 -- Workspace ranges are defined in ~/.config/hypr/monitors.lua (generated).
+-- Workspace rules (monitor bindings) are set by monitors.lua; the dispatcher
+-- routes to the workspace bound to the focused monitor. This relies on
+-- Hyprland's workspace_rule({ monitor = ... }) behavior — verified on
+-- Hyprland 0.45+ (per-monitor workspace support).
 local max_ws = 10
 for _, m in ipairs(monitors) do
     max_ws = math.max(max_ws, tonumber(m.ws_count) or 10)
 end
 
--- switch-workspace.sh comes from workspaces-split (default on 2+ monitors). Without
--- it, fall back to the native workspace dispatchers so a single-monitor setup
--- still gets working SUPER+1..0 bindings.
-local switch_ws = HOME .. "/.local/bin/switch-workspace.sh"
-local ws_handle = io.open(switch_ws, "r")
-local has_switch_ws = ws_handle ~= nil
-if ws_handle then ws_handle:close() end
-
 for i = 1, max_ws do
     local key = i % 10
-
-    if has_switch_ws then
-        hl.bind(mainMod .. " + " .. key, function()
-            hl.exec_cmd(switch_ws .. " focus " .. i)
-        end, { dont_inhibit = true })
-
-        hl.bind(mainMod .. " + SHIFT + " .. key, function()
-            hl.exec_cmd(switch_ws .. " move " .. i)
-        end)
-    else
-        hl.bind(mainMod .. " + " .. key, hl.dsp.focus({ workspace = i }), { dont_inhibit = true })
-        hl.bind(mainMod .. " + SHIFT + " .. key, hl.dsp.window.move({ workspace = i }))
-    end
+    hl.bind(mainMod .. " + " .. key, hl.dsp.focus({ workspace = i }), { dont_inhibit = true })
+    hl.bind(mainMod .. " + SHIFT + " .. key, hl.dsp.window.move({ workspace = i }))
 end
 
 

@@ -16,7 +16,7 @@ while IFS= read -r file; do
     fi
 done < <(find "$ROOT/modules" -path '*/.config/*' -type f)
 
-for name in powermenu.sh dunst-history.sh switch-workspace.sh; do
+for name in powermenu.sh dunst-history.sh; do
     found=0
     for candidate in "$ROOT"/modules/*/home/.local/bin/"$name"; do
         [[ -x $candidate ]] && found=1
