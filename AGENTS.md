@@ -3,105 +3,146 @@
 Personal Arch Linux + Hyprland dotfiles. The repo is the source of truth; the
 installer links and renders files into `$HOME`.
 
-Allowed without asking: reading files, `./install.sh --dry-run`, `--doctor`,
-`make test`, `make lint`. Forbidden: `sudo`, `install.sh` without `--dry-run`,
-and any change to live files outside the repo.
+- Module or package work (`modules/`, `packages/catalog.tsv`): follow
+  `modules/AGENTS.md`.
+- Moving or writing task blocks in `personal/*.md`: follow
+  `docs/task-files.md` first.
 
-## Structure at a glance
+## Language
 
-```
-install.sh           # main menu, flags, one-off actions
-bootstrap.sh         # first-run: base-devel, git, jq, gum, yay-bin → install.sh
-lib/                 # shared code: common, tui, menu, packages, monitors, system, secrets, migrate, uninstall, restore
-modules/<name>/      # each module: module.conf + home/… files
-  module.conf        # DESCRIPTION, PACKAGES[], SERVICES[], REQUIRES[]
-  home/…             # files linked (link_path) or copied (copy_file) into $HOME
-hosts/<host>/        # desktop/ laptop/ — monitors, input, env overrides
-profiles/gpu/        # nvidia, amd, intel, hybrid, vm, software
-system/              # opt-in /etc files (only with --system)
-packages/            # catalog.tsv (TSV: package, category, role, default, host, gpu, description)
-migrations/          # numbered .sh scripts run when repo version advances
-scripts/             # audit, doctor, sync, pkg-sync, DNS, mouse-tune, hooks installer
-tests/               # shell tests; ./tests/run.sh or make test
-```
+Write everything in English: code, comments, commits, plans, task files.
+Chat with the user in Ukrainian when the user writes Ukrainian.
 
-## Safety rules (never break)
+## Hard rules (never break)
 
-- **`--dry-run` changes nothing.** Never call `sudo` or mutate live state.
-- **Live files only through `install.sh`.** No direct writes to `~/.config` or
-  `~/.local`.
-- **Secrets excluded:** `personal/`, `pihole.toml`, `.env`, `*.secret`,
-  `*.token`, `*.pem`, `*.key`, `*.kdbx`, `*.ovpn`, `id_*` (SSH).
-- **Generated output excluded:** matugen colors, rendered configs. Only templates
-  are committed.
-- **`/etc` only with `--system`.** One file at a time, with diff + confirmation.
-- **Pre-commit blocks:** secret paths, secret patterns, shellcheck errors,
-  matugen generated output, hardcoded `/home/<user>` paths, disk UUIDs.
+1. **Never** run `sudo`.
+2. **Never** run `install.sh` without `--dry-run`. `--dry-run` must change
+   nothing and must never call `sudo`.
+3. **Never** run `git push`. English commits are allowed.
+4. **Never** write to live files (`~/.config`, `~/.local`, `/etc`). They
+   change only through `install.sh`, run by the user. System files (`/etc`):
+   only `install.sh --system`, one file at a time, with a diff and the user's
+   confirmation. The only exception is `~/.agents/skills` (see Agent skills).
+5. **Never** commit secrets or generated output. The pre-commit hook enforces
+   this; never bypass it.
+   - Secrets: `personal/`, `pihole.toml`, `.env`, `*.secret`, `*.token`,
+     `*.pem`, `*.key`, `*.kdbx`, `*.ovpn`, `id_*` (SSH).
+   - Generated: matugen colors and rendered configs. Only templates are
+     committed.
+   - Hardcoded `/home/<user>` paths, disk UUIDs.
+6. **Never** fake or weaken tests. If a test fails, investigate the cause or
+   ask the user.
 
-## Module system
+## Allowed without asking
 
-Each module owns its packages, services, and config files:
+- Reading and editing files inside the repo.
+- `./install.sh --dry-run`, `./install.sh --doctor`
+- `make test`, `make lint`, `make check`, `./tests/run.sh [pattern]`
+- `git status`, `git diff`, `git add`, `git commit` (repo files only).
 
-```bash
-DESCRIPTION="..."
-PACKAGES=(pkg1 pkg2 ...)
-SERVICES=(service1.service ...)
-REQUIRES=(module1 module2)
-```
+Anything not listed here: ask first.
 
-Files under `home/` are installed via `link_path` (symlink) or `copy_file`
-(copy with mode). Both call `backup_path` which lazily creates the backup dir
-and writes to `manifest.tsv` only when something is actually backed up.
+## Repository notes
 
-### How to add a module or package
+Read the tree for the rest. Non-obvious parts:
 
-1. Create `modules/<name>/module.conf` + `home/…` files.
-2. Add menu entry to `lib/menu.sh` / `dotfiles-control-center` if needed.
-3. Add packages to `packages/catalog.tsv`; write `tests/<name>.sh`.
+- `modules/<name>/`: one module per feature; `home/...` maps to `$HOME`.
+- `hosts/<host>/` and `profiles/gpu/`: per-machine and per-GPU overrides.
+- `packages/catalog.tsv`: package catalog; keep the column order.
+- `migrations/`: numbered scripts, run when the repo version advances.
+- `system/`: opt-in `/etc` files, installed only with `--system`.
+- `personal/`: git-ignored task files (`progress.md`, `unverified.md`,
+  `done.md`).
 
 ## Testing
 
-```bash
-make test           # runs ./tests/run.sh
-make lint           # bash -n + shellcheck -x on all .sh files
-make check          # lint + test + audit + doctor (all read-only)
-./tests/run.sh [pattern]  # run a subset
-./tests/run.sh --list     # list all test files
-```
+- After every change run `make lint` and the test for the area
+  (`./tests/run.sh [pattern]`).
+- Before a commit that touches several areas, run `make check`.
+- Tests use a temporary HOME and stub system tools; they never touch live
+  files.
 
-Tests use a temporary HOME, stub system tools, and never touch live files.
+## Task workflow
 
-## Process rules
+Every task is done by a fresh agent that remembers nothing. The user runs
+`/clear` after each task. All state lives in `personal/`:
+`progress.md` -> `unverified.md` -> `done.md`.
 
-- Commits are allowed. Never run `git push`.
-- Write code/comments in English. Respond in Ukrainian when the user does.
-- Repo changes reach live machines only through `install.sh`.
-- Executable helpers live in `~/.local/bin`. Config stays in `~/.config`.
+Reading rule: read `progress.md` at the start. Never read `unverified.md` or
+`done.md` whole (token cost): use `grep -n` or `tail`.
 
+Commands from the user (Ukrainian):
 
-## UX invariants
+- **"наступна задача"** (or a named task): run the workflow below.
+- **"перевірено: <назва>"**: move that task from `unverified.md` to
+  `done.md`. Nothing else.
+- **"додай задачу: <текст>"**: add a block to `progress.md`. If the text is
+  vague, rewrite it as one concrete goal, show it, then add it. Nothing else.
 
-- **`SUPER + V`** must remain the clipboard bind.
-- **`SUPER + L`** is the lock bind.
-- **Brightness** never below 5% (clamped in `brightness-adjust.sh`).
-- **Idle dims before locking** (15% dim), not powers off the panel.
-- **Night light** in Menu with Enable/Disable toggle; schedule in
-  Configuration → Night light (off/times/sun).
-- **Sound** opens `pavucontrol`, never `hyprpwcenter`.
-- **Lid/lock:** opening lid must not flash hyprlock and black the screen.
-- **Four-finger horizontal gesture** moves the active window to another
-  workspace.
-- **Wallpaper picker** must fit on screen (240x135 cards, 190px icon).
-- **Waybar** uses managed `config.jsonc` + `style.css`. Legacy `config`/
-  `config.json` are removed during install.
+Workflow for one task. Do not stop between steps, except for interview
+questions, plan approval and real blockers. Do not start the next task.
 
-## Hyprland / hypridle technical notes
+1. Take the named task, otherwise the first one in `progress.md` that is not
+   `[!]`. Mark it `[~]`.
+2. **Interview first** (see Agent skills). Look in the repo before asking and
+   read the relevant existing files (Control Center, `hyprland.lua`, waybar
+   config, ...). Ask only what the repo cannot answer; say what you checked and
+   what you still need. If the description has no concrete symptom or expected
+   outcome, or uses vague words ("opens a terminal", "slow", "broken"), ask
+   for the exact observable behavior. Write the answers into the task's
+   `Notes:`.
+3. **Plan**: write the plan as subtasks in the task block (one file or one
+   behavior each). Do not create plan or design files in the repo. Until the
+   grilling frontier is empty and the user confirms the design, edit nothing
+   except the `[~]` marker and the task's `Notes:`.
+4. Implement all subtasks in the existing style (see Style). Smallest change
+   that completes the task. If something is unclear, ask; do not guess.
+5. Run `make lint` and the matching test (`make check` if several areas
+   changed).
+6. Review the diff with `code-review`, fix the findings, then commit
+   (English message, no push).
+7. Move the task to `unverified.md` (format: `docs/task-files.md`).
+8. Stop. Report in Ukrainian: changed files, checks run, what the user must
+   verify after `./install.sh`. You cannot verify live behavior: say exactly
+   what you checked and what you did not.
 
-- **Hyprland Lua config:** `misc.*` keys (not `general.*`) for DPMS wake
-  options (verified on Hyprland 0.57). DPMS dispatcher requires table
-  actions: `hl.dsp.dpms({ action = "on" })`. A bare string `"on"` used to
-  toggle the panel off instead of on.
-- **hypridle** idle config uses `condition_cmd`; `lock-screen.sh` has a
-  fallback guard for hypridle builds that ignore it.
-  `before_sleep_cmd = loginctl lock-session`,
-  `after_sleep_cmd = lock-screen.sh resume`.
+## Agent skills
+
+Use them; do not skip them because the task looks small.
+
+- Interview (every task): `grilling`.
+- Coding discipline: `karpathy-guidelines`.
+- Bug fix or new module: `tdd`. A failure you cannot explain:
+  `diagnosing-bugs`.
+- UI / visual / UX (waybar CSS, rofi, hyprlock, control-center, menus):
+  `ui-ux-pro-max`. It advises; the existing style wins.
+- Before commit: `code-review` on the task's diff. For its Spec axis, the
+  spec is the task block in `progress.md`. Its review subagents are the only
+  subagents allowed, and they are read-only. Never start any other subagent.
+- Editing this file or any doc an agent reaches by a pointer:
+  `writing-for-agents`.
+- Docs / README text: `technical-documentation`, then `stop-slop`.
+- Missing skill: `find-skills`. Repeated work a skill would clearly help:
+  `skill-creator`. Before installing or creating a skill, tell the user why
+  and wait for "ок". Write only to `~/.agents/skills`, and only after that
+  "ок".
+
+### Issue tracker
+
+Tasks tracked locally in `personal/progress.md`. See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context layout: `GLOSSARY.md` at the root, ADRs in `docs/adr/`. See `docs/agents/domain.md`.
+
+## Style
+
+Stay in the style that already exists, visual and code:
+
+- Visual: theme, matugen templates, colors, fonts, icons, sizes, spacing,
+  layout of menus and pages.
+- Code: shell style, naming, file layout, and how existing modules solve the
+  same problem.
+
+Before writing, look at a similar existing module or script and follow it.
+Any deviation only with the user's confirmation.
