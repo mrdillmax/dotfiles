@@ -94,8 +94,12 @@ questions, plan approval and real blockers. Do not start the next task.
    behavior each). Do not create plan or design files in the repo. Until the
    grilling frontier is empty and the user confirms the design, edit nothing
    except the `[~]` marker and the task's `Notes:`.
-4. Implement all subtasks in the existing style (see Style). Smallest change
-   that completes the task. If something is unclear, ask; do not guess.
+4. Implement all subtasks in the existing style (see Style). Smallest
+   change that completes the task: reuse an existing helper or module
+   first, then a standard tool, and write new code last. Touch only what
+   the task needs. Do not delete pre-existing dead code or comments;
+   mention them. Remove only what your change made unused. If something
+   is unclear, ask; do not guess.
 5. Run `make lint` and the matching test (`make check` if several areas
    changed).
 6. Review the diff with `code-review`, fix the findings, then commit
