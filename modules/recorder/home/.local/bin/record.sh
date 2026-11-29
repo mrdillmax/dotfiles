@@ -271,18 +271,23 @@ start() {
             monitor_choice="$(pick_monitor_ui "$monitor_list")" || die "monitor selection cancelled"
             region="$monitor_choice"
             ;;
-        desktop|"")
-            # Record the focused output. wf-recorder records the focused
-            # output by default; -o makes it explicit and non-interactive.
+        window)
+            # Record only the active window. Parse geometry from
+            # hyprctl activewindow and pass as -g region to wf-recorder.
             have hyprctl || die "hyprctl is not installed"
-            local focused_output
-            focused_output="$(hyprctl monitors 2>/dev/null | awk '/^Monitor /{if(active)exit; if(/focused/){sub(/^Monitor /,""); sub(/ .*$/,""); print; active=1}}')"
-            if [[ -z $focused_output ]]; then
-                # Fallback: use first monitor
-                focused_output="$(hyprctl monitors 2>/dev/null | awk '/^Monitor /{sub(/^Monitor /,""); sub(/ .*$/,""); print; exit}')"
+            local win_info x y w h
+            win_info="$(hyprctl activewindow 2>/dev/null || true)"
+            [[ -n $win_info ]] || die "no active window"
+            local win_re='geometry:[[:space:]]*([0-9]+)x([0-9]+)[[:space:]]*at[[:space:]]*([0-9]+)x([0-9]+)'
+            if [[ "$win_info" =~ $win_re ]]; then
+                w="${BASH_REMATCH[1]}"
+                h="${BASH_REMATCH[2]}"
+                x="${BASH_REMATCH[3]}"
+                y="${BASH_REMATCH[4]}"
+                region="${x},${y} ${w}x${h}"
+            else
+                die "cannot parse window geometry"
             fi
-            [[ -n $focused_output ]] || die "cannot detect focused output"
-            output="$focused_output"
             ;;
         *)
             die "unknown capture mode: $MODE"
