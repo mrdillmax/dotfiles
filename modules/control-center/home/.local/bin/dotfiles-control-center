@@ -579,13 +579,13 @@ nightlight_page() {
     while :; do
         schedule="$(nightlight.sh get schedule 2>/dev/null || printf 'off')"
         case "$schedule" in
-            times) schedule_label="Fixed times" ;;
-            sun) schedule_label="Sunset to sunrise" ;;
-            *) schedule_label="Disable" ;;
+            times) schedule_label="Enable schedule (Fixed times)" ;;
+            sun) schedule_label="Enable schedule (Sunset to sunrise)" ;;
+            *) schedule_label="Disable schedule" ;;
         esac
         choice="$(pick_icon "Night light" \
             $'\uf185|'"$(nightlight_label)" \
-            $'\uf073|Schedule: '"$schedule_label" \
+            $'\uf073|'"$schedule_label" \
             $'\uf017|On at: '"$(nightlight.sh get on-time 2>/dev/null)" \
             $'\uf017|Off at: '"$(nightlight.sh get off-time 2>/dev/null)" \
             $'\uf041|Location: '"$(nightlight.sh get location 2>/dev/null)" \
