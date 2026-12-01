@@ -466,8 +466,19 @@ select_modules() {
                 continue
             fi
         fi
-        if [[ $name == workspaces-split ]] && (( monitors < 2 )); then
-            continue
+        # Workspace variants: only for 2+ monitors; mutually exclusive.
+        if [[ $name == workspaces-split || $name == split-monitor-workspaces ]]; then
+            if (( monitors < 2 )); then
+                continue
+            fi
+            # Skip the plugin variant if the native variant was already selected.
+            if [[ $name == split-monitor-workspaces ]] && [[ " ${MODULES[*]:-} " == *" workspaces-split "* ]]; then
+                continue
+            fi
+            # Skip the native variant if the plugin was already selected.
+            if [[ $name == workspaces-split ]] && [[ " ${MODULES[*]:-} " == *" split-monitor-workspaces "* ]]; then
+                continue
+            fi
         fi
         load_module_conf "$dir/module.conf"
         count="${#PACKAGES[@]}"
@@ -683,6 +694,20 @@ install_module_files() {
     local name="$1"
     local root="$DOTFILES_DIR/modules/$name/home"
     local src rel dst firefox_profile
+
+    # Plugin variant: no home/ files; create directory symlink instead.
+    if [[ $name == split-monitor-workspaces ]]; then
+        local plugin_src="$DOTFILES_DIR/modules/$name/plugin"
+        if [[ -d $plugin_src ]]; then
+            local plugin_dst="$REAL_HOME/.config/hypr/plugins/split-monitor-workspaces"
+            rmdir "$plugin_dst" 2>/dev/null || true
+            ln -sfn "$plugin_src" "$plugin_dst"
+            info "  symlink: $plugin_dst -> $plugin_src"
+        else
+            warn "split-monitor-workspaces: plugin directory not found"
+        fi
+        return 0
+    fi
 
     [[ -d $root ]] || return 0
 
@@ -926,6 +951,21 @@ install_selected_modules() {
         install_cursor
     fi
 
+    # Check Hyprland version for the plugin variant (requires >= 0.55.0).
+    if [[ " ${MODULES[*]} " == *" split-monitor-workspaces "* ]]; then
+        local hypr_version
+        hypr_version="$(hyprctl version -j 2>/dev/null | jq -r '.version // ""' 2>/dev/null || true)"
+        if [[ -z $hypr_version ]]; then
+            die "split-monitor-workspaces requires Hyprland >= 0.55.0 (Lua config); hyprctl not found"
+        fi
+        # Compare version: extract minor (handles "0.57.2" or "Hyprland 0.57.2")
+        local minor
+        minor="$(echo "$hypr_version" | grep -oP '(?<=\.)\d+(?=\.|\s)' | head -1)"
+        if [[ -z $minor ]] || (( minor < 55 )); then
+            die "split-monitor-workspaces requires Hyprland >= 0.55.0; found $hypr_version"
+        fi
+    fi
+
     for name in "${MODULES[@]}"; do
         if [[ ! -d $DOTFILES_DIR/modules/$name ]]; then
             die "unknown module: $name"
@@ -1075,7 +1115,7 @@ else
     done
 
     # hypr is the base for workspace/mouse modules.
-    for name in workspaces-split mouse-sensitivity; do
+    for name in workspaces-split split-monitor-workspaces mouse-sensitivity; do
         if [[ " ${MODULES[*]} " == *" $name "* && " ${MODULES[*]} " != *" hypr "* ]]; then
             MODULES+=(hypr)
         fi

@@ -271,20 +271,70 @@ hl.bind(mainMod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
 
 
 -- --- SWITCH WORKSPACES -----------------------------------------------------
--- Workspace ranges are defined in ~/.config/hypr/monitors.lua (generated).
--- Workspace rules (monitor bindings) are set by monitors.lua; the dispatcher
--- routes to the workspace bound to the focused monitor. This relies on
--- Hyprland's workspace_rule({ monitor = ... }) behavior — verified on
--- Hyprland 0.45+ (per-monitor workspace support).
-local max_ws = 10
-for _, m in ipairs(monitors) do
-    max_ws = math.max(max_ws, tonumber(m.ws_count) or 10)
-end
+-- Two variants (mutually exclusive, chosen at install time):
+--   A) split-monitor-workspaces plugin — 10 ws per monitor, per-monitor switching
+--   B) native dispatcher — distributed ws per monitor, keybinds mapped per monitor
+-- The plugin is detected by the symlink at ~/.config/hypr/plugins/split-monitor-workspaces.
 
-for i = 1, max_ws do
-    local key = i % 10
-    hl.bind(mainMod .. " + " .. key, hl.dsp.focus({ workspace = i }), { dont_inhibit = true })
-    hl.bind(mainMod .. " + SHIFT + " .. key, hl.dsp.window.move({ workspace = i }))
+local HOME = os.getenv("HOME")
+local plugin_dir = HOME .. "/.config/hypr/plugins/split-monitor-workspaces"
+local use_plugin = (os.execute('test -d "' .. plugin_dir .. '" && echo 1') == 0)
+
+if use_plugin then
+    -- --- Variant A: split-monitor-workspaces plugin -------------------------
+    package.path = package.path .. ";./?.lua;./?/init.lua"
+    local smw = require("plugins.split-monitor-workspaces")
+    smw.setup({ workspace_count = 10 })
+
+    local ws_count = smw.get_amount_of_workspaces()
+    for i = 1, ws_count do
+        local key = i % 10
+        if key == 0 then key = 10 end
+        local label = key == 10 and "0" or tostring(key)
+        hl.bind(mainMod .. " + " .. label, smw.workspace(tostring(i)), { dont_inhibit = true })
+        hl.bind(mainMod .. " + SHIFT + " .. label, smw.move_to_workspace_silent(tostring(i)))
+    end
+elseif #monitors == 1 then
+    -- --- Single monitor: 10 workspaces, no variant needed --------------------
+    for i = 1, 10 do
+        local key = i % 10
+        hl.bind(mainMod .. " + " .. key, hl.dsp.focus({ workspace = i }), { dont_inhibit = true })
+        hl.bind(mainMod .. " + SHIFT + " .. key, hl.dsp.window.move({ workspace = i }))
+    end
+else
+    -- --- Variant B: native dispatcher (distributed workspaces) --------------
+    -- Distribute workspaces across monitors:
+    --   2 monitors → 5 ws each  (keys 1-5 for M1, 6-0 for M2)
+    --   3 monitors → 4+3+3 ws
+    --   4 monitors → 3+3+2+2 ws
+    local nmon = #monitors
+    local base_ws = math.min(10, math.floor(10 / nmon))
+    if base_ws < 1 then base_ws = 1 end
+    local remainder = 10 - (base_ws * nmon)
+    if remainder < 0 then remainder = 0 end
+
+    local mon_ranges = {}
+    local ws_start = 1
+    for mi = 1, nmon do
+        local count = base_ws
+        if mi <= remainder then count = count + 1 end
+        table.insert(mon_ranges, { first = ws_start, last = ws_start + count - 1 })
+        ws_start = ws_start + count
+    end
+
+    local key_names = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0" }
+    local key_idx = 1
+
+    for mi = 1, #mon_ranges do
+        local range = mon_ranges[mi]
+        for ws = range.first, range.last do
+            if key_idx > #key_names then break end
+            local key = key_names[key_idx]
+            hl.bind(mainMod .. " + " .. key, hl.dsp.focus({ workspace = ws }), { dont_inhibit = true })
+            hl.bind(mainMod .. " + SHIFT + " .. key, hl.dsp.window.move({ workspace = ws }))
+            key_idx = key_idx + 1
+        end
+    end
 end
 
 

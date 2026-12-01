@@ -18,9 +18,15 @@ if grep -qx 'OPTIONAL=1' "$ROOT/modules/workspaces-split/module.conf"; then
 else
     fail "workspaces-split should be optional"
 fi
+if grep -qx 'OPTIONAL=1' "$ROOT/modules/split-monitor-workspaces/module.conf"; then
+    pass "split-monitor-workspaces is optional"
+else
+    fail "split-monitor-workspaces should be optional"
+fi
 
 if grep -Eq '\| .*ram-cache.* \| .*\(optional\)' "$ROOT/docs/modules.md" &&
-    grep -Eq '\| .*workspaces-split.* \| .*\(optional\)' "$ROOT/docs/modules.md"; then
+    grep -Eq '\| .*workspaces-split.* \| .*\(optional\)' "$ROOT/docs/modules.md" &&
+    grep -Eq '\| .*split-monitor-workspaces.* \| .*\(optional\)' "$ROOT/docs/modules.md"; then
     pass "the generated module table marks the optional modules"
 else
     fail "docs/modules.md does not mark optional modules"
