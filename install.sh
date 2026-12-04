@@ -695,14 +695,14 @@ install_module_files() {
     local root="$DOTFILES_DIR/modules/$name/home"
     local src rel dst firefox_profile
 
-    # Plugin variant: no home/ files; create directory symlink instead.
+    # Plugin variant: no home/ files; link the plugin directory instead.
     if [[ $name == split-monitor-workspaces ]]; then
         local plugin_src="$DOTFILES_DIR/modules/$name/plugin"
         if [[ -d $plugin_src ]]; then
             local plugin_dst="$REAL_HOME/.config/hypr/plugins/split-monitor-workspaces"
-            rmdir "$plugin_dst" 2>/dev/null || true
-            ln -sfn "$plugin_src" "$plugin_dst"
-            info "  symlink: $plugin_dst -> $plugin_src"
+            # A leftover empty directory would make ln create the link inside it.
+            (( DRY_RUN )) || rmdir "$plugin_dst" 2>/dev/null || true
+            link_path "$plugin_src" "$plugin_dst"
         else
             warn "split-monitor-workspaces: plugin directory not found"
         fi
@@ -874,6 +874,19 @@ cleanup_legacy_waybar_config() {
     done
 }
 
+# The workspace variants are mutually exclusive. When the plugin is not part
+# of the selection, remove its symlink so a stale plugin cannot load at
+# runtime. Only symlinks are touched; a real directory belongs to the user.
+cleanup_split_monitor_plugin() {
+    local dst="$REAL_HOME/.config/hypr/plugins/split-monitor-workspaces"
+
+    [[ -L $dst ]] || return 0
+    LAST_BACKUP=""
+    backup_path "$dst"
+    run rm -f -- "$dst"
+    warn "removed split-monitor-workspaces plugin symlink (backup: ${LAST_BACKUP:-none})"
+}
+
 # A plain SIGUSR2 reload keeps the config path the process started with. When
 # Waybar started on a legacy file, restart it with the managed paths instead.
 refresh_waybar() {
@@ -983,6 +996,10 @@ install_selected_modules() {
 
     if [[ " ${MODULES[*]} " == *" waybar "* ]]; then
         cleanup_legacy_waybar_config
+    fi
+
+    if [[ " ${MODULES[*]} " == *" hypr "* && " ${MODULES[*]} " != *" split-monitor-workspaces "* ]]; then
+        cleanup_split_monitor_plugin
     fi
 
     if [[ " ${MODULES[*]} " == *" hypr "* ]]; then

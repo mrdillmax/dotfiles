@@ -3,14 +3,14 @@
 [[ -n ${_DOTFILES_MONITORS:-} ]] && return 0
 _DOTFILES_MONITORS=1
 
-# Workspace slots per monitor when layout is auto-generated.
-WS_PER_MONITOR=10
+# Bindable workspace keys shared by all monitors: 1-9, 0, minus, equal.
+# Auto-generated layouts distribute them across monitors: floor(12/N) slots
+# each (min 1), the remainder to the first monitors (2 -> 6+6, 3 -> 4, 4 -> 3).
+WS_KEY_POOL=12
 
 # App workspaces depend on the monitor count: with a second monitor the chat
-# and notes windows move to the second monitor's range (12/13), otherwise they
-# stay on the main one (6/7).
-APP_WS_VESKTOP_MULTI=12
-APP_WS_OBSIDIAN_MULTI=13
+# and notes windows move to the second monitor's range (its slots 2/3, e.g.
+# 8/9), otherwise they stay on the main one (6/7).
 APP_WS_VESKTOP_SINGLE=6
 APP_WS_OBSIDIAN_SINGLE=7
 
@@ -187,7 +187,7 @@ render_monitors() {
     local generated=0
     if ((MON_COUNT == 0)); then
         local -a detected=()
-        local idx dname dmode dpos dscale _width first=1
+        local idx dname dmode dpos dscale _width
         mapfile -t detected < <(detect_monitors)
         for idx in "${!detected[@]}"; do
             IFS=$'\t' read -r dname dmode dpos dscale _width <<<"${detected[$idx]}"
@@ -196,14 +196,25 @@ render_monitors() {
             MON_MODE+=("${dmode:-preferred}")
             MON_POSITION+=("${dpos:-auto}")
             MON_SCALE+=("${dscale:-1}")
-            MON_WS_FIRST+=("$first")
-            MON_WS_COUNT+=("$WS_PER_MONITOR")
-            first=$((first + WS_PER_MONITOR))
         done
         MON_COUNT=${#MON_NAME[@]}
         if ((MON_COUNT > 0)); then
             generated=1
-            info "no monitor preset: generated $WS_PER_MONITOR workspace slots per detected monitor"
+            # Distribute the bindable keys across the monitors; the remainder
+            # goes to the first monitors.
+            local per=$((WS_KEY_POOL / MON_COUNT))
+            ((per < 1)) && per=1
+            local remainder=$((WS_KEY_POOL - per * MON_COUNT))
+            ((remainder < 0)) && remainder=0
+            local first=1 i count
+            for ((i = 0; i < MON_COUNT; i++)); do
+                count=$per
+                ((i < remainder)) && count=$((count + 1))
+                MON_WS_FIRST+=("$first")
+                MON_WS_COUNT+=("$count")
+                first=$((first + count))
+            done
+            info "no monitor preset: $WS_KEY_POOL workspace keys split across $MON_COUNT monitors"
         fi
     fi
 
@@ -211,8 +222,9 @@ render_monitors() {
     # pinned explicit values.
     if ((APP_WS_VESKTOP == 0 || APP_WS_OBSIDIAN == 0)); then
         if ((MON_COUNT > 1)); then
-            ((APP_WS_VESKTOP)) || APP_WS_VESKTOP=$APP_WS_VESKTOP_MULTI
-            ((APP_WS_OBSIDIAN)) || APP_WS_OBSIDIAN=$APP_WS_OBSIDIAN_MULTI
+            # Second monitor's range: its slots 2 and 3.
+            ((APP_WS_VESKTOP)) || APP_WS_VESKTOP=$((MON_WS_FIRST[1] + 1))
+            ((APP_WS_OBSIDIAN)) || APP_WS_OBSIDIAN=$((MON_WS_FIRST[1] + 2))
         else
             ((APP_WS_VESKTOP)) || APP_WS_VESKTOP=$APP_WS_VESKTOP_SINGLE
             ((APP_WS_OBSIDIAN)) || APP_WS_OBSIDIAN=$APP_WS_OBSIDIAN_SINGLE
@@ -390,8 +402,16 @@ build_layout() {
     local out_names=() out_modes=() out_pos=() out_scales=() out_first=() out_counts=()
     local mode scale w x=0 ws_count name
 
-    ws_count="$(tui_input "Workspaces per monitor" "$WS_PER_MONITOR")"
-    [[ $ws_count =~ ^[1-9][0-9]*$ ]] || ws_count=$WS_PER_MONITOR
+    # floor(WS_KEY_POOL / N) as the prompt default; an empty selection keeps
+    # the whole pool (the loop below then writes an empty layout, same as before).
+    local default_ws=$WS_KEY_POOL
+    if ((${#order[@]} > 0)); then
+        default_ws=$((WS_KEY_POOL / ${#order[@]}))
+    fi
+    ((default_ws < 1)) && default_ws=1
+
+    ws_count="$(tui_input "Workspaces per monitor" "$default_ws")"
+    [[ $ws_count =~ ^[1-9][0-9]*$ ]] || ws_count=$default_ws
 
     for i in "${!order[@]}"; do
         local mon="${order[$i]}"
@@ -428,8 +448,9 @@ build_layout() {
 
     local vesktop=$APP_WS_VESKTOP_SINGLE obsidian=$APP_WS_OBSIDIAN_SINGLE
     if ((${#out_first[@]} > 1)); then
-        vesktop=$APP_WS_VESKTOP_MULTI
-        obsidian=$APP_WS_OBSIDIAN_MULTI
+        # Second monitor's range: its slots 2 and 3.
+        vesktop=$(( out_first[1] + 1 ))
+        obsidian=$(( out_first[1] + 2 ))
     fi
 
     write_repo_monitors "${#out_names[@]}" \

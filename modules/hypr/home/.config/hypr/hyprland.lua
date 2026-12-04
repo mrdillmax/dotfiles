@@ -271,69 +271,67 @@ hl.bind(mainMod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
 
 
 -- --- SWITCH WORKSPACES -----------------------------------------------------
+-- lib/monitors.sh splits the 12 bindable keys (1-9, 0, minus, equal) across
+-- the monitors: floor(12/N) slots each, remainder to the first monitors
+-- (2 -> 6+6, 3 -> 4, 4 -> 3, 1 -> 12). The ranges live in monitors.lua.
 -- Two variants (mutually exclusive, chosen at install time):
---   A) split-monitor-workspaces plugin — 10 ws per monitor, per-monitor switching
---   B) native dispatcher — distributed ws per monitor, keybinds mapped per monitor
+--   A) split-monitor-workspaces plugin — remaps the same ranges per monitor
+--   B) native dispatcher — monitors.lua pins each workspace to its monitor
 -- The plugin is detected by the symlink at ~/.config/hypr/plugins/split-monitor-workspaces.
+-- Both variants use absolute workspace targets, so one bind loop serves both.
 
-local HOME = os.getenv("HOME")
 local plugin_dir = HOME .. "/.config/hypr/plugins/split-monitor-workspaces"
 local use_plugin = (os.execute('test -d "' .. plugin_dir .. '" && echo 1') == 0)
 
+-- Per-monitor ranges from monitors.lua; a missing or malformed file falls
+-- back to one 12-slot range.
+local ws_keys = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "minus", "equal" }
+local mon_ranges = {}
+for _, mon in ipairs(monitors) do
+    if type(mon.ws_first) ~= "number" or type(mon.ws_count) ~= "number"
+        or mon.ws_first < 1 or mon.ws_count < 1 then
+        mon_ranges = {}
+        break
+    end
+    table.insert(mon_ranges, { name = mon.name, first = mon.ws_first, count = mon.ws_count })
+end
+if #mon_ranges == 0 then
+    mon_ranges = { { first = 1, count = #ws_keys } }
+end
+
 if use_plugin then
     -- --- Variant A: split-monitor-workspaces plugin -------------------------
+    -- Align the plugin's per-monitor ranges with monitors.lua (same order,
+    -- same counts) so its workspace names, rules and hotplug remapping match.
     package.path = package.path .. ";./?.lua;./?/init.lua"
     local smw = require("plugins.split-monitor-workspaces")
-    smw.setup({ workspace_count = 10 })
-
-    local ws_count = smw.get_amount_of_workspaces()
-    for i = 1, ws_count do
-        local key = i % 10
-        if key == 0 then key = 10 end
-        local label = key == 10 and "0" or tostring(key)
-        hl.bind(mainMod .. " + " .. label, smw.workspace(tostring(i)), { dont_inhibit = true })
-        hl.bind(mainMod .. " + SHIFT + " .. label, smw.move_to_workspace_silent(tostring(i)))
-    end
-elseif #monitors == 1 then
-    -- --- Single monitor: 10 workspaces, no variant needed --------------------
-    for i = 1, 10 do
-        local key = i % 10
-        hl.bind(mainMod .. " + " .. key, hl.dsp.focus({ workspace = i }), { dont_inhibit = true })
-        hl.bind(mainMod .. " + SHIFT + " .. key, hl.dsp.window.move({ workspace = i }))
-    end
-else
-    -- --- Variant B: native dispatcher (distributed workspaces) --------------
-    -- Distribute workspaces across monitors:
-    --   2 monitors → 5 ws each  (keys 1-5 for M1, 6-0 for M2)
-    --   3 monitors → 4+3+3 ws
-    --   4 monitors → 3+3+2+2 ws
-    local nmon = #monitors
-    local base_ws = math.min(10, math.floor(10 / nmon))
-    if base_ws < 1 then base_ws = 1 end
-    local remainder = 10 - (base_ws * nmon)
-    if remainder < 0 then remainder = 0 end
-
-    local mon_ranges = {}
-    local ws_start = 1
-    for mi = 1, nmon do
-        local count = base_ws
-        if mi <= remainder then count = count + 1 end
-        table.insert(mon_ranges, { first = ws_start, last = ws_start + count - 1 })
-        ws_start = ws_start + count
-    end
-
-    local key_names = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0" }
-    local key_idx = 1
-
-    for mi = 1, #mon_ranges do
-        local range = mon_ranges[mi]
-        for ws = range.first, range.last do
-            if key_idx > #key_names then break end
-            local key = key_names[key_idx]
-            hl.bind(mainMod .. " + " .. key, hl.dsp.focus({ workspace = ws }), { dont_inhibit = true })
-            hl.bind(mainMod .. " + SHIFT + " .. key, hl.dsp.window.move({ workspace = ws }))
-            key_idx = key_idx + 1
+    local setup = {}
+    if mon_ranges[1].name then
+        local priority, max_ws = {}, {}
+        for _, range in ipairs(mon_ranges) do
+            table.insert(priority, range.name)
+            max_ws[range.name] = range.count
         end
+        setup.monitor_priority = priority
+        setup.max_workspaces = max_ws
+    end
+    smw.setup(setup)
+else
+    -- --- Variant B: native dispatcher ----------------------------------------
+    -- monitors.lua already pins every workspace range to its monitor.
+end
+
+-- One bind loop for both variants: absolute targets. The plugin names its
+-- workspaces with the same absolute numbers (base index per monitor), the
+-- native variant relies on the monitors.lua rules.
+local key_idx = 1
+for _, range in ipairs(mon_ranges) do
+    for ws = range.first, range.first + range.count - 1 do
+        if key_idx > #ws_keys then break end
+        local key = ws_keys[key_idx]
+        hl.bind(mainMod .. " + " .. key, hl.dsp.focus({ workspace = ws }), { dont_inhibit = true })
+        hl.bind(mainMod .. " + SHIFT + " .. key, hl.dsp.window.move({ workspace = ws }))
+        key_idx = key_idx + 1
     end
 end
 
@@ -349,6 +347,8 @@ local function app_workspace(key, single_fallback, multi_fallback)
         return value
     end
     -- Without a host preset, pick by the number of configured monitors.
+    -- The fallbacks mirror lib/monitors.sh defaults: single monitor 6/7,
+    -- two monitors 8/9 (second monitor's slots 2 and 3).
     local count = 0
     for _ in ipairs(monitors) do
         count = count + 1
@@ -395,13 +395,13 @@ hl.window_rule({
 -- Obsidian reopens on its own workspace so notes are always in the same place.
 hl.window_rule({
     match = { class = ".*[Oo]bsidian.*" },
-    workspace = tostring(app_workspace("obsidian", 7, 13)) .. " silent",
+    workspace = tostring(app_workspace("obsidian", 7, 9)) .. " silent",
 })
 
--- Vesktop belongs on workspace 6, next to the other chat windows.
+-- Vesktop reopens on a fixed workspace so chats stay in one place.
 hl.window_rule({
     match = { class = ".*[Vv]esktop.*" },
-    workspace = tostring(app_workspace("vesktop", 6, 12)) .. " silent",
+    workspace = tostring(app_workspace("vesktop", 6, 8)) .. " silent",
 })
 
 -- iriun turns a phone into a webcam; keep the preview on a special workspace.

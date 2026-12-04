@@ -13,5 +13,5 @@
 # to record an explicit layout with per-monitor workspace ranges.
 MON_COUNT=0
 
-# App workspaces follow the monitor count: 12/13 with a second monitor,
+# App workspaces follow the monitor count: 8/9 with a second monitor,
 # 6/7 on a single one (computed by install.sh).

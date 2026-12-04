@@ -9,7 +9,7 @@
 #   MON_POSITION=("0x0")
 #   MON_SCALE=("2")
 #   MON_WS_FIRST=(1)
-#   MON_WS_COUNT=(10)
+#   MON_WS_COUNT=(12)
 
 MON_COUNT=1
 MON_NAME=("eDP-1")
@@ -17,7 +17,7 @@ MON_MODE=("preferred")
 MON_POSITION=("0x0")
 MON_SCALE=("1")
 MON_WS_FIRST=(1)
-MON_WS_COUNT=(10)
+MON_WS_COUNT=(12)
 
-# App workspaces follow the monitor count: 12/13 with a second monitor,
+# App workspaces follow the monitor count: 8/9 with a second monitor,
 # 6/7 on a single one (computed by install.sh).
