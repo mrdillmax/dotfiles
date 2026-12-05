@@ -92,7 +92,7 @@ end="$(awk -v s="$start" 'NR > s && /^## / { print NR - 1; exit }' "$PROGRESS")"
 
 # Refuse duplicates in the target: the block title must not exist yet.
 target_file="$UNVERIFIED"
-[[ $target == done ]] && target_file="$DONE"
+[[ $target == "done" ]] && target_file="$DONE"
 if grep -qF -- "$title" "$target_file"; then
     die "\"$title\" already exists in $target_file"
 fi
@@ -112,13 +112,16 @@ if [[ $target == unverified ]]; then
     grep -q "^## $today$" "$UNVERIFIED" || printf '\n## %s\n' "$today" >> "$UNVERIFIED"
     {
         printf -- '- [ ] %s\n' "$title"
+        # shellcheck disable=SC2016
         printf '      | commit: `%s`\n' "$commit"
+        # shellcheck disable=SC2016
         printf '      | files: `%s`\n' "$files"
         printf '      | Check: %s\n' "$check"
         [[ -z $notes ]] || printf '      | Notes: %s\n' "$notes"
     } >> "$UNVERIFIED"
 else
     grep -q "^## $today$" "$DONE" || printf '\n## %s\n' "$today" >> "$DONE"
+    # shellcheck disable=SC2016
     printf -- '- [x] %s | commit: `%s` | files: `%s` | done: %s\n' \
         "$title" "$commit" "$files" "$summary" >> "$DONE"
 fi

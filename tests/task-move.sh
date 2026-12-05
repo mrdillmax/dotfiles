@@ -89,6 +89,7 @@ else
     fail "cut left $seps --- separators (expected 1)"
 fi
 
+# shellcheck disable=SC2016
 if grep -q "^- \[ \] Task Alpha$" "$TMP/unverified.md" \
     && grep -q '^      | commit: `deadbee`$' "$TMP/unverified.md" \
     && grep -q '^      | files: `a.sh, b.sh`$' "$TMP/unverified.md" \
@@ -101,13 +102,14 @@ teardown
 
 # --- done: happy path -------------------------------------------------------
 setup
-if run_move done --title "Task Alpha" --commit deadbee \
+if run_move "done" --title "Task Alpha" --commit deadbee \
         --files "a.sh" --summary "verified on the live machine"; then
     pass "done move exits 0"
 else
     fail "done move exited non-zero"
 fi
 
+# shellcheck disable=SC2016
 if grep -q '^- \[x\] Task Alpha | commit: `deadbee` | files: `a.sh` | done: verified on the live machine$' "$TMP/done.md"; then
     pass "done block is the documented one-liner"
 else
@@ -182,6 +184,7 @@ teardown
 
 # --- refuses: title already in the target ------------------------------------
 setup
+# shellcheck disable=SC2016
 printf '\n- [ ] Task Alpha\n      | commit: \`old1111\`\n' >> "$TMP/unverified.md"
 cp "$TMP/progress.md" "$TMP/progress.orig"
 cp "$TMP/unverified.md" "$TMP/unverified.orig"
