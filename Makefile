@@ -40,7 +40,26 @@ audit:
 doctor:
 	./scripts/doctor.sh
 
-check: lint test audit doctor
+CHECK_TARGETS := lint test audit doctor
+
+check:
+	@status=0; \
+	summary=(); \
+	for target in $(CHECK_TARGETS); do \
+	  if $(MAKE) --no-print-directory "$$target"; then \
+	    summary+=("  $$target: ok"); \
+	  else \
+	    summary+=("  $$target: FAILED"); status=1; \
+	  fi; \
+	done; \
+	printf '\n== check summary ==\n'; \
+	printf '%s\n' "$${summary[@]}"; \
+	if ((status)); then \
+	  printf 'check: one or more targets failed\n'; \
+	else \
+	  printf 'check: all targets passed\n'; \
+	fi; \
+	exit $$status
 
 hooks:
 	@./scripts/install-hooks.sh $(if $(filter 1,$(DRY_RUN)),--dry-run,)

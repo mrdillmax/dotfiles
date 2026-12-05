@@ -21,6 +21,10 @@ and live services, rendered configs and other disks are out of reach. The
 layout is fixed and cannot be widened from inside; when a task needs a live
 path, ask the user to bind it read-only.
 
+`AI_BOX=1` marks the sandbox: `scripts/audit.sh` downgrades the checks that
+fail only because the sandbox hides the live `$HOME`. The variable is set
+outside the repository, when the agent starts.
+
 ## Hard rules (never break)
 
 1. **Never** run `sudo`.

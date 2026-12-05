@@ -32,6 +32,13 @@ note()    { printf '%snote%s %s\n' "$C_BLUE" "$C_RESET" "$*"; }
 
 has() { command -v "$1" >/dev/null 2>&1; }
 
+# Sandbox marker (ai-box; see AGENTS.md): the sandbox hides the live $HOME.
+# Unit verification is the only check that FAILs on the missing paths there
+# (the other $HOME checks skip themselves; /proc, /etc and the package
+# database are shared), so it alone downgrades to WARN.
+IN_SANDBOX=0
+[[ ${AI_BOX:-} == 1 ]] && IN_SANDBOX=1
+
 # ---------------------------------------------------------------- repository --
 
 section "Repository"
@@ -121,6 +128,8 @@ fi
 
 section "Monitor portability"
 
+# Lines that only start with a comment marker (#, --, *) cannot break
+# portability; ignore them.
 monitor_hits="$(grep -rnE 'HDMI-A-[0-9]|DP-[0-9]|eDP-[0-9]|HEADLESS-[0-9]' \
     "$DOTFILES_DIR" \
     --exclude-dir=.git \
@@ -129,7 +138,8 @@ monitor_hits="$(grep -rnE 'HDMI-A-[0-9]|DP-[0-9]|eDP-[0-9]|HEADLESS-[0-9]' \
     --exclude-dir=tests \
     --exclude=monitors.conf.sh \
     --exclude=README.md \
-    --exclude=README.uk.md 2>/dev/null || true)"
+    --exclude=README.uk.md 2>/dev/null \
+    | grep -vE '^[^:]+:[0-9]+:[[:space:]]*(#|--|\*)' || true)"
 if [[ -z $monitor_hits ]]; then
     pass "no hardcoded monitor names outside the host preset and docs"
 else
@@ -169,7 +179,9 @@ while IFS= read -r unit; do
 done < <(find "$DOTFILES_DIR/modules" -type f \( -name '*.service' -o -name '*.timer' \) | sort)
 
 if has systemd-analyze && ((${#unit_files[@]})); then
-    if output="$(systemd-analyze verify "${unit_files[@]}" 2>&1)"; then
+    if ((IN_SANDBOX)); then
+        warn "sandbox: systemd-analyze verify skipped (live machine paths are not fully visible; re-check the units there)"
+    elif output="$(systemd-analyze verify "${unit_files[@]}" 2>&1)"; then
         pass "user units and timers verify"
     else
         fail "systemd-analyze verify failed:"
