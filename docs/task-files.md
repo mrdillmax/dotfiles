@@ -8,6 +8,9 @@ State lives in `personal/` (git-ignored, never commit it):
   machine.
 - `done.md`: verified live by the user.
 
+These three files are the only task state; no parallel summaries or handoff
+files. A commit records work, not verification.
+
 Flow: `progress.md` -> `unverified.md` -> `done.md`. Moving a task means
 cutting its block from one file and pasting it into the next in that file's
 format.

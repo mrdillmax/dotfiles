@@ -95,13 +95,22 @@ for rel in "${CONFIGS[@]}"; do
     else
         pass "$(basename "$rel") has no trailing whitespace"
     fi
-
-    if [[ -s $file && -n $(tail -c1 "$file") ]]; then
-        fail "$(basename "$rel") has no final newline"
-    else
-        pass "$(basename "$rel") ends with a newline"
-    fi
 done
+
+# --- final newline, every tracked text file -------------------------------
+found=0
+while IFS= read -r rel; do
+    file="$ROOT/$rel"
+    [[ -f $file ]] || continue
+    # -I skips binary files; a missing newline in a binary file is not a
+    # style issue.
+    grep -qI . "$file" || continue
+    if [[ -n $(tail -c1 "$file") ]]; then
+        fail "$rel has no final newline"
+        found=1
+    fi
+done < <(git -C "$ROOT" ls-files)
+((found)) || pass "every tracked text file ends with a newline"
 
 # --- script names ---------------------------------------------------------
 kebab='^[a-z0-9]+(-[a-z0-9]+)*(\.[a-z0-9]+)?$'

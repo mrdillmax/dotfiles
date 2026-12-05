@@ -13,6 +13,14 @@ installer links and renders files into `$HOME`.
 Write everything in English: code, comments, commits, plans, task files.
 Chat with the user in Ukrainian when the user writes Ukrainian.
 
+## Sandbox
+
+The agent runs inside a bubblejail sandbox (`ai-box`): the project directory
+is the only writable tree. `/` is read-only, `$HOME` and `/tmp` start empty,
+and live services, rendered configs and other disks are out of reach. The
+layout is fixed and cannot be widened from inside; when a task needs a live
+path, ask the user to bind it read-only.
+
 ## Hard rules (never break)
 
 1. **Never** run `sudo`.
@@ -59,6 +67,9 @@ Read the tree for the rest. Non-obvious parts:
 - After every change run `make lint` and the test for the area
   (`./tests/run.sh [pattern]`).
 - Before a commit that touches several areas, run `make check`.
+- `make check` also runs `audit` and `doctor`, which inspect the live
+  machine; in the sandbox they see only part of it. Their findings describe
+  the environment, not the repo.
 - Tests use a temporary HOME and stub system tools; they never touch live
   files.
 
@@ -90,6 +101,12 @@ Every task is done by a fresh agent that remembers nothing. The user runs
 
 Reading rule: read `progress.md` at the start. Never read `unverified.md` or
 `done.md` whole (token cost): use `grep -n` or `tail`.
+
+Persistence rule: a long run gets compacted; files survive it. The moment you
+learn something a later step needs — a fact, a decision, a dead end, a file
+that turned out to be irrelevant — append one short line to the task's
+`Notes:` in `personal/progress.md`. Keep drafts, harnesses and snippets in
+`personal/` as well: `/tmp` is wiped and cannot be recovered.
 
 Commands from the user (Ukrainian):
 
@@ -147,8 +164,8 @@ Use them; do not skip them because the task looks small.
 - Docs / README text: `technical-documentation`, then `stop-slop`.
 - Missing skill: `find-skills`. Repeated work a skill would clearly help:
   `skill-creator`. Before installing or creating a skill, tell the user why
-  and wait for "ок". Write only to `~/.agents/skills`, and only after that
-  "ок".
+  and wait for "ок". Create new skills under `personal/skills/` for the user
+  to install; `~/.agents/skills` is read-only in the sandbox.
 
 ### Issue tracker
 

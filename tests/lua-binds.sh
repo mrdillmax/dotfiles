@@ -15,6 +15,9 @@ if ! command -v lua >/dev/null 2>&1; then
     exit 0
 fi
 
+# Hyprland embeds LuaJIT (Lua 5.1); the `lua` on PATH can be newer, and
+# builtins differ (os.execute: exit status on 5.1, true, "exit", status on
+# 5.5). Keep the harness stubs version-independent.
 harness() {
     lua - "$1" <<'LUA'
 local file = arg[1]

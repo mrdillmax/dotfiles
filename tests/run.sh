@@ -4,14 +4,14 @@
 # Every test uses temporary HOME/XDG directories and stub system tools; no live
 # configuration, package database or monitor is touched.
 #
-# Usage: tests/run.sh [pattern] [-v|--verbose] [--list]
+# Usage: tests/run.sh [pattern...] [-v|--verbose] [--list]
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT" || exit 1
 
 VERBOSE=0
-PATTERN=""
+PATTERNS=()
 LIST=0
 
 for arg in "$@"; do
@@ -19,38 +19,43 @@ for arg in "$@"; do
         -v|--verbose) VERBOSE=1 ;;
         --list)       LIST=1 ;;
         -h|--help)
-            printf 'Usage: tests/run.sh [pattern] [-v|--verbose] [--list]\n'
+            printf 'Usage: tests/run.sh [pattern...] [-v|--verbose] [--list]\n'
             exit 0
             ;;
         -*) printf 'tests/run.sh: unknown option: %s\n' "$arg" >&2; exit 2 ;;
-        *)
-            [[ -z $PATTERN ]] || {
-                printf 'tests/run.sh: only one pattern is allowed\n' >&2
-                exit 2
-            }
-            PATTERN="$arg"
-            ;;
+        *) PATTERNS+=("$arg") ;;
     esac
 done
 
 shopt -s nullglob
-if [[ -n $PATTERN ]]; then
-    candidates=(tests/*"$PATTERN"*.sh)
-else
+candidates=()
+if ((${#PATTERNS[@]} == 0)); then
     candidates=(tests/*.sh)
+else
+    for pattern in "${PATTERNS[@]}"; do
+        for candidate in tests/*"$pattern"*.sh; do
+            candidates+=("$candidate")
+        done
+    done
 fi
 
-# Never run this runner itself: tests/*.sh matches tests/run.sh.
+# Never run this runner itself: tests/*.sh matches tests/run.sh. Overlapping
+# patterns may list the same test twice; run each once.
 tests=()
+declare -A seen=()
 for candidate in "${candidates[@]}"; do
     [[ $candidate == tests/run.sh ]] && continue
+    [[ -n ${seen[$candidate]:-} ]] && continue
+    seen[$candidate]=1
     tests+=("$candidate")
 done
-unset candidate
+unset candidate pattern
+
+match="${PATTERNS[*]:-*}"
 
 if ((LIST)); then
     if ((${#tests[@]} == 0)); then
-        printf 'no tests match %s\n' "${PATTERN:-*}" >&2
+        printf 'no tests match %s\n' "$match" >&2
         exit 1
     fi
     printf '%s\n' "${tests[@]}"
@@ -58,7 +63,7 @@ if ((LIST)); then
 fi
 
 if ((${#tests[@]} == 0)); then
-    printf 'tests/run.sh: no tests match %s\n' "${PATTERN:-*}" >&2
+    printf 'tests/run.sh: no tests match %s\n' "$match" >&2
     exit 1
 fi
 
