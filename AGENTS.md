@@ -147,7 +147,9 @@ questions, plan approval and real blockers. Do not start the next task.
    changed).
 6. Review the diff with `code-review`, fix the findings, then commit
    (English message, no push).
-7. Move the task to `unverified.md` (format: `docs/task-files.md`).
+7. Move the task to `unverified.md` (format: `docs/task-files.md`). The
+   script does the move for you:
+   `scripts/task-move.sh unverified --title <t> --commit <hash> --files <paths> --check <text>`.
 8. Stop. Report in Ukrainian: changed files, checks run, what the user must
    verify after `./install.sh`. You cannot verify live behavior: say exactly
    what you checked and what you did not.
