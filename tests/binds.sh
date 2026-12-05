@@ -85,5 +85,165 @@ else
     fail "optional module binds are missing from the cheatsheet"
 fi
 
+# --- hyprKCS-style features: --broken, --delete, --free-keys, conflict info ---
+
+work2="$(mktemp -d)"
+trap 'rm -rf "$work" "$work2"' EXIT
+cfg2="$work2/hyprland.lua"
+cat >"$cfg2" <<'EOF'
+local mainMod = "SUPER"
+hl.bind(mainMod .. " + T", hl.dsp.exec_cmd("kitty"))
+hl.bind(mainMod .. " + SHIFT + X", hl.dsp.exec_cmd("no-such-cmd-xyz"))
+hl.bind(mainMod .. " + a", hl.dsp.exec_cmd("true"))
+hl.bind(mainMod .. " + Q", hl.dsp.exec_cmd("qutebrowser"))
+hl.bind(mainMod .. " + F1", hl.dsp.focus({workspace = 1}))
+EOF
+
+# --broken: missing command is reported, exit 1
+if "$SCRIPT" --file "$cfg2" --broken >"$work2/broken" 2>&1; then
+    fail "--broken accepted a missing command"
+else
+    if grep -q 'no-such-cmd-xyz not found' "$work2/broken"; then
+        pass "--broken reports the missing command"
+    else
+        fail "--broken output lacks the missing command: $(cat "$work2/broken")"
+    fi
+fi
+
+# --broken: healthy config passes with a message
+cfg_ok="$work2/ok.lua"
+printf 'hl.bind("SUPER + T", hl.dsp.exec_cmd("true"))\n' >"$cfg_ok"
+if out="$("$SCRIPT" --file "$cfg_ok" --broken 2>&1)"; then
+    if [[ $out == 'No broken keybinds.' ]]; then
+        pass "--broken passes a healthy config"
+    else
+        fail "--broken healthy output: $out"
+    fi
+else
+    fail "--broken rejected a healthy config"
+fi
+
+# JSON carries the broken flag
+json2="$("$SCRIPT" --file "$cfg2" --json)"
+if [[ $json2 == *'"keybind":"SUPER + SHIFT + X","action":"exec: no-such-cmd-xyz","dynamic":false,"broken":true'* ]]; then
+    pass "JSON marks the broken bind"
+else
+    fail "JSON broken flag missing: $json2"
+fi
+
+# plain output carries the warning marker
+if [[ $("$SCRIPT" --file "$cfg2" --plain) == *'no-such-cmd-xyz ⚠'* ]]; then
+    pass "plain table marks the broken bind"
+else
+    fail "plain table lacks the warning marker"
+fi
+
+# --add conflict shows the existing action
+if err="$("$SCRIPT" --file "$cfg2" --add "a" "notify-send hi" 2>&1)"; then
+    fail "--add accepted a conflicting bind"
+else
+    if [[ $err == *'SUPER + a -> exec: true'* ]]; then
+        pass "--add conflict names the existing action"
+    else
+        fail "--add conflict lacks the existing action: $err"
+    fi
+fi
+
+# --delete removes the bind and its Added-by comment together
+printf -- '-- Added by binds-cheatsheet\nhl.bind(mainMod .. " + Y", hl.dsp.exec_cmd("ranger"))\n' \
+    >>"$cfg2"
+if "$SCRIPT" --file "$cfg2" --delete "SUPER + Y" >/dev/null 2>"$work2/delerr"; then
+    if grep -q 'ranger' "$cfg2"; then
+        fail "--delete left the bind in the config"
+    elif grep -q 'Added by binds-cheatsheet' "$cfg2"; then
+        fail "--delete left the Added-by comment behind"
+    else
+        pass "--delete removes bind and its comment"
+    fi
+else
+    fail "--delete failed: $(cat "$work2/delerr")"
+fi
+
+# --delete refuses an unknown bind
+if "$SCRIPT" --file "$cfg2" --delete "SUPER + Z" >/dev/null 2>&1; then
+    fail "--delete accepted an unknown bind"
+else
+    pass "--delete refuses an unknown bind"
+fi
+
+# --delete refuses a dynamic bind (created by a loop, not a single line)
+cfg_dyn="$work2/dyn.lua"
+cat >"$cfg_dyn" <<'EOF'
+for ws = 1, 5 do
+    hl.bind("SUPER + " .. ws, hl.dsp.focus({workspace = ws}))
+end
+EOF
+if "$SCRIPT" --file "$cfg_dyn" --delete "SUPER + <dynamic>" >/dev/null 2>&1; then
+    fail "--delete accepted a dynamic bind"
+else
+    pass "--delete refuses a dynamic bind"
+fi
+
+# --delete writes from the bind's own source file
+mkdir -p "$work2/.config/hypr"
+cp "$cfg2" "$work2/.config/hypr/hyprland.lua"
+printf 'hl.bind("XF86AudioPlay", hl.dsp.exec_cmd("playerctl play-pause"))\n' \
+    >"$work2/.config/hypr/osd.lua"
+if HOME="$work2" "$SCRIPT" --delete "XF86AudioPlay" >/dev/null 2>&1; then
+    if grep -q playerctl "$work2/.config/hypr/osd.lua"; then
+        fail "--delete left the bind in the module file"
+    else
+        pass "--delete edits the bind's own source file"
+    fi
+else
+    fail "--delete on a module-file bind failed"
+fi
+
+# --free-keys excludes used combos case-insensitively: the config binds
+# lowercase "a" and uppercase "Q"; both must be absent from the free list.
+free_out="$("$SCRIPT" --file "$cfg2" --free-keys)"
+if grep -q 'SUPER + F1$' <<<"$free_out"; then
+    fail "--free-keys listed a used SUPER + F1"
+else
+    pass "--free-keys excludes used combos"
+fi
+if grep -q 'SUPER + a$' <<<"$free_out"; then
+    fail "--free-keys listed a used SUPER + a"
+else
+    pass "--free-keys excludes the exact-case combo"
+fi
+if grep -q 'SUPER + q$' <<<"$free_out"; then
+    fail "--free-keys matched case-sensitively (SUPER + Q bound, q still free)"
+else
+    pass "--free-keys match is case-insensitive"
+fi
+if grep -q 'SUPER + SHIFT + z$' <<<"$free_out"; then
+    pass "--free-keys lists free SHIFT combos"
+else
+    fail "--free-keys missing a free SHIFT combo"
+fi
+
+# --add keeps a symlinked config a symlink and updates the target
+work3="$(mktemp -d)"
+trap 'rm -rf "$work" "$work2" "$work3"' EXIT
+mkdir -p "$work3/.config/hypr"
+real="$work3/real.lua"
+printf 'local mainMod = "SUPER"\nhl.bind(mainMod .. " + T", hl.dsp.exec_cmd("kitty"))\n' >"$real"
+ln -s "$real" "$work3/.config/hypr/hyprland.lua"
+if HOME="$work3" "$SCRIPT" --add "SHIFT + Q" "notify-send hi" >/dev/null 2>&1; then
+    if [[ -L $work3/.config/hypr/hyprland.lua ]]; then
+        pass "--add keeps the config a symlink"
+    else
+        fail "--add replaced the symlink with a regular file"
+    fi
+    if grep -q 'SHIFT + Q' "$real"; then
+        pass "--add wrote through the symlink to the target"
+    else
+        fail "--add did not update the symlink target"
+    fi
+else
+    fail "--add on a symlinked config failed"
+fi
+
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))

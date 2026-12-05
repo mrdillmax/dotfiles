@@ -6,6 +6,7 @@
 #   ~/.config/hypr/hyprland.lua
 #
 # Output: plain table (default), markdown, JSON, or a rofi menu.
+# Management: --add, --delete, --duplicates, --broken, --free-keys.
 set -uo pipefail
 
 REAL_HOME="${HOME:?HOME is not set}"
@@ -14,8 +15,10 @@ FILE_ARG=""
 
 MODE="plain"
 CHECK_DUPLICATES=0
+CHECK_BROKEN=0
 ADD_KEY=""
 ADD_COMMAND=""
+DEL_KEY=""
 
 usage() {
     cat <<'EOF'
@@ -23,11 +26,14 @@ Usage: binds-cheatsheet.sh [options]
 
   --plain         aligned table (default)
   --markdown      markdown table
-  --json          JSON array of {keybind, action, dynamic}
+  --json          JSON array of {keybind, action, dynamic, broken}
   --rofi          show the table in rofi (falls back to plain)
   --rofi-edit     pick a bind and print "<config>:<line>" for an editor
   --add KEY CMD   append a bind using "SUPER + KEY" (e.g. "SHIFT + X")
+  --delete KEY    remove the bind whose keybind matches KEY (as in --plain)
   --duplicates    print duplicate keybinds and exit 1 when any exist
+  --broken        list exec binds whose command is missing, exit 1 when any
+  --free-keys     list unbound SUPER / SUPER + SHIFT key combinations
   --file PATH     parse another Hyprland Lua config
   -h, --help      this help
 EOF
@@ -44,7 +50,10 @@ while (($#)); do
         --rofi)       MODE="rofi" ;;
         --rofi-edit)  MODE="rofi-edit" ;;
         --add)        MODE="add"; ADD_KEY="${2:?missing key for --add}"; ADD_COMMAND="${3:?missing command for --add}"; shift 2 ;;
+        --delete)     MODE="delete"; DEL_KEY="${2:?missing keybind for --delete}"; shift 2 ;;
         --duplicates) CHECK_DUPLICATES=1 ;;
+        --broken)     CHECK_BROKEN=1 ;;
+        --free-keys)  MODE="free" ;;
         --file)       CONFIG="${2:?missing value for --file}"; FILE_ARG="$CONFIG"; shift ;;
         -h|--help)    usage; exit 0 ;;
         *)            die "unknown option: $1 (see --help)" ;;
@@ -59,6 +68,12 @@ trim() {
     value="${value#"${value%%[![:space:]]*}"}"
     value="${value%"${value##*[![:space:]]}"}"
     printf '%s' "$value"
+}
+
+# Normalize a "MOD + KEY" combo to the "MOD + KEY" form used in the table,
+# so --add/--delete match keys regardless of how the user spaced them.
+normalize_combo() {
+    printf '%s' "$1" | sed 's/[[:space:]]*+[[:space:]]*/ + /g; s/[[:space:]][[:space:]]*/ /g'
 }
 
 json_escape() {
@@ -270,6 +285,49 @@ fi
 if ((${#KEYS[@]} == 0)); then
     die "no hl.bind() lines found in $CONFIG"
 fi
+
+# --------------------------------------------------------------- broken ------
+
+declare -a BROKEN=()
+declare -a BROKEN_WORD=()
+
+# Prints the word that cannot run and returns 0, or returns 1 when the
+# command is fine. Heuristic: the first word that is neither a VAR=value
+# environment prefix nor an option is the command; a word with / is a path.
+bind_missing_word() {
+    local -a words
+    read -ra words <<<"$1"
+    local word path
+    for word in "${words[@]}"; do
+        [[ $word == *=* || $word == -* ]] && continue
+        path="${word/#\~/$REAL_HOME}"
+        if [[ $path == */* ]]; then
+            [[ -x $path ]] && return 1
+            printf '%s' "$word"
+            return 0
+        fi
+        command -v "$word" >/dev/null 2>&1 && return 1
+        printf '%s' "$word"
+        return 0
+    done
+    return 1
+}
+
+compute_broken() {
+    local i missing
+    for i in "${!KEYS[@]}"; do
+        BROKEN[i]=0
+        BROKEN_WORD[i]=""
+        [[ ${ACTIONS[$i]} == 'exec: '* ]] || continue
+        if missing="$(bind_missing_word "${ACTIONS[$i]#exec: }")"; then
+            BROKEN[i]=1
+            BROKEN_WORD[i]="$missing"
+        fi
+    done
+}
+
+compute_broken
+
 add_bind() {
     local suffix command candidate escaped line_no i
 
@@ -280,9 +338,11 @@ add_bind() {
     [[ -n $command && $command != *$'\n'* ]] || die "the command must be a single non-empty line"
 
     candidate="SUPER + $suffix"
-    candidate="$(printf '%s' "$candidate" | sed 's/[[:space:]]*+[[:space:]]*/ + /g; s/[[:space:]][[:space:]]*/ /g')"
+    candidate="$(normalize_combo "$candidate")"
     for i in "${!KEYS[@]}"; do
-        [[ ${KEYS[$i]} == "$candidate" ]] && die "keybind already exists: $candidate"
+        if [[ ${KEYS[$i]} == "$candidate" ]]; then
+            die "keybind already exists: $candidate -> ${ACTIONS[$i]}"
+        fi
     done
 
     escaped="${command//\\/\\\\}"
@@ -313,7 +373,10 @@ add_bind() {
         line_no="$(wc -l <"$tmp")"
     fi
 
-    mv -- "$tmp" "$CONFIG"
+    # Write through the destination so a symlinked config (install.sh links
+    # hyprland.lua from the repo) stays a symlink instead of being replaced.
+    cat -- "$tmp" >"$CONFIG"
+    rm -f -- "$tmp"
 
     ok "added $candidate"
     printf '%s:%s\n' "$CONFIG" "$line_no"
@@ -346,6 +409,49 @@ if [[ $MODE == add ]]; then
     exit $?
 fi
 
+# ---------------------------------------------------------------- delete -----
+
+delete_bind() {
+    local want="$1" i matches=0 matched=-1
+    local source line del_from tmp
+
+    want="$(trim "$want")"
+    want="$(normalize_combo "$want")"
+    [[ -n $want ]] || die "missing keybind for --delete"
+
+    for i in "${!KEYS[@]}"; do
+        [[ ${KEYS[$i]} == "$want" ]] || continue
+        if ((DYNAMIC[i])); then
+            die "refusing to delete dynamic bind: $want"
+        fi
+        matches=$((matches + 1))
+        matched=$i
+    done
+    ((matches > 0)) || die "no keybind matches: $want (see --plain)"
+    ((matches == 1)) || die "ambiguous: $matches binds match $want; resolve with --duplicates first"
+
+    source="${SOURCES[$matched]}"
+    line="${LINES[$matched]}"
+    # Drop the "-- Added by binds-cheatsheet" comment together with the bind
+    # when the bind was added by this script.
+    del_from="$line"
+    if ((line > 1)) && sed -n "$((line - 1))p" "$source" | grep -q '^-- Added by binds-cheatsheet'; then
+        del_from=$((line - 1))
+    fi
+
+    tmp="$(mktemp)"
+    sed "${del_from},${line}d" "$source" >"$tmp"
+    cat -- "$tmp" >"$source"
+    rm -f -- "$tmp"
+
+    ok "deleted $want from $source (was line $line)"
+}
+
+if [[ $MODE == delete ]]; then
+    delete_bind "$DEL_KEY"
+    exit $?
+fi
+
 # ------------------------------------------------------------- duplicates ----
 
 find_duplicates() {
@@ -375,28 +481,81 @@ if ((CHECK_DUPLICATES)); then
     exit 1
 fi
 
+# ---------------------------------------------------------------- broken -----
+
+if ((CHECK_BROKEN)); then
+    broken_found=0
+    for i in "${!KEYS[@]}"; do
+        ((BROKEN[i])) || continue
+        printf '  %s  -> %s not found (%s:%s)\n' \
+            "${KEYS[$i]}" "${BROKEN_WORD[$i]}" \
+            "${SOURCES[$i]##*/}" "${LINES[$i]}"
+        broken_found=1
+    done
+    if ((broken_found)); then
+        exit 1
+    fi
+    printf 'No broken keybinds.\n'
+    exit 0
+fi
+
+# ------------------------------------------------------------------- free ----
+
+print_free() {
+    local i key combo c full skip printed u
+    local -a used=()
+    local -a candidates=()
+
+    for ((c = 1; c <= 12; c++)); do candidates+=("F$c"); done
+    for c in {a..z}; do candidates+=("$c"); done
+
+    # Suffixes of all SUPER binds, e.g. "X" or "SHIFT + X".
+    for i in "${!KEYS[@]}"; do
+        key="${KEYS[$i]}"
+        [[ $key == "SUPER + "* ]] || continue
+        used+=("${key#SUPER + }")
+    done
+
+    for combo in "SUPER +" "SUPER + SHIFT +"; do
+        printed=0
+        for c in "${candidates[@]}"; do
+            full="$combo $c"
+            suffix="${full#SUPER + }"
+            skip=0
+            for u in "${used[@]}"; do
+                [[ ${u,,} == "${suffix,,}" ]] && skip=1 && break
+            done
+            ((skip)) && continue
+            ((printed)) || { printf '%s:\n' "$combo"; printed=1; }
+            printf '  %s\n' "$full"
+        done
+    done
+}
+
 # ------------------------------------------------------------------ output ---
 
 print_plain() {
-    local i width=4
+    local i width=4 marker
     for i in "${!KEYS[@]}"; do
         ((${#KEYS[$i]} > width)) && width=${#KEYS[$i]}
     done
 
     printf '%-*s  %s\n' "$width" "KEYBIND" "ACTION"
     for i in "${!KEYS[@]}"; do
-        printf '%-*s  %s\n' "$width" "${KEYS[$i]}" "${ACTIONS[$i]}"
+        marker="$([[ ${BROKEN[$i]} == 1 ]] && printf ' ⚠' || printf '')"
+        printf '%-*s  %s%s\n' "$width" "${KEYS[$i]}" "${ACTIONS[$i]}" "$marker"
     done
 }
 
 print_markdown() {
-    local i action
+    local i action marker
     printf '| Keybind | Action |\n'
     printf '|---------|--------|\n'
     for i in "${!KEYS[@]}"; do
         action="${ACTIONS[$i]//|/\\|}"
+        marker="$([[ ${BROKEN[$i]} == 1 ]] && printf ' ⚠' || printf '')"
         # shellcheck disable=SC2016
-        printf '| `%s` | %s |\n' "${KEYS[$i]}" "$action"
+        printf '| `%s` | %s%s |\n' "${KEYS[$i]}" "$action" "$marker"
     done
 }
 
@@ -405,10 +564,11 @@ print_json() {
     printf '['
     for i in "${!KEYS[@]}"; do
         ((i)) && printf ','
-        printf '{"keybind":"%s","action":"%s","dynamic":%s}' \
+        printf '{"keybind":"%s","action":"%s","dynamic":%s,"broken":%s}' \
             "$(json_escape "${KEYS[$i]}")" \
             "$(json_escape "${ACTIONS[$i]}")" \
-            "$([[ ${DYNAMIC[$i]} == 1 ]] && echo true || echo false)"
+            "$([[ ${DYNAMIC[$i]} == 1 ]] && echo true || echo false)" \
+            "$([[ ${BROKEN[$i]} == 1 ]] && echo true || echo false)"
     done
     printf ']\n'
 }
@@ -418,12 +578,13 @@ rofi_icon_for_key() {
 }
 
 print_rofi() {
-    local i icon
+    local i icon marker
     local -a rows=()
 
     for i in "${!KEYS[@]}"; do
         icon="$(rofi_icon_for_key "${KEYS[$i]}")"
-        rows+=("<span font='JetBrainsMono Nerd Font 13'>${icon}</span>  ${KEYS[$i]}  ${ACTIONS[$i]}")
+        marker="$([[ ${BROKEN[$i]} == 1 ]] && printf ' ⚠' || printf '')"
+        rows+=("<span font='JetBrainsMono Nerd Font 13'>${icon}</span>  ${KEYS[$i]}  ${ACTIONS[$i]}${marker}")
     done
 
     if command -v rofi >/dev/null 2>&1 && [[ -n ${WAYLAND_DISPLAY:-}${DISPLAY:-} ]]; then
@@ -466,4 +627,5 @@ case "$MODE" in
     json)      print_json ;;
     rofi)      print_rofi ;;
     rofi-edit) print_rofi_edit ;;
+    free)      print_free ;;
 esac
