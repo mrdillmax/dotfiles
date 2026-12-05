@@ -50,7 +50,7 @@
     icon_theme = breeze-dark
     icon_position = left
     min_icon_size = 32
-    max_icon_size = 96 
+    max_icon_size = 96
 
     sticky_history = yes
     history_length = 20

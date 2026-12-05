@@ -49,7 +49,7 @@ outside the repository, when the agent starts.
 
 - Reading and editing files inside the repo.
 - `./install.sh --dry-run`, `./install.sh --doctor`
-- `make test`, `make lint`, `make check`, `./tests/run.sh [pattern]`
+- `make test`, `make lint`, `make check`, `./tests/run.sh`
 - `git status`, `git diff`, `git add`, `git commit` (repo files only).
 
 Anything not listed here: ask first.
@@ -69,7 +69,9 @@ Read the tree for the rest. Non-obvious parts:
 ## Testing
 
 - After every change run `make lint` and the test for the area
-  (`./tests/run.sh [pattern]`).
+  (`./tests/run.sh`).
+- A new test gets a mutation check: break the target once, confirm the test
+  fails, then restore it.
 - Before a commit that touches several areas, run `make check`.
 - `make check` also runs `audit` and `doctor`, which inspect the live
   machine; in the sandbox they see only part of it. Their findings describe

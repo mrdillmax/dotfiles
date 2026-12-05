@@ -64,7 +64,7 @@ for conf in "$ROOT"/modules/*/module.conf; do
     fi
 done
 
-# --- headers and whitespace ----------------------------------------------
+# --- headers --------------------------------------------------------------
 for rel in "${CONFIGS[@]}"; do
     file="$ROOT/$rel"
     if [[ ! -r $file ]]; then
@@ -89,12 +89,6 @@ for rel in "${CONFIGS[@]}"; do
             fail "$(basename "$rel") title has no em dash"
         fi
     fi
-
-    if grep -qE '[[:space:]]+$' "$file"; then
-        fail "$(basename "$rel") has trailing whitespace"
-    else
-        pass "$(basename "$rel") has no trailing whitespace"
-    fi
 done
 
 # --- final newline, every tracked text file -------------------------------
@@ -111,6 +105,34 @@ while IFS= read -r rel; do
     fi
 done < <(git -C "$ROOT" ls-files)
 ((found)) || pass "every tracked text file ends with a newline"
+
+# --- trailing whitespace, every tracked text file -------------------------
+# Vendored copies are excluded: the repo does not own them, so a cleanup
+# would be lost on the next refresh from upstream (Sleek user.css is a
+# third-party spicetify theme; the pihole.toml.example header states it is
+# managed by pihole-FTL).
+WS_EXCLUDE=(
+    modules/apps/home/.config/spicetify/Themes/Sleek/user.css
+    system/pihole/pihole.toml.example
+)
+found=0
+while IFS= read -r rel; do
+    file="$ROOT/$rel"
+    [[ -f $file ]] || continue
+    # -I skips binary files; trailing whitespace in a binary file is not a
+    # style issue.
+    grep -qI . "$file" || continue
+    skip=0
+    for ex in "${WS_EXCLUDE[@]}"; do
+        [[ $rel == "$ex" ]] && skip=1
+    done
+    ((skip)) && continue
+    if grep -qE '[[:space:]]+$' "$file"; then
+        fail "$rel has trailing whitespace"
+        found=1
+    fi
+done < <(git -C "$ROOT" ls-files)
+((found)) || pass "every tracked text file has no trailing whitespace (vendored copies excluded)"
 
 # --- script names ---------------------------------------------------------
 kebab='^[a-z0-9]+(-[a-z0-9]+)*(\.[a-z0-9]+)?$'
