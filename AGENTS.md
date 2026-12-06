@@ -164,6 +164,28 @@ Do not start the next task.
    verify after `./install.sh`. You cannot verify live behavior: say exactly
    what you checked and what you did not.
 
+## Autonomous mode
+
+The prompt starts with "Autonomous mode" and hands you one task file that
+is already in `doing/`: work on that task only; never start another one.
+The task file counts as the approved design: never wait for confirmation —
+the interview and plan-approval pauses of Task workflow do not apply. Run
+Task workflow steps 4-8 unchanged.
+
+Blocked flow. If the task cannot continue without information only the
+user has (a question the repo cannot answer), block the task instead of
+asking in chat:
+
+1. Write the concrete questions into the task file under a `Questions:`
+   section.
+2. Move the task: `scripts/task-move.sh blocked --title <t> --notes <what
+   it waits for>`.
+3. Repeat the same questions in the chat reply, in Ukrainian.
+4. Stop.
+
+Before you stop, handle uncommitted work: stash it, or record what is
+uncommitted in the task's `notes:`.
+
 ## Agent skills
 
 Use them; do not skip them because the task looks small.
