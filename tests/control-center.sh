@@ -476,5 +476,92 @@ else
     fail "direct page dispatch: wifi=$wifi_dispatch bluetooth=$bluetooth_dispatch"
 fi
 
+# keybinds_page routes each row to the binds-cheatsheet mode it names
+printf '#!/bin/sh\nprintf "no broken keybinds\\n"\n' >"$stub/binds-cheatsheet.sh"
+chmod +x "$stub/binds-cheatsheet.sh"
+(
+    # shellcheck disable=SC2329
+    pick_icon() {
+        local n; n=$(cat "$stub/cc-picks" 2>/dev/null || echo 0); n=$((n + 1))
+        echo "$n" >"$stub/cc-picks"
+        if ((n == 1)); then printf '%s\n' "Check broken binds"; return 0; fi
+        return 1
+    }
+    # shellcheck disable=SC2329
+    message() { printf '%s\n' "$*" >"$stub/cc-message"; }
+    keybinds_page
+)
+if [[ $(cat "$stub/cc-message" 2>/dev/null) == "no broken keybinds" ]]; then
+    pass "keybinds_page shows the --broken output"
+else
+    fail "keybinds_page --broken output: $(cat "$stub/cc-message" 2>/dev/null)"
+fi
+
+# shellcheck disable=SC2016
+printf '#!/bin/sh\ncase "$1" in\n  --rofi-delete) printf "deleted\\n" >>"%s/cc-delete"; exit 0 ;;\nesac\nexit 0\n' \
+    "$stub" >"$stub/binds-cheatsheet.sh"
+printf '#!/bin/sh\nprintf "reload\\n" >>"%s/cc-reload"\n' "$stub" >"$stub/hyprctl"
+chmod +x "$stub/binds-cheatsheet.sh" "$stub/hyprctl"
+rm -f "$stub/cc-delete" "$stub/cc-reload" "$stub/cc-picks"
+(
+    # shellcheck disable=SC2329
+    pick_icon() {
+        local n; n=$(cat "$stub/cc-picks" 2>/dev/null || echo 0); n=$((n + 1))
+        echo "$n" >"$stub/cc-picks"
+        if ((n == 1)); then printf '%s\n' "Delete a bind"; return 0; fi
+        return 1
+    }
+    # shellcheck disable=SC2329
+    notify() { :; }
+    keybinds_page
+)
+if [[ -e $stub/cc-delete && -e $stub/cc-reload ]]; then
+    pass "keybinds_page delete runs --rofi-delete and reloads Hyprland"
+else
+    fail "keybinds_page delete: delete=$(ls "$stub/cc-delete" 2>/dev/null) reload=$(ls "$stub/cc-reload" 2>/dev/null)"
+fi
+
+# the Configuration page routes its Keybinds row to keybinds_page
+rm -f "$stub/cc-cfg-picks" "$stub/cc-config-page"
+(
+    # shellcheck disable=SC2329
+    pick_icon() {
+        local n; n=$(cat "$stub/cc-cfg-picks" 2>/dev/null || echo 0); n=$((n + 1))
+        echo "$n" >"$stub/cc-cfg-picks"
+        if ((n == 1)); then printf '%s\n' "Keybinds"; return 0; fi
+        return 1
+    }
+    # shellcheck disable=SC2329
+    ensure_config_dep() { return 0; }
+    # shellcheck disable=SC2329
+    keybinds_page() { printf 'keybinds\n' >>"$stub/cc-config-page"; }
+    configuration_page
+)
+if [[ -e $stub/cc-config-page ]]; then
+    pass "the Configuration page opens the Keybinds submenu"
+else
+    fail "the Configuration page did not open the Keybinds submenu"
+fi
+
+# the View row runs the --rofi viewer
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/cc-args"\n' "$stub" >"$stub/binds-cheatsheet.sh"
+chmod +x "$stub/binds-cheatsheet.sh"
+rm -f "$stub/cc-args" "$stub/cc-picks"
+(
+    # shellcheck disable=SC2329
+    pick_icon() {
+        local n; n=$(cat "$stub/cc-picks" 2>/dev/null || echo 0); n=$((n + 1))
+        echo "$n" >"$stub/cc-picks"
+        if ((n == 1)); then printf '%s\n' "View binds"; return 0; fi
+        return 1
+    }
+    keybinds_page
+)
+if grep -qxF -- '--rofi' "$stub/cc-args" 2>/dev/null; then
+    pass "keybinds_page View runs --rofi"
+else
+    fail "keybinds_page View args: $(cat "$stub/cc-args" 2>/dev/null)"
+fi
+
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))

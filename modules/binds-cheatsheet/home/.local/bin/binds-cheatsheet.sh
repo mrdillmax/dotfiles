@@ -29,6 +29,7 @@ Usage: binds-cheatsheet.sh [options]
   --json          JSON array of {keybind, action, dynamic, broken}
   --rofi          show the table in rofi (falls back to plain)
   --rofi-edit     pick a bind and print "<config>:<line>" for an editor
+  --rofi-delete   pick a bind in rofi, confirm, then delete it
   --add KEY CMD   append a bind using "SUPER + KEY" (e.g. "SHIFT + X")
   --delete KEY    remove the bind whose keybind matches KEY (as in --plain)
   --duplicates    print duplicate keybinds and exit 1 when any exist
@@ -49,6 +50,7 @@ while (($#)); do
         --json)       MODE="json" ;;
         --rofi)       MODE="rofi" ;;
         --rofi-edit)  MODE="rofi-edit" ;;
+        --rofi-delete) MODE="rofi-delete" ;;
         --add)        MODE="add"; ADD_KEY="${2:?missing key for --add}"; ADD_COMMAND="${3:?missing command for --add}"; shift 2 ;;
         --delete)     MODE="delete"; DEL_KEY="${2:?missing keybind for --delete}"; shift 2 ;;
         --duplicates) CHECK_DUPLICATES=1 ;;
@@ -621,11 +623,51 @@ print_rofi_edit() {
     printf '%s:%s\n' "${SOURCES[$bind_index]}" "${LINES[$bind_index]}"
 }
 
+print_rofi_delete() {
+    local i icon index bind_index choice
+    local theme="${XDG_CONFIG_HOME:-$HOME/.config}/rofi/launcher.rasi"
+    local -a rows=() idx=()
+
+    # Dynamic binds cannot be deleted (delete_bind refuses them), so they
+    # stay out of the picker instead of failing after the confirmation.
+    for i in "${!KEYS[@]}"; do
+        if ((DYNAMIC[i])); then
+            continue
+        fi
+        icon="$(rofi_icon_for_key "${KEYS[$i]}")"
+        idx+=("$i")
+        rows+=("<span font='JetBrainsMono Nerd Font 13'>${icon}</span>  $(printf '%-28s %s' "${KEYS[$i]}" "${ACTIONS[$i]}")")
+    done
+    if ((${#rows[@]} == 0)); then
+        die "no deletable keybinds"
+    fi
+
+    if ! command -v rofi >/dev/null 2>&1 || [[ -z ${WAYLAND_DISPLAY:-}${DISPLAY:-} ]]; then
+        return 1
+    fi
+    index="$(printf '%s\n' "${rows[@]}" | rofi \
+        -theme "$theme" \
+        -dmenu -p "" -no-custom -no-fixed-num-lines -markup-rows -format i \
+        -theme-str 'window { width: 820px; } entry { placeholder: "Keybinds — pick one to delete"; }')" || return 1
+    [[ $index =~ ^[0-9]+$ ]] || return 1
+    ((index < ${#rows[@]})) || return 1
+    bind_index="${idx[$index]}"
+
+    choice="$(printf 'Yes\nNo\n' | rofi \
+        -theme "$theme" \
+        -dmenu -p "" -no-custom \
+        -theme-str "entry { placeholder: \"Delete ${KEYS[$bind_index]}?\"; }")" || return 1
+    [[ $choice == Yes ]] || return 1
+
+    delete_bind "${KEYS[$bind_index]}"
+}
+
 case "$MODE" in
     plain)     print_plain ;;
     markdown)  print_markdown ;;
     json)      print_json ;;
     rofi)      print_rofi ;;
     rofi-edit) print_rofi_edit ;;
+    rofi-delete) print_rofi_delete ;;
     free)      print_free ;;
 esac

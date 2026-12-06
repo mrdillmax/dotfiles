@@ -370,6 +370,44 @@ edit_bind_page() {
     exit 0
 }
 
+keybinds_page() {
+    local choice
+    if ! have binds-cheatsheet.sh; then
+        message "binds-cheatsheet.sh is not installed."
+        return 0
+    fi
+    while :; do
+        choice="$(pick_icon "Keybinds" \
+            $'\uf06e|View binds' \
+            $'\uf040|Edit a bind' \
+            $'\uf071|Check broken binds' \
+            $'\uf014|Delete a bind' \
+            $'\uf00c|Free key combinations')" || return 0
+        case "$choice" in
+            "View binds")
+                binds-cheatsheet.sh --rofi
+                ;;
+            "Edit a bind")
+                edit_bind_page
+                ;;
+            "Check broken binds")
+                message "$(binds-cheatsheet.sh --broken 2>&1)"
+                ;;
+            "Delete a bind")
+                if binds-cheatsheet.sh --rofi-delete; then
+                    if have hyprctl; then
+                        hyprctl reload >/dev/null 2>&1 || true
+                        notify "Hyprland reloaded"
+                    fi
+                fi
+                ;;
+            "Free key combinations")
+                message "$(binds-cheatsheet.sh --free-keys 2>&1)"
+                ;;
+        esac
+    done
+}
+
 # ---------------------------------------------------------------- docs -------
 
 docs_versions() {
@@ -1780,7 +1818,7 @@ configuration_page() {
             "Recording") ensure_config_dep "Recording" && record_page ;;
             "Idle") ensure_config_dep "Idle" && idle_page ;;
             "Night light") ensure_config_dep "Night light" && nightlight_page ;;
-            "Keybinds") ensure_config_dep "Keybinds" && edit_bind_page ;;
+            "Keybinds") ensure_config_dep "Keybinds" && keybinds_page ;;
             Mouse*)
                 ensure_config_dep "$choice" && run_terminal "mouse-tune.sh"
                 exit 0

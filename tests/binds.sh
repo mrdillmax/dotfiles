@@ -245,5 +245,70 @@ else
     fail "--add on a symlinked config failed"
 fi
 
+# --rofi-delete: pick a bind, confirm Yes, the bind is gone; dynamic binds
+# never reach the picker
+mkdir -p "$work/robin"
+cat >"$work/robin/rofi" <<'ROFISTUB'
+#!/bin/sh
+n=$(cat "$ROFI_STATE" 2>/dev/null || echo 0)
+n=$((n + 1))
+echo "$n" >"$ROFI_STATE"
+cat >"$ROFI_STATE.in.$n"
+sed -n "${n}p" "$ROFI_RESPONSES"
+ROFISTUB
+chmod +x "$work/robin/rofi"
+
+cfg_del="$work/del.lua"
+printf 'local mainMod = "SUPER"\n' >"$cfg_del"
+printf 'hl.bind(mainMod .. " + z", hl.dsp.exec_cmd("no-such-cmd-xyz"))\n' >>"$cfg_del"
+printf 'for ws = 1, 5 do\n    hl.bind("SUPER + " .. ws, hl.dsp.focus({workspace = ws}))\nend\n' >>"$cfg_del"
+
+export ROFI_STATE="$work/rofi-count" ROFI_RESPONSES="$work/rofi-responses"
+printf '0\nYes\n' >"$ROFI_RESPONSES"
+if PATH="$work/robin:$PATH" WAYLAND_DISPLAY=wayland-0 \
+        "$SCRIPT" --file "$cfg_del" --rofi-delete >"$work/del-out" 2>"$work/del-err"; then
+    if grep -q 'deleted SUPER + z' "$work/del-err" && ! grep -q '" + z"' "$cfg_del"; then
+        pass "--rofi-delete removes the confirmed bind"
+    else
+        fail "--rofi-delete did not remove the bind: $(cat "$work/del-err")"
+    fi
+    if grep -q 'SUPER + z' "$ROFI_STATE.in.1" && ! grep -q 'dynamic' "$ROFI_STATE.in.1"; then
+        pass "--rofi-delete picker lists the static bind and skips dynamic ones"
+    else
+        fail "--rofi-delete picker rows: $(cat "$ROFI_STATE.in.1" 2>/dev/null)"
+    fi
+else
+    fail "--rofi-delete exited non-zero: $(cat "$work/del-err")"
+fi
+
+# --rofi-delete answering No changes nothing
+printf 'local mainMod = "SUPER"\n' >"$cfg_del"
+printf 'hl.bind(mainMod .. " + z", hl.dsp.exec_cmd("true"))\n' >>"$cfg_del"
+rm -f "$ROFI_STATE" "$ROFI_STATE".in.*
+printf '0\nNo\n' >"$ROFI_RESPONSES"
+if PATH="$work/robin:$PATH" WAYLAND_DISPLAY=wayland-0 \
+        "$SCRIPT" --file "$cfg_del" --rofi-delete >/dev/null 2>&1; then
+    fail "--rofi-delete accepted the No answer"
+else
+    if grep -q '" + z"' "$cfg_del"; then
+        pass "--rofi-delete keeps the bind when the answer is No"
+    else
+        fail "--rofi-delete removed the bind despite No"
+    fi
+fi
+
+# --rofi-delete without a display falls back to nothing and changes nothing
+rm -f "$ROFI_STATE" "$ROFI_STATE".in.*
+if env -u WAYLAND_DISPLAY -u DISPLAY PATH="$work/robin:$PATH" \
+        "$SCRIPT" --file "$cfg_del" --rofi-delete >/dev/null 2>&1; then
+    fail "--rofi-delete ran without a display"
+else
+    if grep -q '" + z"' "$cfg_del"; then
+        pass "--rofi-delete is a no-op without a display"
+    else
+        fail "--rofi-delete edited the config without a display"
+    fi
+fi
+
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))
