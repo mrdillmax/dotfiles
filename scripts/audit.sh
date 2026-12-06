@@ -76,11 +76,11 @@ else
     fail "forbidden paths are present (see above)"
 fi
 
-# Task entry format: every ## heading must have [ ], [~], or [x].
-if "$DOTFILES_DIR/scripts/check-progress-format.sh" >/dev/null 2>&1; then
-    pass "task entries in progress.md have status markers"
+# Task file layout: NNN-slug.md names, "# <title>" headings, unique ids.
+if "$DOTFILES_DIR/scripts/check-task-files.sh" >/dev/null 2>&1; then
+    pass "task files follow the personal/ layout"
 else
-    fail "task entries in progress.md missing status markers"
+    fail "task files break the personal/ layout"
 fi
 
 section "Secrets"

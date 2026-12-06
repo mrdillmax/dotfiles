@@ -5,7 +5,7 @@ installer links and renders files into `$HOME`.
 
 - Module or package work (`modules/`, `packages/catalog.tsv`): follow
   `modules/AGENTS.md`.
-- Moving or writing task blocks in `personal/*.md`: follow
+- Moving or writing task files in `personal/`: follow
   `docs/task-files.md` first.
 
 ## Language
@@ -68,8 +68,8 @@ Read the tree for the rest. Non-obvious parts:
 - `packages/catalog.tsv`: package catalog; keep the column order.
 - `migrations/`: numbered scripts, run when the repo version advances.
 - `system/`: opt-in `/etc` files, installed only with `--system`.
-- `personal/`: git-ignored task files (`progress.md`, `unverified.md`,
-  `done.md`).
+- `personal/`: git-ignored task files, one per task under
+  `personal/<status>/NNN-slug.md` (see `docs/task-files.md`).
 
 ## Testing
 
@@ -108,40 +108,46 @@ at runtime — the test suite cannot catch it.
 
 Every task is done by a fresh agent that remembers nothing. The user runs
 `/clear` after each task. All state lives in `personal/`:
-`progress.md` -> `unverified.md` -> `done.md`.
+`todo/` -> `doing/` -> `unverified/` -> `done/`.
 
-Reading rule: read `progress.md` at the start. Never read `unverified.md` or
-`done.md` whole (token cost): use `grep -n` or `tail`.
+Reading rule: read the current task file at the start. For `unverified/`
+and `done/`, use `grep -n` or `tail` instead of reading whole files
+(token cost).
 
 Persistence rule: a long run gets compacted; files survive it. The moment you
 learn something a later step needs — a fact, a decision, a dead end, a file
 that turned out to be irrelevant — append one short line to the task's
-`Notes:` in `personal/progress.md`. Keep drafts, harnesses and snippets in
+`notes:` meta key. Keep drafts, harnesses and snippets in
 `personal/` as well: `/tmp` is wiped and cannot be recovered.
 
 Commands from the user (Ukrainian):
 
 - **"наступна задача"** (or a named task): run the workflow below.
-- **"перевірено: <назва>"**: move that task from `unverified.md` to
-  `done.md`. Nothing else.
-- **"додай задачу: <текст>"**: add a block to `progress.md`. If the text is
-  vague, rewrite it as one concrete goal, show it, then add it. Nothing else.
+- **"перевірено: <name>"**: move that task to `done/` with
+  `scripts/task-move.sh` (see `docs/task-files.md`). Nothing else.
+- **"додай задачу: <text>"**: create a task file in `personal/todo/`. If the
+  text is vague, rewrite it as one concrete goal, show it, then add it.
+  Nothing else.
 
 Workflow for one task. Do not stop between steps, except for interview
-questions, plan approval and real blockers. Do not start the next task.
+questions, plan approval and real blockers. A task that waits for the user
+or an external fact goes to `blocked/`:
+`scripts/task-move.sh blocked --title <t> --notes <what it waits for>`.
+Do not start the next task.
 
-1. Take the named task, otherwise the first one in `progress.md`. Mark it `[~]`.
+1. Take the named task, otherwise the first file in `personal/todo/`. Move
+   it to `doing/`: `scripts/task-move.sh doing --title <t>`.
 2. **Interview first** (see Agent skills). Look in the repo before asking and
    read the relevant existing files (Control Center, `hyprland.lua`, waybar
    config, ...). Ask only what the repo cannot answer; say what you checked and
    what you still need. If the description has no concrete symptom or expected
    outcome, or uses vague words ("opens a terminal", "slow", "broken"), ask
    for the exact observable behavior. Write the answers into the task's
-   `Notes:`.
-3. **Plan**: write the plan as subtasks in the task block (one file or one
+   `notes:`.
+3. **Plan**: write the plan as subtasks in the task file (one file or one
    behavior each). Do not create plan or design files in the repo. Until the
    grilling frontier is empty and the user confirms the design, edit nothing
-   except the `[~]` marker and the task's `Notes:`.
+   except the task's `notes:`.
 4. Implement all subtasks in the existing style (see Style). Smallest
    change that completes the task: reuse an existing helper or module
    first, then a standard tool, and write new code last. Touch only what
@@ -152,8 +158,7 @@ questions, plan approval and real blockers. Do not start the next task.
    changed).
 6. Review the diff with `code-review`, fix the findings, then commit
    (English message, no push).
-7. Move the task to `unverified.md` (format: `docs/task-files.md`). The
-   script does the move for you:
+7. Move the task to `unverified/` (format: `docs/task-files.md`):
    `scripts/task-move.sh unverified --title <t> --commit <hash> --files <paths> --check <text>`.
 8. Stop. Report in Ukrainian: changed files, checks run, what the user must
    verify after `./install.sh`. You cannot verify live behavior: say exactly
@@ -170,7 +175,7 @@ Use them; do not skip them because the task looks small.
 - UI / visual / UX (waybar CSS, rofi, hyprlock, control-center, menus):
   `ui-ux-pro-max`. It advises; the existing style wins.
 - Before commit: `code-review` on the task's diff. For its Spec axis, the
-  spec is the task block in `progress.md`. Its review subagents are the only
+  spec is the task file in `personal/doing/`. Its review subagents are the only
   subagents allowed, and they are read-only. Never start any other subagent.
 - Editing this file or any doc an agent reaches by a pointer:
   `writing-for-agents`.
@@ -182,7 +187,7 @@ Use them; do not skip them because the task looks small.
 
 ### Issue tracker
 
-Tasks tracked locally in `personal/progress.md`. See `docs/agents/issue-tracker.md`.
+Tasks tracked locally in `personal/` (see `docs/task-files.md`). See `docs/agents/issue-tracker.md`.
 
 ### Domain docs
 

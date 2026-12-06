@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# task-move.sh: moving the first [~] task block between task files keeps
-# every file in its documented format (docs/task-files.md).
+# task-move.sh: moving task files between the personal/ status folders keeps
+# the file name, the body and the meta block intact (docs/task-files.md).
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -15,239 +15,259 @@ TODAY="$(date +%F)"
 
 setup() {
     TMP="$(mktemp -d)"
-    cat > "$TMP/progress.md" <<'EOF'
-# Dotfiles — plan and status
-
----
-
-## [~] Task Alpha
+    PERSONAL="$TMP/personal"
+    mkdir -p "$PERSONAL"/{todo,doing,unverified,blocked,done}
+    cat > "$PERSONAL/todo/001-alpha.md" <<'EOF'
+# Task Alpha
 One-sentence description.
 
 - [ ] sub one
 - [ ] sub two
-
-Notes: something worth remembering
+EOF
+    cat > "$PERSONAL/doing/002-beta.md" <<'EOF'
+# Task Beta
+Body with a standalone rule:
+---
+More body after the rule.
+EOF
+    cat > "$PERSONAL/unverified/003-gamma.md" <<'EOF'
+# Task Gamma
 
 ---
-
-## [ ] Task Beta
-Another task.
-EOF
-    cat > "$TMP/unverified.md" <<EOF
-# Dotfiles — done but not verified live
-
----
-
-## $TODAY
-
-- [ ] Older task
-      | commit: \`abc1234\`
-      | files: \`x.sh\`
-      | Check: something
-EOF
-    cat > "$TMP/done.md" <<EOF
-# Done
-
-## $TODAY
-
-- [x] Ancient | commit: \`abc1234\` | files: \`x.sh\` | done: it works
+date: 2020-01-01
+commit: `old111`
+files: `x.sh`
+check:
+  1. first check item
+  2. second check item
+notes: keep me
 EOF
 }
 
 teardown() { rm -rf "$TMP"; }
 
-run_move() {
-    "$SCRIPT" "$@" --progress "$TMP/progress.md" \
-        --unverified "$TMP/unverified.md" --done "$TMP/done.md"
-}
+move() { "$SCRIPT" "$@" --root "$TMP"; }
 
-# --- unverified: happy path -------------------------------------------------
+# --- todo -> unverified: meta block is created -------------------------------
 setup
-if run_move unverified --title "Task Alpha" --commit deadbee \
-        --files "a.sh, b.sh" --check "run a.sh and b.sh"; then
+if move unverified --title "Task Alpha" --commit deadbee \
+        --files "a.sh, b.sh" --check "run both"; then
     pass "unverified move exits 0"
 else
     fail "unverified move exited non-zero"
 fi
 
-if grep -q 'Task Alpha' "$TMP/progress.md"; then
-    fail "progress.md still contains the moved block"
+if [[ -f "$PERSONAL/unverified/001-alpha.md" ]] \
+    && [[ ! -e "$PERSONAL/todo/001-alpha.md" ]]; then
+    pass "file moved from todo/ to unverified/ with its name"
 else
-    pass "progress.md no longer contains the moved block"
+    fail "file not moved (name or folder wrong)"
 fi
 
-if grep -q 'Task Beta' "$TMP/progress.md"; then
-    pass "progress.md keeps the remaining block"
+if grep -q '^- \[ \] sub one$' "$PERSONAL/unverified/001-alpha.md"; then
+    pass "body is preserved"
 else
-    fail "progress.md lost the remaining block"
-fi
-
-seps="$(grep -c '^---$' "$TMP/progress.md")"
-if [[ $seps -eq 1 ]]; then
-    pass "cut leaves exactly one --- separator"
-else
-    fail "cut left $seps --- separators (expected 1)"
+    fail "body was lost"
 fi
 
 # shellcheck disable=SC2016
-if grep -q "^- \[ \] Task Alpha$" "$TMP/unverified.md" \
-    && grep -q '^      | commit: `deadbee`$' "$TMP/unverified.md" \
-    && grep -q '^      | files: `a.sh, b.sh`$' "$TMP/unverified.md" \
-    && grep -q '^      | Check: run a.sh and b.sh$' "$TMP/unverified.md"; then
-    pass "unverified block has the documented format"
+if grep -q "^date: $TODAY$" "$PERSONAL/unverified/001-alpha.md" \
+    && grep -q '^commit: `deadbee`$' "$PERSONAL/unverified/001-alpha.md" \
+    && grep -q '^files: `a.sh, b.sh`$' "$PERSONAL/unverified/001-alpha.md" \
+    && grep -q '^check: run both$' "$PERSONAL/unverified/001-alpha.md"; then
+    pass "created meta block has the documented keys"
 else
-    fail "unverified block does not match docs/task-files.md format"
+    fail "created meta block does not match docs/task-files.md"
 fi
 teardown
 
-# --- done: happy path -------------------------------------------------------
+# --- unverified -> done: meta is updated in place, check and notes kept ------
 setup
-if run_move "done" --title "Task Alpha" --commit deadbee \
-        --files "a.sh" --summary "verified on the live machine"; then
+if move "done" --title "Task Gamma" --commit beef000 \
+        --files "x.sh" --summary "verified on the live machine"; then
     pass "done move exits 0"
 else
     fail "done move exited non-zero"
 fi
 
+gamma="$PERSONAL/done/003-gamma.md"
+if [[ -f $gamma ]] && [[ ! -e "$PERSONAL/unverified/003-gamma.md" ]]; then
+    pass "file moved from unverified/ to done/"
+else
+    fail "file not moved (done)"
+fi
+
 # shellcheck disable=SC2016
-if grep -q '^- \[x\] Task Alpha | commit: `deadbee` | files: `a.sh` | done: verified on the live machine$' "$TMP/done.md"; then
-    pass "done block is the documented one-liner"
+if grep -q "^date: $TODAY$" "$gamma" \
+    && grep -q '^commit: `beef000`$' "$gamma" \
+    && grep -q '^done: verified on the live machine$' "$gamma"; then
+    pass "meta keys are updated and done is appended"
 else
-    fail "done block does not match docs/task-files.md one-liner"
+    fail "meta keys were not updated"
 fi
 
-if grep -q 'Task Alpha' "$TMP/progress.md"; then
-    fail "progress.md still contains the moved block (done move)"
+if grep -q '^check:$' "$gamma" \
+    && grep -q '^  1. first check item$' "$gamma" \
+    && grep -q '^  2. second check item$' "$gamma" \
+    && grep -q '^notes: keep me$' "$gamma"; then
+    pass "untouched keys (multi-line check, notes) are kept"
 else
-    pass "progress.md no longer contains the moved block (done move)"
+    fail "untouched keys were lost"
 fi
-teardown
 
-# --- date heading is created when missing -----------------------------------
-setup
-# remove today's heading from unverified.md, keep an older date
-cat > "$TMP/unverified.md" <<'EOF'
-# Dotfiles — done but not verified live
-
----
-
-## 2020-01-01
-
-- [ ] Ancient task
-      | commit: `abc1234`
-      | files: `x.sh`
-      | Check: something
-EOF
-run_move unverified --title "Task Alpha" --commit deadbee \
-    --files "a.sh" --check "check it" >/dev/null 2>&1
-if grep -q "^## $TODAY$" "$TMP/unverified.md"; then
-    pass "missing date heading is created"
+# Key order: date, commit, files, check, notes, done (new keys appended).
+order="$(grep '^[A-Za-z]*:' "$gamma" | sed 's/:.*//' | tr '\n' ' ')"
+if [[ $order == "date commit files check notes done " ]]; then
+    pass "meta keys keep their order"
 else
-    fail "missing date heading was not created"
+    fail "meta key order changed: $order"
 fi
 teardown
 
-# --- refuses: no [~] block ---------------------------------------------------
+# --- a "---" rule in the body is not mistaken for the meta block -------------
 setup
-sed -i 's/^## \[~\] Task Alpha/## [ ] Task Alpha/' "$TMP/progress.md"
-cp "$TMP/progress.md" "$TMP/progress.orig"
-if run_move unverified --title "Task Alpha" --commit deadbee \
-        --files "a.sh" --check "check it" >/dev/null 2>&1; then
-    fail "move with no [~] block exited 0"
+if move unverified --title "Task Beta" --commit cafe111 \
+        --files "b.sh" --check "check beta"; then
+    pass "move of a file with a body rule exits 0"
 else
-    pass "move with no [~] block is refused"
+    fail "move of a file with a body rule exited non-zero"
 fi
-if cmp -s "$TMP/progress.md" "$TMP/progress.orig" \
-    && ! grep -q 'Task Alpha' "$TMP/unverified.md"; then
-    pass "refusal changes nothing"
+
+beta="$PERSONAL/unverified/002-beta.md"
+# shellcheck disable=SC2016
+if grep -q '^More body after the rule.$' "$beta" \
+    && grep -q '^commit: `cafe111`$' "$beta"; then
+    pass "body rule kept and a fresh meta block appended"
 else
-    fail "refusal modified files"
+    fail "body rule handling broke the file"
 fi
 teardown
 
-# --- refuses: ambiguous, two [~] blocks --------------------------------------
+# --- refuses: unknown title ---------------------------------------------------
 setup
-printf '\n## [~] Task Gamma\nAnother in-progress task.\n' >> "$TMP/progress.md"
-cp "$TMP/progress.md" "$TMP/progress.orig"
-if run_move unverified --title "Task Alpha" --commit deadbee \
-        --files "a.sh" --check "check it" >/dev/null 2>&1; then
-    fail "move with two [~] blocks exited 0"
+if move blocked --title "No Such Task" >/dev/null 2>&1; then
+    fail "move with an unknown title exited 0"
 else
-    pass "move with two [~] blocks is refused"
+    pass "move with an unknown title is refused"
 fi
-if cmp -s "$TMP/progress.md" "$TMP/progress.orig"; then
+if [[ -f "$PERSONAL/todo/001-alpha.md" ]] && [[ -z $(ls "$PERSONAL/blocked") ]]; then
+    pass "unknown-title refusal changes nothing"
+else
+    fail "unknown-title refusal modified files"
+fi
+teardown
+
+# --- refuses: ambiguous title --------------------------------------------------
+setup
+cp "$PERSONAL/todo/001-alpha.md" "$PERSONAL/todo/099-alpha-dupe.md"
+if move blocked --title "Task Alpha" >/dev/null 2>&1; then
+    fail "move with two matching files exited 0"
+else
+    pass "move with two matching files is refused"
+fi
+if [[ -f "$PERSONAL/todo/001-alpha.md" ]] && [[ -f "$PERSONAL/todo/099-alpha-dupe.md" ]]; then
     pass "ambiguous refusal changes nothing"
 else
-    fail "ambiguous refusal modified progress.md"
+    fail "ambiguous refusal modified files"
 fi
 teardown
 
-# --- refuses: title already in the target ------------------------------------
+# --- refuses: title already in the target --------------------------------------
 setup
-# shellcheck disable=SC2016
-printf '\n- [ ] Task Alpha\n      | commit: \`old1111\`\n' >> "$TMP/unverified.md"
-cp "$TMP/progress.md" "$TMP/progress.orig"
-cp "$TMP/unverified.md" "$TMP/unverified.orig"
-if run_move unverified --title "Task Alpha" --commit deadbee \
-        --files "a.sh" --check "check it" >/dev/null 2>&1; then
-    fail "move with duplicate title exited 0"
+printf '# Task Gamma\n\n---\ndate: 2020-01-01\n' \
+    > "$PERSONAL/unverified/098-gamma-dupe.md"
+if move unverified --title "Task Gamma" --commit x --files y \
+        --check z >/dev/null 2>&1; then
+    fail "move onto an existing title exited 0"
 else
-    pass "move with duplicate title is refused"
+    pass "move onto an existing title is refused"
 fi
-if cmp -s "$TMP/progress.md" "$TMP/progress.orig" \
-    && cmp -s "$TMP/unverified.md" "$TMP/unverified.orig"; then
+if [[ -f "$PERSONAL/unverified/003-gamma.md" ]] \
+    && [[ -f "$PERSONAL/unverified/098-gamma-dupe.md" ]]; then
     pass "duplicate refusal changes nothing"
 else
     fail "duplicate refusal modified files"
 fi
 teardown
 
-# --- refuses: title mismatch with the block heading --------------------------
+# --- a heading-like line in the body is not a title match --------------------
 setup
-if run_move unverified --title "Wrong Title" --commit deadbee \
-        --files "a.sh" --check "check it" >/dev/null 2>&1; then
-    fail "move with mismatched title exited 0"
+printf '# Other Task\n\n# Task Alpha\nbody mention\n' \
+    > "$PERSONAL/todo/004-body-heading.md"
+if move unverified --title "Task Alpha" --commit deadbee \
+        --files a.sh --check c >/dev/null 2>&1; then
+    pass "only the line-1 heading matches the title"
 else
-    pass "move with mismatched title is refused"
+    fail "a body line made the title ambiguous"
 fi
-if grep -q 'Task Alpha' "$TMP/progress.md" \
-    && ! grep -q 'Wrong Title' "$TMP/unverified.md"; then
-    pass "mismatch refusal changes nothing"
+if [[ -f "$PERSONAL/todo/004-body-heading.md" ]] \
+    && [[ ! -e "$PERSONAL/todo/001-alpha.md" ]]; then
+    pass "the body-heading file stays in todo/"
 else
-    fail "mismatch refusal modified files"
+    fail "the body-heading file was moved"
 fi
 teardown
 
-# --- last block at EOF: trailing separator goes with the block ---------------
 setup
-cat > "$TMP/progress.md" <<'EOF'
-# Dotfiles — plan and status
-
----
-
-## [~] Task Alpha
-Only task.
-
----
-EOF
-run_move unverified --title "Task Alpha" --commit deadbee \
-    --files "a.sh" --check "check it" >/dev/null 2>&1
-seps="$(grep -c '^---$' "$TMP/progress.md")"
-if [[ $seps -eq 1 ]]; then
-    pass "cutting the last block leaves exactly one --- separator"
+printf '# Real Title\n\n# Shadow Title\nbody mention\n' \
+    > "$PERSONAL/todo/004-shadow.md"
+if move blocked --title "Shadow Title" >/dev/null 2>&1; then
+    fail "a body-only title was accepted"
 else
-    fail "cutting the last block left $seps --- separators (expected 1)"
+    pass "a title that only appears in a body is refused"
 fi
 teardown
 
-# --- refuses: missing required metadata --------------------------------------
+# --- refuses: missing or misplaced metadata ------------------------------------
 setup
-if run_move unverified --title "Task Alpha" --commit deadbee >/dev/null 2>&1; then
-    fail "move without --files/--check exited 0"
+if move unverified --title "Task Alpha" --commit deadbee --files a.sh \
+        >/dev/null 2>&1; then
+    fail "unverified move without --check exited 0"
 else
-    pass "move without --files/--check is refused"
+    pass "unverified move without --check is refused"
+fi
+if move "done" --title "Task Gamma" --commit x --files y >/dev/null 2>&1; then
+    fail "done move without --summary exited 0"
+else
+    pass "done move without --summary is refused"
+fi
+if move "done" --title "Task Gamma" --commit x --files y --summary s \
+        --check c >/dev/null 2>&1; then
+    fail "done move with --check exited 0"
+else
+    pass "done move with --check is refused"
+fi
+if move unverified --title "Task Alpha" --commit x --files y --check c \
+        --summary s >/dev/null 2>&1; then
+    fail "unverified move with --summary exited 0"
+else
+    pass "unverified move with --summary is refused"
+fi
+if move someday --title "Task Alpha" >/dev/null 2>&1; then
+    fail "unknown status exited 0"
+else
+    pass "unknown status is refused"
 fi
 teardown
+
+# --- no temp files left behind --------------------------------------------------
+setup
+move unverified --title "Task Alpha" --commit deadbee --files a.sh \
+    --check c >/dev/null 2>&1
+leftovers="$(find "$PERSONAL" -name '*.tmp')"
+if [[ -z $leftovers ]]; then
+    pass "no .tmp files left after a move"
+else
+    fail "temp files left behind: $leftovers"
+fi
+teardown
+
+# --- --help ---------------------------------------------------------------------
+if "$SCRIPT" --help >/dev/null 2>&1; then
+    fail "--help exited 0"
+else
+    pass "--help exits non-zero (usage)"
+fi
 
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))

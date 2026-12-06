@@ -1,22 +1,31 @@
 #!/usr/bin/env bash
-# Move the first [~] task block from progress.md into unverified.md or
-# done.md, in the target file's format (docs/task-files.md).
+# Move a task file between the personal/ status folders (docs/task-files.md).
+# Status is the folder; the file name (NNN-slug.md) never changes.
 #
 # Usage:
-#   task-move.sh unverified --title <t> --commit <hash> --files <paths>
-#                            --check <text> [--notes <text>]
-#   task-move.sh done --title <t> --commit <hash> --files <paths>
-#                     --summary <text>
+#   task-move.sh <status> --title <t> [--commit <hash>] [--files <paths>]
+#                [--check <text>] [--summary <text>] [--notes <text>]
+#                [--root <dir>]
 #
-# File locations default to personal/; the flags exist for the test suite.
-# Refuses (exit 1, changes nothing) when the input is ambiguous: no [~]
-# block, more than one [~] block, or the title already exists in the target.
+# <status> is one of: todo doing unverified blocked done.
+# The source file is the one whose line 1 is exactly "# <title>", searched
+# in every folder except <status>. The file's meta block (see
+# docs/task-files.md) is updated in place; keys the command does not
+# touch are kept.
+#
+# Refuses (exit 1, changes nothing) when the title matches no file or more
+# than one, or when a file with the same title already sits in <status>.
+#
+# --root points at a directory holding personal/; it exists for the test
+# suite. Metadata rules: unverified needs --check, done needs --summary,
+# both need --commit and --files; --notes is valid everywhere except done.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PROGRESS="$ROOT/personal/progress.md"
-UNVERIFIED="$ROOT/personal/unverified.md"
-DONE="$ROOT/personal/done.md"
+PERSONAL="$ROOT/personal"
+
+STATUSES=(todo doing unverified blocked "done")
+META_KEYS='date|commit|files|check|done|notes'
 
 target=""
 title=""
@@ -30,100 +39,196 @@ die() { printf 'task-move: %s\n' "$*" >&2; exit 1; }
 
 usage() {
     cat <<'EOF'
-Usage: task-move.sh unverified --title <t> --commit <hash> --files <paths>
-                    --check <text> [--notes <text>]
-       task-move.sh done --title <t> --commit <hash> --files <paths>
-                 --summary <text>
+Usage: task-move.sh <status> --title <t> [--commit <hash>] [--files <paths>]
+               [--check <text>] [--summary <text>] [--notes <text>] [--root <dir>]
 
-Moves the first [~] task block from personal/progress.md into
-personal/unverified.md or personal/done.md (docs/task-files.md formats).
-Refuses without changes when the input is ambiguous.
+Moves the task file whose "# <title>" heading matches --title from its
+current status folder into <status> (todo doing unverified blocked done),
+updating the file's meta block (docs/task-files.md). The file name keeps
+its NNN-slug. Refuses without changes on an unknown or duplicated title.
+
+unverified moves need --commit, --files and --check; done moves need
+--commit, --files and --summary. --notes is valid everywhere except done.
 EOF
     exit 2
 }
 
 if (($# == 0)); then usage; fi
 case "$1" in
-    unverified|done) target="$1"; shift ;;
     -h|--help) usage ;;
-    *) die "unknown target: $1 (expected unverified or done)" ;;
+    *) target="$1"; shift ;;
 esac
+[[ " ${STATUSES[*]} " == *" $target "* ]] \
+    || die "unknown status: $target (expected one of: ${STATUSES[*]})"
 
 while (($# > 0)); do
     case "$1" in
-        --title)      title="${2:?}"; shift 2 ;;
-        --commit)     commit="${2:?}"; shift 2 ;;
-        --files)      files="${2:?}"; shift 2 ;;
-        --check)      check="${2:?}"; shift 2 ;;
-        --summary)    summary="${2:?}"; shift 2 ;;
-        --notes)      notes="${2:?}"; shift 2 ;;
-        --progress)   PROGRESS="${2:?}"; shift 2 ;;
-        --unverified) UNVERIFIED="${2:?}"; shift 2 ;;
-        --done)       DONE="${2:?}"; shift 2 ;;
+        --title)   title="${2:?}"; shift 2 ;;
+        --commit)  commit="${2:?}"; shift 2 ;;
+        --files)   files="${2:?}"; shift 2 ;;
+        --check)   check="${2:?}"; shift 2 ;;
+        --summary) summary="${2:?}"; shift 2 ;;
+        --notes)   notes="${2:?}"; shift 2 ;;
+        --root)    PERSONAL="${2:?}/personal"; shift 2 ;;
         *) die "unknown option: $1" ;;
     esac
 done
 
-[[ -n $title && -n $commit && -n $files ]] \
-    || die "--title, --commit and --files are required"
-if [[ $target == unverified ]]; then
-    [[ -n $check ]] || die "unverified move requires --check"
-    [[ -z $summary ]] || die "--summary is only valid for done moves"
-else
-    [[ -n $summary ]] || die "done move requires --summary"
-    [[ -z $check ]] || die "--check is only valid for unverified moves"
-    [[ -z $notes ]] || die "--notes is only valid for unverified moves"
-fi
+[[ -n $title ]] || die "--title is required"
+case "$target" in
+    unverified)
+        [[ -n $check ]] || die "unverified move requires --check"
+        [[ -n $commit && -n $files ]] || die "--commit and --files are required"
+        [[ -z $summary ]] || die "--summary is only valid for done moves"
+        ;;
+    done)
+        [[ -n $summary ]] || die "done move requires --summary"
+        [[ -n $commit && -n $files ]] || die "--commit and --files are required"
+        [[ -z $check ]] || die "--check is only valid for unverified moves"
+        [[ -z $notes ]] || die "--notes is only valid for moves except done"
+        ;;
+    *)
+        [[ -z $check ]] || die "--check is only valid for unverified moves"
+        [[ -z $summary ]] || die "--summary is only valid for done moves"
+        ;;
+esac
 
-[[ -f $PROGRESS ]] || die "$PROGRESS not found"
-[[ -f $UNVERIFIED && -f $DONE ]] || die "target files not found"
+for status in "${STATUSES[@]}"; do
+    [[ -d $PERSONAL/$status ]] || die "$PERSONAL/$status not found"
+done
 
-# Locate the [~] block: from its heading to the next "## " heading or EOF.
-mapfile -t inprog < <(grep -n '^## \[~\] ' "$PROGRESS")
-((${#inprog[@]} == 1)) || die "expected exactly one [~] block in progress.md, found ${#inprog[@]}"
-start="${inprog[0]%%:*}"
+# --- locate the source file: line 1 is exactly "# <title>", in every folder
+# except the target. A body line that looks like a heading does not match. --
+heading="# $title"
+matches=()
+for status in "${STATUSES[@]}"; do
+    [[ $status == "$target" ]] && continue
+    for f in "$PERSONAL/$status"/*.md; do
+        [[ -e $f ]] || continue
+        if [[ $(head -n1 "$f") == "$heading" ]]; then
+            matches+=("$f")
+        fi
+    done
+done
+((${#matches[@]} == 1)) \
+    || die "title \"$title\" matches ${#matches[@]} files outside $target/ (need exactly 1): ${matches[*]}"
 
-block_title="$(sed -n "${start}s/^## \[~\] //p" "$PROGRESS")"
-[[ $block_title == "$title" ]] \
-    || die "title mismatch: progress.md has \"$block_title\", got --title \"$title\""
+# Refuse to overwrite a file with the same title already in the target folder.
+for f in "$PERSONAL/$target"/*.md; do
+    [[ -e $f ]] || continue
+    if [[ $(head -n1 "$f") == "$heading" ]]; then
+        die "\"$title\" already exists in $target/"
+    fi
+done
 
-end="$(awk -v s="$start" 'NR > s && /^## / { print NR - 1; exit }' "$PROGRESS")"
-[[ -n $end ]] || end="$(wc -l < "$PROGRESS")"
+src="${matches[0]}"
+dest="$PERSONAL/$target/$(basename "$src")"
 
-# Refuse duplicates in the target: the block title must not exist yet.
-target_file="$UNVERIFIED"
-[[ $target == "done" ]] && target_file="$DONE"
-if grep -qF -- "$title" "$target_file"; then
-    die "\"$title\" already exists in $target_file"
-fi
+# --- update the meta block ---------------------------------------------------
+# The keys to write go into a temp file in the same meta format (a known-key
+# line plus 2-space indented continuations). awk then merges them into the
+# task file's meta block: original keys keep their place and order, set keys
+# take the new value, new keys are appended. A file without a meta block gets
+# one. The meta block is the trailing "---" whose following lines are all
+# meta keys or indented continuations (a "---" rule inside the body does not
+# count); everything else in the file is body and stays untouched.
+meta_entry() { # $1=key $2=value (value may span lines)
+    local key="$1" value="$2" rest
+    printf '%s: %s\n' "$key" "${value%%$'\n'*}"
+    [[ $value == *$'\n'* ]] || return 0
+    rest="${value#*$'\n'}"
+    while :; do
+        printf '  %s\n' "${rest%%$'\n'*}"
+        [[ $rest == *$'\n'* ]] || break
+        rest="${rest#*$'\n'}"
+    done
+}
 
-# Cut the block from progress.md. The range ends before the next "## "
-# heading, so the separator that followed the block goes with it and the
-# separator before the block remains: exactly one "---" is left.
+sets_file="$(mktemp)"
+tmp_file="$dest.tmp"
+trap 'rm -f "$sets_file" "$tmp_file"' EXIT
+
 {
-    sed -n "1,$((start - 1))p" "$PROGRESS"
-    sed -n "$((end + 1)),\$p" "$PROGRESS"
-} > "$PROGRESS.tmp"
-mv "$PROGRESS.tmp" "$PROGRESS"
+    meta_entry date "$(date +%F)"
+    [[ -z $commit ]] || meta_entry commit "\`$commit\`"
+    [[ -z $files ]] || meta_entry files "\`$files\`"
+    [[ -z $check ]] || meta_entry check "$check"
+    [[ -z $summary ]] || meta_entry "done" "$summary"
+    [[ -z $notes ]] || meta_entry notes "$notes"
+} >> "$sets_file"
 
-today="$(date +%F)"
+meta_start=""
+mapfile -t dash_lines < <(grep -n '^---$' "$src" | cut -d: -f1)
+for ((i = ${#dash_lines[@]} - 1; i >= 0; i--)); do
+    cand="${dash_lines[i]}"
+    # The candidate opens the meta block only if every non-empty line after
+    # it is a meta key or an indented continuation; otherwise it is a rule
+    # inside the body and the file gets a fresh meta block appended.
+    if awk -v s="$cand" -v keys="$META_KEYS" '
+        FNR > s {
+            if ($0 ~ /^[[:space:]]*$/) next
+            if ($0 ~ "^(" keys "):" || $0 ~ /^[[:space:]]/) next
+            exit 1
+        }
+    ' "$src"; then
+        meta_start="$cand"
+        break
+    fi
+done
 
-if [[ $target == unverified ]]; then
-    grep -q "^## $today$" "$UNVERIFIED" || printf '\n## %s\n' "$today" >> "$UNVERIFIED"
-    {
-        printf -- '- [ ] %s\n' "$title"
-        # shellcheck disable=SC2016
-        printf '      | commit: `%s`\n' "$commit"
-        # shellcheck disable=SC2016
-        printf '      | files: `%s`\n' "$files"
-        printf '      | Check: %s\n' "$check"
-        [[ -z $notes ]] || printf '      | Notes: %s\n' "$notes"
-    } >> "$UNVERIFIED"
-else
-    grep -q "^## $today$" "$DONE" || printf '\n## %s\n' "$today" >> "$DONE"
-    # shellcheck disable=SC2016
-    printf -- '- [x] %s | commit: `%s` | files: `%s` | done: %s\n' \
-        "$title" "$commit" "$files" "$summary" >> "$DONE"
-fi
+awk -v sets="$sets_file" -v mstart="$meta_start" -v keys="$META_KEYS" '
+    # First file: the keys to write, in meta format. FILENAME comparison
+    # instead of NR == FNR: the sets file is never empty (date is always
+    # written), but the check must not depend on that.
+    FILENAME == sets {
+        if ($0 ~ "^(" keys "):") {
+            curkey = substr($0, 1, index($0, ":") - 1)
+            want[curkey] = $0
+            wantorder[++nw] = curkey
+            next
+        }
+        if (curkey != "" && $0 ~ /^[[:space:]]/) {
+            want[curkey] = want[curkey] "\n" $0
+            next
+        }
+        curkey = ""
+        next
+    }
+    # Second file: the task file. The meta block (mstart) is buffered,
+    # parsed, then merged with the new keys; the body passes through.
+    mstart != "" && FNR == mstart { print "---"; next }
+    mstart != "" && FNR > mstart  { meta[++nm] = $0; next }
+    { print }
+    END {
+        cur = ""
+        for (i = 1; i <= nm; i++) {
+            line = meta[i]
+            if (line ~ "^(" keys "):") {
+                key = substr(line, 1, index(line, ":") - 1)
+                have[key] = line
+                haveorder[++nh] = key
+                cur = key
+            } else if (cur != "" && line ~ /^[[:space:]]/) {
+                have[cur] = have[cur] "\n" line
+            } else {
+                cur = ""
+            }
+        }
+        if (mstart == "") { print ""; print "---" }
+        for (i = 1; i <= nh; i++) {
+            k = haveorder[i]
+            print ((k in want) ? want[k] : have[k])
+        }
+        for (i = 1; i <= nw; i++) {
+            k = wantorder[i]
+            if (!(k in have)) print want[k]
+        }
+    }
+' "$sets_file" "$src" > "$tmp_file"
 
-printf 'task-move: "%s" moved to %s\n' "$title" "$target_file"
+# The task file moves only once the merged file exists: if the merge fails,
+# the task stays in its original folder with its original metadata.
+mv -- "$src" "$PERSONAL/$target/"
+mv -- "$tmp_file" "$dest"
+
+printf 'task-move: "%s" moved to %s/%s\n' "$title" "$target" "$(basename "$dest")"

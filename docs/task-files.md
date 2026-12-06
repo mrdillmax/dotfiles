@@ -1,59 +1,80 @@
 # Task files
 
-State lives in `personal/` (git-ignored, never commit it):
+One file per task under `personal/` (git-ignored, never commit it):
 
-- `progress.md`: active tasks with subtasks. The first task is the current
-  one.
-- `unverified.md`: the task is committed, but not yet checked on the live
-  machine.
-- `done.md`: verified live by the user.
+- `personal/<status>/NNN-slug.md` — the task; the status folder is its state.
+- `personal/logs/` — per-task run logs written by `run-tasks.sh`.
 
-These three files are the only task state; no parallel summaries or handoff
-files. A commit records work, not verification.
+Status folders:
 
-Flow: `progress.md` -> `unverified.md` -> `done.md`. Moving a task means
-cutting its block from one file and pasting it into the next in that file's
-format.
+- `todo/`: waiting to start. The first file in alphabetical order is the
+  current task.
+- `doing/`: being worked on; at most one file at a time.
+- `unverified/`: committed, waiting for the user's live check.
+- `blocked/`: waiting for an answer or decision; the task's `notes:` say
+  what it waits for.
+- `done/`: verified live by the user.
 
-- Move a task to `unverified.md` when you commit it.
-- Move a task to `done.md` only when the user confirms it works live.
-- Break large tasks into subtasks (one file or one behavior each).
+The `NNN` id is unique across all folders and the file name never changes
+after creation, so logs and references keep pointing at the same task.
 
-## Formats
+Task files are the only task state; a commit records work, not verification.
 
-Markers: `[ ]` planned, `[~]` in progress, `[!]` blocked (say what it waits
-for). Under a `## <YYYY-MM-DD>` heading, create it if missing and append at
-the bottom. Use these formats for every block you write or move. Leave
-older blocks in other formats as they are.
+## File format
 
-`progress.md`:
+Line 1 is a `# <title>` heading. Under it the body: description and subtasks
+(one file or one behavior each). After the body, a meta block records the
+task's history:
 
 ```
-## [~] <Task title>
+# <Task title>
 <One-sentence description.>
+
 - [ ] <subtask>
 - [ ] <subtask>
-Notes: <interview answers, decisions, gotchas, failed approaches>
-       (may span several lines; indent the continuation lines)
+
+---
+date: <YYYY-MM-DD>
+commit: `<short hash>`
+files: `<paths>`
+check: <what the user verifies live>
+done: <one sentence>
+notes: <what the next agent must know>
 ```
 
-`unverified.md`:
+Meta rules:
+
+- The block starts with a `---` separator; each key is `key: value`.
+- A value that spans lines continues on the next lines, indented by two
+  spaces. `check:` may instead be a numbered list of indented items.
+- Key order: `date`, `commit`, `files`, `check`, `done`, `notes`.
+- `date` is the date of the last move; `task-move.sh` updates it on every
+  move.
+- `unverified` files carry `date`, `commit`, `files`, `check`; `done` files
+  add `done`. Files in `todo/`, `doing/`, `blocked/` may have no meta block.
+
+## Moving a task
+
+Move task files with `scripts/task-move.sh`; it finds the file by its exact
+`# <title>` heading, moves it into the status folder, and updates the meta
+block. Keys the command does not touch are kept. It refuses, without
+changing anything, when the title matches no file or more than one:
 
 ```
-## <YYYY-MM-DD>
-- [ ] <task title>
-      | commit: `<short hash>`
-      | files: `<paths>`
-      | Check: <what the user verifies live>
-      | Notes: <only if the next agent must know something>
+scripts/task-move.sh <status> --title <t> [--commit <hash>] [--files <paths>]
+                     [--check <text>] [--summary <text>] [--notes <text>]
 ```
 
-`done.md`:
+Move a task when:
 
-```
-## <YYYY-MM-DD>
-- [x] <task title> | commit: `<short hash>` | files: `<paths>` | done: <one sentence>
-```
+- you commit its work: `unverified`, with `--commit`, `--files` and `--check`;
+- the user confirms it works live: `done`, with `--commit`, `--files` and
+  `--summary`;
+- it waits for an answer or decision: `blocked`, with `--notes` saying what
+  it waits for.
+
+`--notes` is valid for every move except `done`; `--check` only for
+`unverified`; `--summary` only for `done`.
 
 ## What to leave for the next agent
 
@@ -62,4 +83,5 @@ The next agent will not remember your mistakes or decisions.
 - About the code (why, a gotcha, a non-obvious reason): a comment next to the
   code.
 - About the task or process (decision, failed approach, open question): the
-  `Notes:` line of the task.
+  task's `notes:`. Append one short line each time you learn something a
+  later step needs; files survive compaction, memory does not.

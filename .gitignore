@@ -1,6 +1,6 @@
 # ── Secrets / personal data ────────────────────────────────────────────────
-# Never commit these, even if they exist inside the repository tree.
 personal/
+run-tasks.sh
 pihole.toml
 pihole.toml.*
 !pihole.toml.example
