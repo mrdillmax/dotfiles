@@ -16,7 +16,7 @@ Chat with the user in Ukrainian when the user writes Ukrainian.
 ## Narration
 
 One short line per action while working: `read bar.css`, `make test`,
-`commit`. The durable history is the task's `Notes:` and the commit.
+`commit`. The durable history is the task's `notes:` and the commit.
 
 ## Sandbox
 
