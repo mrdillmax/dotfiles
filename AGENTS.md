@@ -13,6 +13,11 @@ installer links and renders files into `$HOME`.
 Write everything in English: code, comments, commits, plans, task files.
 Chat with the user in Ukrainian when the user writes Ukrainian.
 
+## Narration
+
+One short line per action while working: `read bar.css`, `make test`,
+`commit`. The durable history is the task's `Notes:` and the commit.
+
 ## Sandbox
 
 The agent runs inside a bubblejail sandbox (`ai-box`): the project directory
