@@ -1,12 +1,19 @@
 #!/usr/bin/env bash
 # Validate the personal/ task file layout (docs/task-files.md).
 # Checks: the five status folders exist, every task file is named
-# NNN-slug.md, its first line is a "# <title>" heading, and the NNN ids
-# are unique across folders.
+# NNN-slug.md, its first line is a "# <title>" heading, the NNN ids are
+# unique across folders, and a meta block stays the file's last block.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PERSONAL="$ROOT/personal"
+
+while (($# > 0)); do
+    case "$1" in
+        --root) PERSONAL="${2:?}/personal"; shift 2 ;;
+        *) printf 'task files: unknown option: %s\n' "$1" >&2; exit 2 ;;
+    esac
+done
 
 if [[ ! -d $PERSONAL ]]; then
     printf 'task files: %s not found\n' "$PERSONAL"
@@ -14,7 +21,35 @@ if [[ ! -d $PERSONAL ]]; then
 fi
 
 STATUSES=(todo doing unverified blocked "done")
+META_KEYS='date|commit|files|check|done|notes'
 bad=0
+
+# A "---" line whose first non-empty line is a meta key opens a meta block;
+# everything after it must then be meta keys or indented continuations to the
+# end of the file. Text after a meta block (hand-appended, or a second block)
+# makes task-move.sh miss it and append a duplicate, so it is a violation.
+meta_violation() { # $1=path; prints the violation, empty when the file is fine
+    awk -v keys="$META_KEYS" '
+        { line[NR] = $0 }
+        END {
+            for (i = 1; i <= NR; i++) {
+                if (line[i] != "---") continue
+                firstmeta = 0; clean = 1; found = 0
+                for (j = i + 1; j <= NR; j++) {
+                    if (line[j] ~ /^[[:space:]]*$/) continue
+                    found = 1
+                    if (!firstmeta) firstmeta = (line[j] ~ "^(" keys "):")
+                    if (line[j] !~ "^(" keys "):" && line[j] !~ /^[[:space:]]/)
+                        clean = 0
+                }
+                if (found && firstmeta && !clean) {
+                    print "meta block has text after it"
+                    exit
+                }
+            }
+        }
+    ' "$1"
+}
 
 for status in "${STATUSES[@]}"; do
     if [[ ! -d $PERSONAL/$status ]]; then
@@ -30,6 +65,11 @@ for status in "${STATUSES[@]}"; do
         fi
         if ! grep -q '^# .\+' <(head -n1 "$f"); then
             printf 'task files: %s: missing "# <title>" first line\n' "$base"
+            bad=1
+        fi
+        msg="$(meta_violation "$f")"
+        if [[ -n $msg ]]; then
+            printf 'task files: %s: %s\n' "$base" "$msg"
             bad=1
         fi
     done < <(find "$PERSONAL/$status" -maxdepth 1 -name '*.md' | sort)
