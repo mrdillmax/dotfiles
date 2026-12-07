@@ -32,9 +32,13 @@ pauses, blockers, or the final report.
 
 ## Sandbox
 
-Inside `ai-box`, only the repo tree is writable; `/`, live `$HOME`,
-services, and other disks are out of reach, and `/tmp` starts empty. Ask
-the user to bind-mount a live path read-only when a task needs it.
+Inside `ai-box`, only the repo tree is writable (`/`, live `$HOME`,
+services, and other disks are out of reach, and `/tmp` starts empty),
+but you can still test rendered configs in a temp `$HOME` with
+`Hyprland --verify-config` or isolated `AQ_BACKENDS=headless` runs (via
+`$XDG_RUNTIME_DIR`) for Hyprland, waybar, and rofi. Ask the user to
+bind-mount a live path read-only only when a task needs real machine
+state.
 
 ## Hard rules
 
