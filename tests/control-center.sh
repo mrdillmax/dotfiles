@@ -40,6 +40,11 @@ stub="$(mktemp -d)"
 trap 'rm -rf "$stub"' EXIT
 PATH="$stub:$PATH"
 
+# Detection reads the kernel's sysfs. Pin the roots so the results do not
+# depend on whether the host has radios.
+mkdir -p "$stub/sysfs-net-empty" "$stub/sysfs-bt-empty"
+export WIFI_SYSFS="$stub/sysfs-net-empty" BLUETOOTH_SYSFS="$stub/sysfs-bt-empty"
+
 printf '#!/bin/sh\necho ethernet\necho loopback\n' >"$stub/nmcli"
 printf '#!/bin/sh\nexit 0\n' >"$stub/bluetoothctl"
 chmod +x "$stub/nmcli" "$stub/bluetoothctl"
@@ -64,35 +69,60 @@ if wifi_hardware_present; then
 else
     fail "Wi-Fi hidden despite a Wi-Fi device"
 fi
-if bluetooth_hardware_present; then
-    pass "Bluetooth shown when an adapter exists"
+mkdir -p "$stub/sysfs-bt/hci0"
+if BLUETOOTH_SYSFS="$stub/sysfs-bt" bluetooth_hardware_present; then
+    pass "Bluetooth shown when the kernel lists an adapter"
 else
     fail "Bluetooth hidden despite an adapter"
 fi
 
-# bluez without a serving bluetoothd makes `bluetoothctl list` block forever
-# (nmcli can hang the same way); the probes must return bounded so the
-# Configuration page opens with the radio rows hidden.
+# Detection asks the kernel, not the daemons: bluez without a serving
+# bluetoothd makes `bluetoothctl list` block forever, and the Bluetooth probe
+# must not pay for it. bluetoothctl is stubbed to block forever and to leave
+# a marker when invoked; the Bluetooth probe must still answer instantly from
+# the empty sysfs roots without invoking it.
+PROBE_CALLS="$stub/probe-calls"
+export PROBE_CALLS
+cat >"$stub/bluetoothctl" <<'BT'
+#!/bin/sh
+echo bluetoothctl >>"$PROBE_CALLS"
+exec sleep 300
+BT
 printf '#!/bin/sh\nexec sleep 300\n' >"$stub/nmcli"
-printf '#!/bin/sh\nexec sleep 300\n' >"$stub/bluetoothctl"
 chmod +x "$stub/nmcli" "$stub/bluetoothctl"
+rm -f "$stub/probe-calls"
 (
-    export -f wifi_hardware_present bluetooth_hardware_present have
-    timeout 8 bash -c 'wifi_hardware_present'
-    printf '%s\n' "$?" >"$stub/hang-wifi-rc"
-    timeout 8 bash -c 'bluetooth_hardware_present'
-    printf '%s\n' "$?" >"$stub/hang-bt-rc"
+    export -f bluetooth_hardware_present have
+    timeout 3 bash -c 'bluetooth_hardware_present'
+    printf '%s\n' "$?" >"$stub/probe-bt-rc"
 )
-wifi_rc=$(<"$stub/hang-wifi-rc")
-bt_rc=$(<"$stub/hang-bt-rc")
-# 124 is coreutils timeout's "timed out" code. A hung probe must degrade to
-# "row hidden": a non-zero rc that is not the timeout code.
-if ((wifi_rc != 0 && wifi_rc != 124 && bt_rc != 0 && bt_rc != 124)); then
-    pass "hardware probes return bounded when nmcli/bluetoothctl hang"
+bt_rc=$(<"$stub/probe-bt-rc")
+# 124 is coreutils timeout's "timed out" code: the probe blocked on the
+# hanging bluetoothctl stub instead of answering from sysfs.
+if ((bt_rc != 0 && bt_rc != 124)) && [[ ! -e $stub/probe-calls ]]; then
+    pass "the Bluetooth probe answers from sysfs without invoking bluetoothctl"
 else
-    fail "a hanging probe blocks the page (wifi rc=$wifi_rc bt rc=$bt_rc)"
+    fail "the Bluetooth probe still talks to bluetoothctl (rc=$bt_rc)"
 fi
-rm -f "$stub/hang-wifi-rc" "$stub/hang-bt-rc"
+rm -f "$stub/probe-bt-rc" "$stub/probe-calls"
+
+# The Wi-Fi probe keeps its nmcli fallback, and nmcli can hang the same way;
+# the timeout 5 backstop must degrade to "row hidden" on its own, never block
+# the page.
+(
+    export -f wifi_hardware_present have
+    timeout 8 bash -c 'wifi_hardware_present'
+    printf '%s\n' "$?" >"$stub/probe-wifi-rc"
+)
+wifi_rc=$(<"$stub/probe-wifi-rc")
+# 124 means the outer timeout fired before the probe's own backstop did: the
+# probe must return bounded on its own.
+if ((wifi_rc != 0 && wifi_rc != 124)); then
+    pass "the Wi-Fi probe returns bounded when nmcli hangs"
+else
+    fail "the Wi-Fi probe blocks when nmcli hangs (rc=$wifi_rc)"
+fi
+rm -f "$stub/probe-wifi-rc"
 
 # The page must still open while the probes hang: the radio rows stay hidden.
 # setsid gives the tree its own process group so a red run can kill the
@@ -123,41 +153,6 @@ fi
 [[ -n $page_pid ]] && kill -- "-$page_pid" 2>/dev/null
 wait "$page_pid" 2>/dev/null
 rm -f "$stub/page-pgid" "$stub/config-hang-rows"
-
-# bluetoothctl's own --timeout bounds the wedged-D-Bus wait natively, so a
-# stuck daemon should cost ~2 s instead of the 5 s backstop. The stub
-# honours --timeout N (sleep N, then fail) and hangs without it.
-cat >"$stub/bluetoothctl" <<'BT'
-#!/bin/sh
-tmo=""
-prev=""
-for a in "$@"; do
-    case "$prev" in
-        --timeout|-t) tmo=$a ;;
-    esac
-    prev=$a
-done
-if [ -n "$tmo" ]; then
-    sleep "$tmo"
-    exit 1
-fi
-exec sleep 300
-BT
-chmod +x "$stub/bluetoothctl"
-(
-    export -f bluetooth_hardware_present have
-    timeout 4 bash -c 'bluetooth_hardware_present'
-    printf '%s\n' "$?" >"$stub/hang-bt-native-rc"
-)
-native_rc=$(<"$stub/hang-bt-native-rc")
-# 124 means the stub hung and the outer timeout fired: --timeout is not
-# wired up and the page waits for the full backstop.
-if ((native_rc != 124)); then
-    pass "the bluetooth probe passes --timeout to bluetoothctl"
-else
-    fail "the bluetooth probe ignores --timeout (rc=$native_rc)"
-fi
-rm -f "$stub/hang-bt-native-rc"
 
 printf '#!/bin/sh\necho ethernet\necho loopback\n' >"$stub/nmcli"
 printf '#!/bin/sh\nexit 0\n' >"$stub/bluetoothctl"

@@ -1297,10 +1297,13 @@ style_page() {
 # --------------------------------------------------------- configuration ----
 
 # nmcli and bluetoothctl exist whenever NetworkManager/bluez are installed, even
-# on a machine without the radio. Ask the hardware, not the package.
-# A wedged daemon must hide the row, not freeze the page: bluetoothctl gets
-# its own --timeout (fails fast when bluetoothd is not serving D-Bus), and
-# the outer timeout 5 is a last-resort backstop for both tools.
+# on a machine without the radio. Ask the kernel, not the package: sysfs lists
+# the radios the kernel registered, instantly and without any daemon.
+# Bluetooth has no fallback: bluetoothctl needs a serving bluetoothd and
+# blocks for its whole timeout when there is none, while the kernel registers
+# hci devices under /sys/class/bluetooth as soon as an adapter is detected,
+# daemon or not. nmcli keeps its timeout 5 backstop as a last resort (nmcli
+# has no native timeout for `device`).
 wifi_hardware_present() {
     local root="${WIFI_SYSFS:-/sys/class/net}"
     compgen -G "$root/*/wireless" >/dev/null 2>&1 && return 0
@@ -1310,9 +1313,7 @@ wifi_hardware_present() {
 
 bluetooth_hardware_present() {
     local root="${BLUETOOTH_SYSFS:-/sys/class/bluetooth}"
-    compgen -G "$root/*" >/dev/null 2>&1 && return 0
-    have bluetoothctl || return 1
-    [[ -n $(timeout 5 bluetoothctl --timeout 2 list 2>/dev/null) ]]
+    compgen -G "$root/hci*" >/dev/null 2>&1
 }
 
 wifi_connect() {
