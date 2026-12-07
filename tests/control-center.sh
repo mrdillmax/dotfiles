@@ -70,6 +70,64 @@ else
     fail "Bluetooth hidden despite an adapter"
 fi
 
+# bluez without a serving bluetoothd makes `bluetoothctl list` block forever
+# (nmcli can hang the same way); the probes must return bounded so the
+# Configuration page opens with the radio rows hidden.
+printf '#!/bin/sh\nexec sleep 300\n' >"$stub/nmcli"
+printf '#!/bin/sh\nexec sleep 300\n' >"$stub/bluetoothctl"
+chmod +x "$stub/nmcli" "$stub/bluetoothctl"
+(
+    export -f wifi_hardware_present bluetooth_hardware_present have
+    timeout 8 bash -c 'wifi_hardware_present'
+    printf '%s\n' "$?" >"$stub/hang-wifi-rc"
+    timeout 8 bash -c 'bluetooth_hardware_present'
+    printf '%s\n' "$?" >"$stub/hang-bt-rc"
+)
+wifi_rc=$(<"$stub/hang-wifi-rc")
+bt_rc=$(<"$stub/hang-bt-rc")
+# 124 is coreutils timeout's "timed out" code. A hung probe must degrade to
+# "row hidden": a non-zero rc that is not the timeout code.
+if ((wifi_rc != 0 && wifi_rc != 124 && bt_rc != 0 && bt_rc != 124)); then
+    pass "hardware probes return bounded when nmcli/bluetoothctl hang"
+else
+    fail "a hanging probe blocks the page (wifi rc=$wifi_rc bt rc=$bt_rc)"
+fi
+rm -f "$stub/hang-wifi-rc" "$stub/hang-bt-rc"
+
+# The page must still open while the probes hang: the radio rows stay hidden.
+# setsid gives the tree its own process group so a red run can kill the
+# blocking stubs instead of leaking them; the child records its own pid
+# because setsid may fork, leaving $! a short-lived wrapper.
+rm -f "$stub/page-pgid" "$stub/config-hang-rows"
+setsid bash -c '
+    source "$1"
+    stub_dir=$2
+    printf "%s\n" "$$" >"$stub_dir/page-pgid"
+    host_is_laptop() { return 1; }
+    pick_icon() { printf "%s\n" "$@" >"$stub_dir/config-hang-rows"; return 1; }
+    notify() { :; }
+    configuration_page
+' _ "$CC" "$stub" &
+page_pid=""
+for _ in {1..200}; do
+    [[ -z $page_pid && -e $stub/page-pgid ]] && page_pid=$(<"$stub/page-pgid")
+    [[ -n $page_pid ]] && ! kill -0 "$page_pid" 2>/dev/null && break
+    sleep 0.1
+done
+if [[ -e $stub/config-hang-rows ]] && [[ -n $page_pid ]] &&
+    ! kill -0 "$page_pid" 2>/dev/null; then
+    pass "the Configuration page opens while a hardware probe hangs"
+else
+    fail "Configuration page never reached the menu with hanging probes"
+fi
+[[ -n $page_pid ]] && kill -- "-$page_pid" 2>/dev/null
+wait "$page_pid" 2>/dev/null
+rm -f "$stub/page-pgid" "$stub/config-hang-rows"
+
+printf '#!/bin/sh\necho ethernet\necho loopback\n' >"$stub/nmcli"
+printf '#!/bin/sh\nexit 0\n' >"$stub/bluetoothctl"
+chmod +x "$stub/nmcli" "$stub/bluetoothctl"
+
 BT_CALLS="$stub/bt-calls" BT_ON="$stub/bt-on"
 export BT_CALLS BT_ON
 cat >"$stub/bluetoothctl" <<'BT'
