@@ -48,8 +48,8 @@ Meta rules:
 - A value that spans lines continues on the next lines, indented by two
   spaces. `check:` may instead be a numbered list of indented items.
 - Key order: `date`, `commit`, `files`, `check`, `done`, `notes`.
-- `date` is the date of the last move; `task-move.sh` updates it on every
-  move.
+- `date` is the date of the last move or meta update; `task-move.sh`
+  updates it on every run.
 - The meta block is the file's last block; text after it breaks
   `scripts/check-task-files.sh`. Append to a task through `task-move.sh`,
   never by hand.
@@ -60,7 +60,8 @@ Meta rules:
 
 Move task files with `scripts/task-move.sh`; it finds the file by its exact
 `# <title>` heading, moves it into the status folder, and updates the meta
-block. Keys the command does not touch are kept. It refuses, without
+block. A task already in the target folder is not moved, only its meta block
+is updated. Keys the command does not touch are kept. It refuses, without
 changing anything, when the title matches no file or more than one:
 
 ```
@@ -76,7 +77,8 @@ Move a task when:
 - it waits for an answer or decision: `blocked`, with `--notes` saying what
   it waits for.
 
-`--notes` is valid for every move except `done`; `--check` only for
+`--notes` is valid for every move except `done` and appends to an existing
+`notes:` value as indented continuation lines; `--check` only for
 `unverified`; `--summary` only for `done`.
 
 ## Autonomous runs

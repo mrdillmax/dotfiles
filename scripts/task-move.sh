@@ -8,13 +8,14 @@
 #                [--root <dir>]
 #
 # <status> is one of: todo doing unverified blocked done.
-# The source file is the one whose line 1 is exactly "# <title>", searched
-# in every folder except <status>. The file's meta block (see
-# docs/task-files.md) is updated in place; keys the command does not
-# touch are kept.
+# The file is the one whose line 1 is exactly "# <title>", searched in every
+# status folder. Its meta block (see docs/task-files.md) is updated in place;
+# keys the command does not touch are kept. A file already sitting in
+# <status> is not moved, only its meta block is updated. --notes appends to
+# an existing notes value instead of replacing it.
 #
 # Refuses (exit 1, changes nothing) when the title matches no file or more
-# than one, or when a file with the same title already sits in <status>.
+# than one.
 #
 # --root points at a directory holding personal/; it exists for the test
 # suite. Metadata rules: unverified needs --check, done needs --summary,
@@ -42,10 +43,11 @@ usage() {
 Usage: task-move.sh <status> --title <t> [--commit <hash>] [--files <paths>]
                [--check <text>] [--summary <text>] [--notes <text>] [--root <dir>]
 
-Moves the task file whose "# <title>" heading matches --title from its
-current status folder into <status> (todo doing unverified blocked done),
-updating the file's meta block (docs/task-files.md). The file name keeps
-its NNN-slug. Refuses without changes on an unknown or duplicated title.
+Moves the task file whose "# <title>" heading matches --title into
+<status> (todo doing unverified blocked done), updating the file's meta
+block (docs/task-files.md). A file already in <status> is only updated,
+not moved. The file name keeps its NNN-slug. Refuses without changes on
+an unknown or duplicated title.
 
 unverified moves need --commit, --files and --check; done moves need
 --commit, --files and --summary. --notes is valid everywhere except done.
@@ -97,12 +99,12 @@ for status in "${STATUSES[@]}"; do
     [[ -d $PERSONAL/$status ]] || die "$PERSONAL/$status not found"
 done
 
-# --- locate the source file: line 1 is exactly "# <title>", in every folder
-# except the target. A body line that looks like a heading does not match. --
+# --- locate the file: line 1 is exactly "# <title>", in every folder. A body
+# line that looks like a heading does not match. A file already in the target
+# folder is found here too and gets an in-place meta update instead of a move. --
 heading="# $title"
 matches=()
 for status in "${STATUSES[@]}"; do
-    [[ $status == "$target" ]] && continue
     for f in "$PERSONAL/$status"/*.md; do
         [[ -e $f ]] || continue
         if [[ $(head -n1 "$f") == "$heading" ]]; then
@@ -111,15 +113,7 @@ for status in "${STATUSES[@]}"; do
     done
 done
 ((${#matches[@]} == 1)) \
-    || die "title \"$title\" matches ${#matches[@]} files outside $target/ (need exactly 1): ${matches[*]}"
-
-# Refuse to overwrite a file with the same title already in the target folder.
-for f in "$PERSONAL/$target"/*.md; do
-    [[ -e $f ]] || continue
-    if [[ $(head -n1 "$f") == "$heading" ]]; then
-        die "\"$title\" already exists in $target/"
-    fi
-done
+    || die "title \"$title\" matches ${#matches[@]} files (need exactly 1): ${matches[*]}"
 
 src="${matches[0]}"
 dest="$PERSONAL/$target/$(basename "$src")"
@@ -217,7 +211,20 @@ awk -v sets="$sets_file" -v mstart="$meta_start" -v keys="$META_KEYS" '
         if (mstart == "") { print ""; print "---" }
         for (i = 1; i <= nh; i++) {
             k = haveorder[i]
-            print ((k in want) ? want[k] : have[k])
+            if (!(k in want)) { print have[k]; continue }
+            # --notes appends to an existing notes value: the original
+            # "notes:" line and its continuations stay, and the lines of
+            # the new value join them as indented continuations. Other
+            # keys replace.
+            if (k == "notes") {
+                print have[k]
+                n = split(want[k], wl, "\n")
+                sub("^notes: ", "", wl[1])
+                print "  " wl[1]
+                for (j = 2; j <= n; j++) print wl[j]
+                continue
+            }
+            print want[k]
         }
         for (i = 1; i <= nw; i++) {
             k = wantorder[i]
@@ -226,9 +233,16 @@ awk -v sets="$sets_file" -v mstart="$meta_start" -v keys="$META_KEYS" '
     }
 ' "$sets_file" "$src" > "$tmp_file"
 
-# The task file moves only once the merged file exists: if the merge fails,
-# the task stays in its original folder with its original metadata.
-mv -- "$src" "$PERSONAL/$target/"
+# The file moves only once the merged file exists: if the merge fails, the
+# task stays in its original folder with its original metadata. A file that
+# was already in the target folder is updated in place, not moved.
+if [[ $src != "$dest" ]]; then
+    mv -- "$src" "$PERSONAL/$target/"
+fi
 mv -- "$tmp_file" "$dest"
 
-printf 'task-move: "%s" moved to %s/%s\n' "$title" "$target" "$(basename "$dest")"
+if [[ $src != "$dest" ]]; then
+    printf 'task-move: "%s" moved to %s/%s\n' "$title" "$target" "$(basename "$dest")"
+else
+    printf 'task-move: "%s" updated in %s/%s\n' "$title" "$target" "$(basename "$dest")"
+fi

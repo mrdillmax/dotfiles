@@ -190,6 +190,90 @@ else
 fi
 teardown
 
+# --- a task already in the target folder is updated in place -------------------
+setup
+if move doing --title "Task Beta" --notes "waiting on the user" \
+        >/dev/null 2>&1; then
+    pass "in-place meta update exits 0"
+else
+    fail "in-place meta update exited non-zero"
+fi
+beta="$PERSONAL/doing/002-beta.md"
+if [[ -f $beta ]] \
+    && [[ $(find "$PERSONAL" -name '002-beta.md' | wc -l) -eq 1 ]]; then
+    pass "in-place update does not move or duplicate the file"
+else
+    fail "in-place update moved or duplicated the file"
+fi
+if grep -q '^More body after the rule.$' "$beta" \
+    && grep -q "^date: $TODAY$" "$beta" \
+    && grep -q '^notes: waiting on the user$' "$beta"; then
+    pass "in-place update writes the meta block and keeps the body"
+else
+    fail "in-place update broke the file"
+fi
+teardown
+
+# --- --notes appends to an existing notes value --------------------------------
+setup
+cat > "$PERSONAL/doing/005-delta.md" <<'EOF'
+# Task Delta
+Body line.
+
+---
+date: 2020-01-01
+commit: `old222`
+notes: first note
+  old continuation
+EOF
+if move doing --title "Task Delta" --notes "second note" >/dev/null 2>&1; then
+    pass "notes append on an existing meta block exits 0"
+else
+    fail "notes append exited non-zero"
+fi
+delta="$PERSONAL/doing/005-delta.md"
+if [[ -f $delta ]] \
+    && [[ $(find "$PERSONAL" -name '005-delta.md' | wc -l) -eq 1 ]]; then
+    pass "notes append keeps the file in its folder"
+else
+    fail "notes append moved or duplicated the file"
+fi
+# shellcheck disable=SC2016
+if grep -q '^notes: first note$' "$delta" \
+    && grep -q '^  old continuation$' "$delta" \
+    && grep -q '^  second note$' "$delta" \
+    && grep -q '^commit: `old222`$' "$delta" \
+    && grep -q "^date: $TODAY$" "$delta"; then
+    pass "the old notes text is kept and the new one appended"
+else
+    fail "notes were overwritten instead of appended"
+fi
+cont_line="$(grep -n '^  old continuation$' "$delta" | cut -d: -f1)"
+new_line="$(grep -n '^  second note$' "$delta" | cut -d: -f1)"
+if [[ $new_line -eq $((cont_line + 1)) ]]; then
+    pass "the appended note continues the notes value in order"
+else
+    fail "the appended note is not a continuation of notes"
+fi
+teardown
+
+# --- refuses: the same title in the target and another folder -------------------
+setup
+cp "$PERSONAL/unverified/003-gamma.md" "$PERSONAL/todo/097-gamma-copy.md"
+if move unverified --title "Task Gamma" --commit x --files y --check z \
+        --notes n >/dev/null 2>&1; then
+    fail "an ambiguous in-place update exited 0"
+else
+    pass "an ambiguous in-place update is refused"
+fi
+if [[ -f "$PERSONAL/unverified/003-gamma.md" ]] \
+    && [[ -f "$PERSONAL/todo/097-gamma-copy.md" ]]; then
+    pass "ambiguous in-place update changes nothing"
+else
+    fail "ambiguous in-place update modified files"
+fi
+teardown
+
 # --- a heading-like line in the body is not a title match --------------------
 setup
 printf '# Other Task\n\n# Task Alpha\nbody mention\n' \
