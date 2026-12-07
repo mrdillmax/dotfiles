@@ -1,253 +1,161 @@
-# AGENTS.md — dotfiles repository
+Personal Arch Linux + Hyprland dotfiles; the installer links and renders
+repo files into `$HOME`.
 
-Personal Arch Linux + Hyprland dotfiles. The repo is the source of truth; the
-installer links and renders files into `$HOME`.
-
-- Module or package work (`modules/`, `packages/catalog.tsv`): follow
+- Modules or packages (`modules/`, `packages/catalog.tsv`): read
   `modules/AGENTS.md`.
-- Moving or writing task files in `personal/`: follow
-  `docs/task-files.md` first.
+- Task files (`personal/`): read `docs/task-files.md` first (or
+  `docs/agents/issue-tracker.md` when a skill mentions tickets or an issue
+  tracker).
+- Domain vocabulary or ADRs (`GLOSSARY.md`, `docs/adr/`): read
+  `docs/agents/domain.md`.
 
 ## Language
 
-Write everything in English: code, comments, commits, plans, task files.
-Chat with the user in Ukrainian when the user writes Ukrainian.
-
-## Narration
-
-One short line per action while working: `read bar.css`, `make test`,
-`commit`. The durable history is the task's `notes:` and the commit.
+Write code, comments, commits, plans, and task files in English. Reply to
+the user in Ukrainian when the user writes Ukrainian, and write task final
+reports and blocked questions in Ukrainian.
 
 ## Focus
 
-One task at a time, and each thought stays small: one question, one
-decision, a few sentences of reasoning — not a long analysis of everything
-around it. A question that grows beyond the task becomes a new task in
-`personal/todo/`.
+Work one task at a time; keep each thought to one question, one decision,
+and the immediate next tool call (or small batch). Wait for tool output
+before planning later steps or drafting file contents.
 
-Decide once. When working on a task file, write the decision to its
-`notes:` and act on it; for the rest of the run, read it back instead of
-re-deriving it.
+Decide once: when working on a task file, append decisions to its `notes:`
+and read them back instead of re-deriving them. Split side questions that
+outgrow the task into `personal/todo/`.
 
-Issue only the immediate next tool call (or one small batch). Do not plan
-later batches or draft file contents before seeing the tool output.
-
-After each subtask or decision, post a one-line chat summary: what you
-decided and what's next. The detail lives in the task file (Persistence
-rule).
+Before starting a subtask (not per individual command), output one brief
+Ukrainian line (5–8 words) in the same turn as your tool call saying what
+you are doing, and keep going. Speak longer only for interview/plan
+pauses, blockers, or the final report.
 
 ## Sandbox
 
-The agent runs inside a bubblejail sandbox (`ai-box`): the project directory
-is the only writable tree. `/` is read-only, `$HOME` and `/tmp` start empty,
-and live services, rendered configs and other disks are out of reach. The
-layout is fixed and cannot be widened from inside; when a task needs a live
-path, ask the user to bind it read-only.
+Inside `ai-box`, only the repo tree is writable; `/`, live `$HOME`,
+services, and other disks are out of reach, and `/tmp` starts empty. Ask
+the user to bind-mount a live path read-only when a task needs it.
 
-`AI_BOX=1` marks the sandbox: `scripts/audit.sh` downgrades the checks that
-fail only because the sandbox hides the live `$HOME`. The variable is set
-outside the repository, when the agent starts.
+## Hard rules
 
-## Hard rules (never break)
+1. Run `install.sh` only with `--dry-run`, or `--system` one `/etc` file
+   at a time after showing a diff and getting user confirmation.
+2. Never run `git push`.
+3. Commit templates and `$HOME`-relative paths only — keep generated output
+   (matugen colors, rendered configs), `/home/<user>` paths, and disk UUIDs
+   out of commits.
+4. Keep tests genuine: investigate failures rather than weakening or
+   faking checks.
 
-1. **Never** run `sudo`.
-2. **Never** run `install.sh` without `--dry-run`. `--dry-run` must change
-   nothing and must never call `sudo`.
-3. **Never** run `git push`. English commits are allowed.
-4. **Never** write to live files (`~/.config`, `~/.local`, `/etc`). They
-   change only through `install.sh`, run by the user. System files (`/etc`):
-   only `install.sh --system`, one file at a time, with a diff and the user's
-   confirmation.
-5. **Never** commit secrets or generated output. The pre-commit hook enforces
-   this; never bypass it.
-   - Secrets: `personal/`, `pihole.toml`, `.env`, `*.secret`, `*.token`,
-     `*.pem`, `*.key`, `*.kdbx`, `*.ovpn`, `id_*` (SSH).
-   - Generated: matugen colors and rendered configs. Only templates are
-     committed.
-   - Hardcoded `/home/<user>` paths, disk UUIDs.
-6. **Never** fake or weaken tests. If a test fails, investigate the cause or
-   ask the user.
+## Repo conventions
 
-## Allowed without asking
+Unwritten mappings not obvious from the tree:
 
-- Reading and editing files inside the repo.
-- `./install.sh --dry-run`, `./install.sh --doctor`
-- `make test`, `make lint`, `make check`, `./tests/run.sh`
-- `git status`, `git diff`, `git add`, `git commit` (repo files only).
-
-## Repository notes
-
-Read the tree for the rest. Non-obvious parts:
-
-- `modules/<name>/`: one module per feature; `home/...` maps to `$HOME`.
-- `hosts/<host>/` and `profiles/gpu/`: per-machine and per-GPU overrides.
-- `packages/catalog.tsv`: package catalog; keep the column order.
-- `migrations/`: numbered scripts, run when the repo version advances.
-- `system/`: opt-in `/etc` files, installed only with `--system`.
-- `THIRD_PARTY.md`: records vendored third-party code; add an entry when
-  vendoring new files.
-- `personal/`: git-ignored task files, one per task under
-  `personal/<status>/NNN-slug.md` (see `docs/task-files.md`).
+- `modules/<name>/home/...` maps to `$HOME`.
+- `packages/catalog.tsv`: keep the column order.
+- `THIRD_PARTY.md`: add an entry when vendoring third-party code.
+- `personal/<status>/NNN-slug.md`: git-ignored tasks (`todo/`, `doing/`,
+  `unverified/`, `done/`, `blocked/`).
 
 ## Testing
 
-- After every change run `make lint` and the test for the area
-  (`./tests/run.sh`).
-- A new test gets a mutation check: break the target once, confirm the test
-  fails, then restore it.
-- Before a commit that touches several areas, run `make check`.
-- `make check` also runs `audit` and `doctor`, which inspect the live
-  machine; in the sandbox they see only part of it. Their findings describe
-  the environment, not the repo.
-- Tests use a temporary HOME and stub system tools; they never touch live
-  files.
+Tests run against a temporary `$HOME` with stubbed system tools.
 
-## Information sources
+- Every change: run `make lint` and the matching test (`./tests/run.sh`).
+- Multi-area changes before commit: run `make check`. Under `AI_BOX=1`,
+  `audit`/`doctor` warnings about missing live `$HOME` describe the
+  sandbox, not the repo.
+- New tests: run one mutation check — break the target, confirm the test
+  goes red, then restore it.
 
-Before using `websearch` or `webfetch`, try local sources first:
-- `man <command>` or `<command> --help` for CLI tools
-- `README.md`, `docs/`, or module files in the repo
+## External options and docs
 
-Use `websearch` only when local sources don't exist or don't cover the question.
-
-## External config options
-
-When adding any config option for an external tool (Hyprland, systemd,
-playerctl, dunst, etc.), verify it exists before writing it.
-
-- For Hyprland: `hyprctl getoption <name>` or the wiki.
-- For systemd: `systemctl show -p <property> <unit>` or `man <unit>.service`.
-- For other tools: `--help`, `man`, or source code.
-
-Do not guess option names. A wrong option silently breaks the feature
-at runtime — the test suite cannot catch it.
-
-Removing or renaming an option takes the same evidence: grep the old
-name so no reference survives, and verify the new one exists.
+Verify external tool options (Hyprland, systemd, playerctl, dunst, etc.)
+against `--help`, `man`, repo docs, or `websearch` (when local sources
+lack it) before writing them — tests cannot catch wrong names. When
+removing or renaming an option, grep the old name so no reference
+survives.
 
 ## Task workflow
 
-If there is no task file in `personal/doing/`, skip Task workflow, the
-Persistence rule and code-review: execute the user's request directly.
+If there is no task file in `personal/doing/` and no task command below,
+skip Task workflow, the Persistence rule, and `code-review`: execute the
+user's request directly.
 
-Every task is done by a fresh agent that remembers nothing. The user runs
-`/clear` after each task. All state lives in `personal/`:
-`todo/` -> `doing/` -> `unverified/` -> `done/`.
+Each task runs in a fresh session (`/clear` between tasks); all state
+lives in `personal/`.
 
-Reading rule: read the current task file at the start. For `unverified/`
-and `done/`, use `grep -n` or `tail` instead of reading whole files
-(token cost). Stay inside the current subtask: read the file it touches
-(whole when you will edit it, grep when only locating), and skip adjacent
-or unrelated files.
+- **Reading rule**: read the active task file; inspect `unverified/` and
+  `done/` with `grep -n` or `tail`. Inside a subtask, read edited files
+  whole, use `grep` only to locate targets, and skip unrelated files.
+- **Persistence rule**: append decisions, facts, dead ends, and test
+  baseline (green vs pre-existing failures) to the task's `notes:` as you
+  go, and store drafts in `personal/` instead of `/tmp`.
+- **Triage rule**: treat a pasted error as a symptom, not a diagnosis —
+  reproduce it and find the failing mechanism before editing code.
 
-Persistence rule: a long run gets compacted; files survive it. The moment you
-learn something a later step needs — a fact, a decision, a dead end, a file
-that turned out to be irrelevant — append one short line to the task's
-`notes:` meta key. Keep drafts, harnesses and snippets in
-`personal/` as well: `/tmp` is wiped and cannot be recovered. Record the
-test baseline before editing: a green suite that turns red is your
-change; a failure already noted is not.
+User commands (Ukrainian):
 
-Commands from the user (Ukrainian):
+- **"наступна задача"** (or a named task): run steps 1–8 below.
+- **"перевірено: <name>"**: move the task to `done/` with
+  `scripts/task-move.sh`.
+- **"додай задачу: <text>"**: rewrite vague text into one concrete goal,
+  show it, and add it to `personal/todo/`. Split repo-wide or multi-area
+  work (>1 session / ~3–5 files) into ordered task files in
+  `personal/todo/` with dependencies in `notes:`.
 
-- **"наступна задача"** (or a named task): run the workflow below.
-- **"перевірено: <name>"**: move that task to `done/` with
-  `scripts/task-move.sh` (see `docs/task-files.md`).
-- **"додай задачу: <text>"**: create a task file in `personal/todo/`. If the
-  text is vague, rewrite it as one concrete goal, show it, then add it.
+Run steps 1–8 without stopping except for interview questions, plan
+approval, and real blockers (block waiting tasks via
+`scripts/task-move.sh blocked --title <t> --notes <what it waits for>`,
+and never start a second task):
 
-Triage rule. A pasted error is a symptom, not a diagnosis: reproduce it
-and find the failing mechanism before changing code. Fix the mechanism,
-not the line the message names.
-
-Workflow for one task. Do not stop between steps, except for interview
-questions, plan approval and real blockers. A task that waits for the user
-or an external fact goes to `blocked/`:
-`scripts/task-move.sh blocked --title <t> --notes <what it waits for>`.
-Do not start the next task.
-
-1. Take the named task, otherwise the first file in `personal/todo/`. Move
-   it to `doing/`: `scripts/task-move.sh doing --title <t>`.
-2. **Interview first** (see Agent skills). Look in the repo before asking and
-   read the relevant existing files (Control Center, `hyprland.lua`, waybar
-   config, ...). Ask only what the repo cannot answer; say what you checked and
-   what you still need. If the description has no concrete symptom or expected
-   outcome, or uses vague words ("opens a terminal", "slow", "broken"), ask
-   for the exact observable behavior. Write the answers into the task's
-   `notes:`.
-3. **Plan**: write the plan as subtasks in the task file (one file or one
-   behavior each). Do not create plan or design files in the repo. Until the
-   grilling frontier is empty and the user confirms the design, edit nothing
-   except the task's `notes:`.
-4. Implement all subtasks in the existing style (see Style). Smallest
-   change that completes the task: reuse an existing helper or module
-   first, then a standard tool, and write new code last. Touch only what
-   the task needs. Do not delete pre-existing dead code or comments;
-   mention them. Remove only what your change made unused. If something
-   is unclear, ask; do not guess.
-5. Run `make lint` and the matching test (`make check` if several areas
-   changed).
-6. Review the diff with `code-review`, fix the findings, then commit
-   (English message, no push).
-7. Move the task to `unverified/` (format: `docs/task-files.md`):
+1. Take the named task or the first file in `personal/todo/`; move it to
+   `doing/` with `scripts/task-move.sh doing --title <t>`.
+2. **Interview** (`grilling`): read relevant repo files first, then ask
+   only what the repo cannot answer (observable behavior over vague words);
+   record answers in `notes:`.
+3. **Plan**: write subtasks in the task file (one file or behavior each).
+   If scope outgrows one session, move remaining parts into new task files
+   in `personal/todo/` and keep only the first focused slice here. Wait
+   for design confirmation before editing anything except `notes:`, and
+   create no separate plan/design files in the repo.
+4. Implement subtasks in the existing style using the smallest change
+   (existing helper first, standard tool second, new code last). Leave
+   pre-existing dead code untouched and mention it; remove only what your
+   change made unused; ask when unclear.
+5. Run `make lint` and matching tests (`make check` across multiple areas).
+6. Run `code-review` on the diff, fix findings, and commit in English.
+7. Move to `unverified/` (`docs/task-files.md`):
    `scripts/task-move.sh unverified --title <t> --commit <hash> --files <paths> --check <text>`.
-8. Stop. Report in Ukrainian: changed files, checks run, what the user must
-   verify after `./install.sh`. You cannot verify live behavior: say exactly
-   what you checked and what you did not.
+8. Stop and report in Ukrainian: changed files, checks run, and what the
+   user must verify live after `./install.sh`.
 
 ## Autonomous mode
 
-The prompt starts with "Autonomous mode" and hands you one task file that
-is already in `doing/`: work on that task only; never start another one.
-The task file counts as the approved design: never wait for confirmation —
-the interview and plan-approval pauses of Task workflow do not apply. Run
-Task workflow steps 4-8 unchanged.
+When prompted with `Autonomous mode` for a task already in `doing/`, work
+only on that task, treat it as approved design, and run steps 4–8.
 
-Blocked flow. If the task cannot continue without information only the
-user has (a question the repo cannot answer), block the task instead of
-asking in chat:
-
-1. Write the concrete questions into the task file under a `Questions:`
-   section.
-2. Move the task: `scripts/task-move.sh blocked --title <t> --notes <what
-   it waits for>`.
-3. Repeat the same questions in the chat reply, in Ukrainian.
-4. Stop.
-
-Before you stop, handle uncommitted work: stash it, or record what is
-uncommitted in the task's `notes:`.
+If blocked on user-only information, block the task instead of waiting in chat:
+1. Write concrete questions in the task body (above any --- meta block) under ## Questions.
+2. Run `scripts/task-move.sh blocked --title <t> --notes <what it waits for>`.
+3. Repeat the questions in Ukrainian in chat and stop (stash uncommitted
+   work or note it in `notes:`).
 
 ## Agent skills
 
-- Interview (every task): `grilling`.
+- Interview: `grilling`.
 - Coding discipline: `karpathy-guidelines`.
-- Bug fix or new module: `tdd`. A failure you cannot explain:
-  `diagnosing-bugs`.
-- UI / visual / UX (waybar CSS, rofi, hyprlock, control-center, menus):
-  `ui-ux-pro-max`. It advises; the existing style wins.
-- Before commit: `code-review` on the task's diff. For its Spec axis, the
-  spec is the task file in `personal/doing/`. Its review subagents are the only
-  subagents allowed, and they are read-only. Never start any other subagent.
-- Editing this file or any doc an agent reaches by a pointer:
-  `writing-for-agents`.
+- Bug fix or new module: `tdd`; unexplained failure: `diagnosing-bugs`.
+- UI / visual / UX (waybar, rofi, hyprlock, control-center, menus):
+  `ui-ux-pro-max` (existing style wins).
+- Pre-commit review: `code-review` (Spec = task file in `personal/doing/`;
+  its read-only review subagents are the only subagents allowed).
+- Editing `AGENTS.md` or pointer docs: `writing-for-agents`.
 - Docs / README text: `technical-documentation`, then `stop-slop`.
-
-### Issue tracker
-
-Tasks tracked locally in `personal/` (see `docs/task-files.md`). See `docs/agents/issue-tracker.md`.
-
-### Domain docs
-
-Single-context layout: `GLOSSARY.md` at the root, ADRs in `docs/adr/`. See `docs/agents/domain.md`.
 
 ## Style
 
-Stay in the style that already exists, visual and code:
-
-- Visual: theme, matugen templates, colors, fonts, icons, sizes, spacing,
-  layout of menus and pages.
-- Code: shell style, naming, file layout, and how existing modules solve the
-  same problem.
-
-Before writing, look at a similar existing module or script and follow it.
-Any deviation only with the user's confirmation.
+Match the existing visual style (theme, matugen templates, colors, fonts,
+icons, spacing, layout) and code style (shell conventions, naming, file
+layout). Read a similar existing module or script before writing; ask
+before deviating.

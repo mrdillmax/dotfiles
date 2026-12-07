@@ -15,3 +15,8 @@ New module or package:
 4. `tests/<name>.sh`.
 
 Start from a similar existing module and follow it.
+
+Vendoring third-party code: clone upstream first and copy the files
+unchanged. Record the source URL, the upstream commit and the license in
+`THIRD_PARTY.md` and the module README. Never replace a vendored license
+with your own text.
