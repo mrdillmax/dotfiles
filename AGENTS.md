@@ -29,6 +29,9 @@ Decide once. When working on a task file, write the decision to its
 `notes:` and act on it; for the rest of the run, read it back instead of
 re-deriving it.
 
+Issue only the immediate next tool call (or one small batch). Do not plan
+later batches or draft file contents before seeing the tool output.
+
 After each subtask or decision, post a one-line chat summary: what you
 decided and what's next. The detail lives in the task file (Persistence
 rule).
