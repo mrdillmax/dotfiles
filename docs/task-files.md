@@ -50,6 +50,9 @@ Meta rules:
 - Key order: `date`, `commit`, `files`, `check`, `done`, `notes`.
 - `date` is the date of the last move; `task-move.sh` updates it on every
   move.
+- The meta block is the file's last block; text after it breaks
+  `scripts/check-task-files.sh`. Append to a task through `task-move.sh`,
+  never by hand.
 - `unverified` files carry `date`, `commit`, `files`, `check`; `done` files
   add `done`. Files in `todo/`, `doing/`, `blocked/` may have no meta block.
 
@@ -75,6 +78,16 @@ Move a task when:
 
 `--notes` is valid for every move except `done`; `--check` only for
 `unverified`; `--summary` only for `done`.
+
+## Autonomous runs
+
+`run-tasks.sh` (repo root, git-ignored) runs the tasks unattended, one per
+agent session: it moves the first `todo/` file to `doing/`, runs one session
+inside the `ai-box` sandbox, and routes the result — `blocked/` when the
+agent leaves questions in the task file, `unverified/` when the work is
+committed, back to `blocked/` when the session fails. `ai-box` is the
+sandbox launcher, a host script outside the repo; the AGENTS.md Sandbox
+section describes what the sandbox enforces.
 
 ## What to leave for the next agent
 
