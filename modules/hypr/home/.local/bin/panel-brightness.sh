@@ -23,7 +23,7 @@ internal_marker="$state_dir/panel-brightness-internal"
 
 internal_available() {
     have brightnessctl || return 1
-    brightnessctl -m 2>/dev/null | head -n1 | grep -q .
+    grep -q . <<< "$(brightnessctl -m 2>/dev/null | head -n1)"
 }
 
 internal_get() {

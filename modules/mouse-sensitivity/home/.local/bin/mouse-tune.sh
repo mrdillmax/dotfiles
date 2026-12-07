@@ -444,7 +444,7 @@ touchpad_present() {
         return 0
     fi
     hyprctl devices -j 2>/dev/null | jq -e '(.touch // []) | length > 0' >/dev/null 2>&1 && return 0
-    hyprctl devices -j 2>/dev/null | jq -r '.mice[]?.name' 2>/dev/null | grep -qi 'touchpad\|synaptics\|elan' && return 0
+    grep -qi 'touchpad\|synaptics\|elan' <<< "$(hyprctl devices -j 2>/dev/null | jq -r '.mice[]?.name' 2>/dev/null)" && return 0
     return 1
 }
 

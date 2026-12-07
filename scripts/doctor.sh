@@ -658,8 +658,7 @@ else
 fi
 
 if has fc-match; then
-    if fc-match -f '%{family}' "JetBrainsMono Nerd Font" 2>/dev/null |
-        grep -q 'JetBrainsMono Nerd Font'; then
+    if grep -q 'JetBrainsMono Nerd Font' <<< "$(fc-match -f '%{family}' "JetBrainsMono Nerd Font" 2>/dev/null)"; then
         ok "the Nerd Font icon family is available"
     else
         warn "JetBrainsMono Nerd Font is missing; Waybar icons render as boxes"

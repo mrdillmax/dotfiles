@@ -45,7 +45,7 @@ done
 if command -v gum >/dev/null 2>&1; then
     printf '  gum ver    %s\n' "$(gum --version 2>&1 | head -1)"
     for flag in --selected --no-limit; do
-        if gum choose --help 2>&1 | grep -q -- "$flag"; then
+        if grep -q -- "$flag" <<< "$(gum choose --help 2>&1)"; then
             printf '  gum %-9s supported\n' "$flag"
         else
             printf '  gum %-9s MISSING\n' "$flag"

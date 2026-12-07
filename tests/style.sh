@@ -83,7 +83,7 @@ for rel in "${CONFIGS[@]}"; do
             fail "$(basename "$rel") does not start with a comment"
         fi
 
-        if head -n5 "$file" | grep -q '—'; then
+        if grep -q '—' <<< "$(head -n5 "$file")"; then
             pass "$(basename "$rel") title names the file"
         else
             fail "$(basename "$rel") title has no em dash"

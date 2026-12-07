@@ -64,7 +64,7 @@ if [[ -r $TPL/fastfetch.jsonc ]]; then
 fi
 
 if [[ -r $TPL/hyprlock.conf ]]; then
-    if render "$TPL/hyprlock.conf" | grep -q 'rgb(112233)'; then
+    if grep -q 'rgb(112233)' <<< "$(render "$TPL/hyprlock.conf")"; then
         pass "hyprlock colours render to rgb() syntax"
     else
         fail "hyprlock colours are not in rgb() syntax"
@@ -72,7 +72,7 @@ if [[ -r $TPL/hyprlock.conf ]]; then
 fi
 
 if [[ -r $TPL/hyprtoolkit.conf ]]; then
-    if render "$TPL/hyprtoolkit.conf" | grep -q '0xFF112233'; then
+    if grep -q '0xFF112233' <<< "$(render "$TPL/hyprtoolkit.conf")"; then
         pass "hyprtoolkit colours render to 0xFF syntax"
     else
         fail "hyprtoolkit colours are not in 0xFF syntax"

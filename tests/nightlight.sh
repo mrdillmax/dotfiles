@@ -180,7 +180,7 @@ if [[ $(run get schedule) == sun ]]; then
 else
     fail "sun schedule not selected: $(run get schedule)"
 fi
-if run status | grep -q 'sunset to sunrise'; then
+if grep -q 'sunset to sunrise' <<< "$(run status)"; then
     pass "status names the sunset schedule"
 else
     fail "status misses the sunset schedule"

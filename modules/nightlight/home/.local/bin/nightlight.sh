@@ -244,7 +244,7 @@ watch_loop() {
         local old
         old="$(<"$PID_FILE")"
         if [[ $old =~ ^[0-9]+$ ]] && kill -0 "$old" 2>/dev/null &&
-            tr '\0' ' ' <"/proc/$old/cmdline" 2>/dev/null | grep -q 'nightlight.sh'; then
+            grep -q 'nightlight.sh' <<< "$(tr '\0' ' ' <"/proc/$old/cmdline" 2>/dev/null)"; then
             return 0
         fi
     fi

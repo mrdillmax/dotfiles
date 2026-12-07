@@ -255,8 +255,7 @@ backup_config() {
 
 service_unit_exists() {
     command -v systemctl >/dev/null 2>&1 || return 1
-    systemctl --user list-unit-files --no-legend hypridle.service 2>/dev/null \
-        | grep -q .
+    grep -q . <<< "$(systemctl --user list-unit-files --no-legend hypridle.service 2>/dev/null)"
 }
 
 reload_hypridle() {

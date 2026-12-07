@@ -930,7 +930,7 @@ ensure_i2c_group() {
     command -v ddcutil >/dev/null 2>&1 || return 0
 
     local user="${SUDO_USER:-$USER}"
-    if id -nG "$user" 2>/dev/null | tr ' ' '\n' | grep -qx i2c; then
+    if grep -qx i2c <<< "$(id -nG "$user" 2>/dev/null | tr ' ' '\n')"; then
         return 0
     fi
     if (( DRY_RUN )); then
@@ -1105,7 +1105,7 @@ add_module_packages() {
         load_module_conf "$DOTFILES_DIR/modules/$name/module.conf"
         for pkg in "${PACKAGES[@]:-}"; do
             [[ -n $pkg ]] || continue
-            if ! printf '%s\n' "${SELECTED_APPLICATIONS[@]:-}" | grep -Fxq -- "$pkg"; then
+            if ! grep -Fxq -- "$pkg" <<< "$(printf '%s\n' "${SELECTED_APPLICATIONS[@]:-}")"; then
                 SELECTED_APPLICATIONS+=("$pkg")
             fi
         done

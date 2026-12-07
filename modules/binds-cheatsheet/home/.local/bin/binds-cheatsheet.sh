@@ -437,7 +437,7 @@ delete_bind() {
     # Drop the "-- Added by binds-cheatsheet" comment together with the bind
     # when the bind was added by this script.
     del_from="$line"
-    if ((line > 1)) && sed -n "$((line - 1))p" "$source" | grep -q '^-- Added by binds-cheatsheet'; then
+    if ((line > 1)) && grep -q '^-- Added by binds-cheatsheet' <<< "$(sed -n "$((line - 1))p" "$source")"; then
         del_from=$((line - 1))
     fi
 

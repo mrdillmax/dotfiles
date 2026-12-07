@@ -42,7 +42,7 @@ else
 fi
 
 # Removing selected modules is its own menu entry, not the full uninstall.
-if menu_items_for maintenance | grep -q '^remove-modules|'; then
+if grep -q '^remove-modules|' <<< "$(menu_items_for maintenance)"; then
     pass "the maintenance menu offers module removal"
 else
     fail "the maintenance menu has no module removal entry"
