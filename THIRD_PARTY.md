@@ -20,6 +20,7 @@ request of the original author.
 | `modules/matugen/home/.config/matugen/templates/midnight.css` | [refact0r/midnight-discord](https://github.com/refact0r/midnight-discord) | Copyright (c) 2025 refact0r |
 | `modules/matugen/home/.config/matugen/templates/system24.css` | [refact0r/system24](https://github.com/refact0r/system24) | Copyright (c) 2025 refact0r |
 | `modules/apps/home/.config/spicetify/Themes/Sleek/user.css` | [spicetify/spicetify-themes](https://github.com/spicetify/spicetify-themes) | Copyright (c) 2019 morpheusthewhite |
+| `modules/split-monitor-workspaces/plugin/` | [zjeffer/split-monitor-workspaces](https://github.com/zjeffer/split-monitor-workspaces) | Copyright (c) 2024-2025 split-monitor-workspaces contributors |
 
 MIT License
 
