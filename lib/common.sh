@@ -227,3 +227,19 @@ copy_file() {
     record_managed "copy" "$dst" "$recorded_source" "$(file_digest "$src")" "$LAST_BACKUP"
     ok "wrote $dst"
 }
+
+# The split-monitor-workspaces plugin variant is a Lua package and needs
+# Hyprland >= 0.55.0. install.sh calls this before that module installs.
+require_hypr_version() {
+    local hypr_version minor
+    hypr_version="$(hyprctl version -j 2>/dev/null | jq -r '.version // ""' 2>/dev/null || true)"
+    if [[ -z $hypr_version ]]; then
+        die "split-monitor-workspaces requires Hyprland >= 0.55.0 (Lua config); hyprctl not found"
+    fi
+    # Compare the minor number: Hyprland versions are 0.Y.Z, with or without
+    # a leading label ("0.57.2" or "Hyprland 0.57.2").
+    minor="$(grep -oP '\.\K\d+' <<<"$hypr_version" | head -1)"
+    if [[ -z $minor ]] || (( minor < 55 )); then
+        die "split-monitor-workspaces requires Hyprland >= 0.55.0; found $hypr_version"
+    fi
+}

@@ -38,6 +38,17 @@ else
     fail "docs/modules.md is stale"
 fi
 
+plugin="$ROOT/modules/split-monitor-workspaces/plugin"
+plugin_lua_ok=1
+for lua in "$plugin/init.lua" "$plugin"/lua/*.lua; do
+    luac -p "$lua" 2>/dev/null || plugin_lua_ok=0
+done
+if (( plugin_lua_ok )); then
+    pass "the split-monitor-workspaces plugin Lua compiles"
+else
+    fail "the split-monitor-workspaces plugin has a Lua file that does not compile"
+fi
+
 osd="$ROOT/modules/osd"
 if [[ -r $osd/module.conf ]] && grep -qx 'OPTIONAL=1' "$osd/module.conf"; then
     pass "osd is optional"

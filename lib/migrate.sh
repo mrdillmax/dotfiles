@@ -41,7 +41,12 @@ pending_migrations() {
         name="${file##*/}"
         [[ $name =~ ^([0-9]+)-.*\.sh$ ]] || continue
         number=$((10#${BASH_REMATCH[1]}))
-        (( number > from && number <= to )) && printf '%s\n' "$file"
+        # An if, not `(( ... )) && printf`: a false test must not leave the
+        # loop non-zero, or pipefail turns an empty range into a failed
+        # command (a bogus ERR-trap line on every install).
+        if (( number > from && number <= to )); then
+            printf '%s\n' "$file"
+        fi
     done | sort
 }
 

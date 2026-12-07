@@ -73,6 +73,14 @@ else
     fail "gap log: $(cat "$MIGRATION_LOG")"
 fi
 
+# install.sh runs with set -euo pipefail -E and an ERR trap, so a non-zero
+# exit from an empty range would print a false error on every install.
+if out="$( ( set -euo pipefail; pending_migrations 2 2 ) 2>&1 )"; then
+    pass "an empty migration range exits 0"
+else
+    fail "empty range exited non-zero: $out"
+fi
+
 : >"$MIGRATION_LOG"
 printf '0\n' >"$STATE_DIR/version"
 out="$( ( DRY_RUN=1 run_migrations ) 2>&1 )"

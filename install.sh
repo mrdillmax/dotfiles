@@ -964,19 +964,8 @@ install_selected_modules() {
         install_cursor
     fi
 
-    # Check Hyprland version for the plugin variant (requires >= 0.55.0).
     if [[ " ${MODULES[*]} " == *" split-monitor-workspaces "* ]]; then
-        local hypr_version
-        hypr_version="$(hyprctl version -j 2>/dev/null | jq -r '.version // ""' 2>/dev/null || true)"
-        if [[ -z $hypr_version ]]; then
-            die "split-monitor-workspaces requires Hyprland >= 0.55.0 (Lua config); hyprctl not found"
-        fi
-        # Compare version: extract minor (handles "0.57.2" or "Hyprland 0.57.2")
-        local minor
-        minor="$(echo "$hypr_version" | grep -oP '(?<=\.)\d+(?=\.|\s)' | head -1)"
-        if [[ -z $minor ]] || (( minor < 55 )); then
-            die "split-monitor-workspaces requires Hyprland >= 0.55.0; found $hypr_version"
-        fi
+        require_hypr_version
     fi
 
     for name in "${MODULES[@]}"; do
