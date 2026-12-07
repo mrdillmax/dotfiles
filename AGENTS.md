@@ -25,8 +25,9 @@ decision, a few sentences of reasoning — not a long analysis of everything
 around it. A question that grows beyond the task becomes a new task in
 `personal/todo/`.
 
-Before re-examining a question, read the task's `notes:`: a decision is
-probably already recorded there.
+Decide once. When working on a task file, write the decision to its
+`notes:` and act on it; for the rest of the run, read it back instead of
+re-deriving it.
 
 After each subtask or decision, post a one-line chat summary: what you
 decided and what's next. The detail lives in the task file (Persistence
@@ -118,7 +119,13 @@ playerctl, dunst, etc.), verify it exists before writing it.
 Do not guess option names. A wrong option silently breaks the feature
 at runtime — the test suite cannot catch it.
 
+Removing or renaming an option takes the same evidence: grep the old
+name so no reference survives, and verify the new one exists.
+
 ## Task workflow
+
+If there is no task file in `personal/doing/`, skip Task workflow, the
+Persistence rule and code-review: execute the user's request directly.
 
 Every task is done by a fresh agent that remembers nothing. The user runs
 `/clear` after each task. All state lives in `personal/`:
@@ -126,13 +133,17 @@ Every task is done by a fresh agent that remembers nothing. The user runs
 
 Reading rule: read the current task file at the start. For `unverified/`
 and `done/`, use `grep -n` or `tail` instead of reading whole files
-(token cost).
+(token cost). Stay inside the current subtask: read the file it touches
+(whole when you will edit it, grep when only locating), and skip adjacent
+or unrelated files.
 
 Persistence rule: a long run gets compacted; files survive it. The moment you
 learn something a later step needs — a fact, a decision, a dead end, a file
 that turned out to be irrelevant — append one short line to the task's
 `notes:` meta key. Keep drafts, harnesses and snippets in
-`personal/` as well: `/tmp` is wiped and cannot be recovered.
+`personal/` as well: `/tmp` is wiped and cannot be recovered. Record the
+test baseline before editing: a green suite that turns red is your
+change; a failure already noted is not.
 
 Commands from the user (Ukrainian):
 
@@ -141,6 +152,10 @@ Commands from the user (Ukrainian):
   `scripts/task-move.sh` (see `docs/task-files.md`).
 - **"додай задачу: <text>"**: create a task file in `personal/todo/`. If the
   text is vague, rewrite it as one concrete goal, show it, then add it.
+
+Triage rule. A pasted error is a symptom, not a diagnosis: reproduce it
+and find the failing mechanism before changing code. Fix the mechanism,
+not the line the message names.
 
 Workflow for one task. Do not stop between steps, except for interview
 questions, plan approval and real blockers. A task that waits for the user
@@ -201,8 +216,6 @@ uncommitted in the task's `notes:`.
 
 ## Agent skills
 
-Use them; do not skip them because the task looks small.
-
 - Interview (every task): `grilling`.
 - Coding discipline: `karpathy-guidelines`.
 - Bug fix or new module: `tdd`. A failure you cannot explain:
@@ -215,10 +228,6 @@ Use them; do not skip them because the task looks small.
 - Editing this file or any doc an agent reaches by a pointer:
   `writing-for-agents`.
 - Docs / README text: `technical-documentation`, then `stop-slop`.
-- Missing skill: `find-skills`. Repeated work a skill would clearly help:
-  `skill-creator`. Before installing or creating a skill, tell the user why
-  and wait for "ок". Create new skills under `personal/skills/` for the user
-  to install; `~/.agents/skills` is read-only in the sandbox.
 
 ### Issue tracker
 
