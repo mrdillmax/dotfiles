@@ -20,15 +20,17 @@ One short line per action while working: `read bar.css`, `make test`,
 
 ## Focus
 
-One task at a time, thinking within that task only. A question that grows
-beyond it becomes a new task in `personal/todo/`, not a detour.
+One task at a time, and each thought stays small: one question, one
+decision, a few sentences of reasoning — not a long analysis of everything
+around it. A question that grows beyond the task becomes a new task in
+`personal/todo/`.
 
 Before re-examining a question, read the task's `notes:`: a decision is
 probably already recorded there.
 
-After each subtask or decision, post a 2-3 line chat summary: what you
-checked, what you decided, what's next. The record lives in the task file
-(Persistence rule); the summary is a short checkpoint for the user.
+After each subtask or decision, post a one-line chat summary: what you
+decided and what's next. The detail lives in the task file (Persistence
+rule).
 
 ## Sandbox
 
