@@ -18,6 +18,18 @@ Chat with the user in Ukrainian when the user writes Ukrainian.
 One short line per action while working: `read bar.css`, `make test`,
 `commit`. The durable history is the task's `notes:` and the commit.
 
+## Focus
+
+One task at a time, thinking within that task only. A question that grows
+beyond it becomes a new task in `personal/todo/`, not a detour.
+
+Before re-examining a question, read the task's `notes:`: a decision is
+probably already recorded there.
+
+After each subtask or decision, post a 2-3 line chat summary: what you
+checked, what you decided, what's next. The record lives in the task file
+(Persistence rule); the summary is a short checkpoint for the user.
+
 ## Sandbox
 
 The agent runs inside a bubblejail sandbox (`ai-box`): the project directory
@@ -39,7 +51,7 @@ outside the repository, when the agent starts.
 4. **Never** write to live files (`~/.config`, `~/.local`, `/etc`). They
    change only through `install.sh`, run by the user. System files (`/etc`):
    only `install.sh --system`, one file at a time, with a diff and the user's
-   confirmation. The only exception is `~/.agents/skills` (see Agent skills).
+   confirmation.
 5. **Never** commit secrets or generated output. The pre-commit hook enforces
    this; never bypass it.
    - Secrets: `personal/`, `pihole.toml`, `.env`, `*.secret`, `*.token`,
@@ -56,8 +68,6 @@ outside the repository, when the agent starts.
 - `./install.sh --dry-run`, `./install.sh --doctor`
 - `make test`, `make lint`, `make check`, `./tests/run.sh`
 - `git status`, `git diff`, `git add`, `git commit` (repo files only).
-
-Anything not listed here: ask first.
 
 ## Repository notes
 
@@ -126,10 +136,9 @@ Commands from the user (Ukrainian):
 
 - **"наступна задача"** (or a named task): run the workflow below.
 - **"перевірено: <name>"**: move that task to `done/` with
-  `scripts/task-move.sh` (see `docs/task-files.md`). Nothing else.
+  `scripts/task-move.sh` (see `docs/task-files.md`).
 - **"додай задачу: <text>"**: create a task file in `personal/todo/`. If the
   text is vague, rewrite it as one concrete goal, show it, then add it.
-  Nothing else.
 
 Workflow for one task. Do not stop between steps, except for interview
 questions, plan approval and real blockers. A task that waits for the user
