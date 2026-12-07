@@ -124,6 +124,41 @@ fi
 wait "$page_pid" 2>/dev/null
 rm -f "$stub/page-pgid" "$stub/config-hang-rows"
 
+# bluetoothctl's own --timeout bounds the wedged-D-Bus wait natively, so a
+# stuck daemon should cost ~2 s instead of the 5 s backstop. The stub
+# honours --timeout N (sleep N, then fail) and hangs without it.
+cat >"$stub/bluetoothctl" <<'BT'
+#!/bin/sh
+tmo=""
+prev=""
+for a in "$@"; do
+    case "$prev" in
+        --timeout|-t) tmo=$a ;;
+    esac
+    prev=$a
+done
+if [ -n "$tmo" ]; then
+    sleep "$tmo"
+    exit 1
+fi
+exec sleep 300
+BT
+chmod +x "$stub/bluetoothctl"
+(
+    export -f bluetooth_hardware_present have
+    timeout 4 bash -c 'bluetooth_hardware_present'
+    printf '%s\n' "$?" >"$stub/hang-bt-native-rc"
+)
+native_rc=$(<"$stub/hang-bt-native-rc")
+# 124 means the stub hung and the outer timeout fired: --timeout is not
+# wired up and the page waits for the full backstop.
+if ((native_rc != 124)); then
+    pass "the bluetooth probe passes --timeout to bluetoothctl"
+else
+    fail "the bluetooth probe ignores --timeout (rc=$native_rc)"
+fi
+rm -f "$stub/hang-bt-native-rc"
+
 printf '#!/bin/sh\necho ethernet\necho loopback\n' >"$stub/nmcli"
 printf '#!/bin/sh\nexit 0\n' >"$stub/bluetoothctl"
 chmod +x "$stub/nmcli" "$stub/bluetoothctl"
