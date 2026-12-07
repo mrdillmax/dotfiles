@@ -20,7 +20,6 @@ request of the original author.
 | `modules/matugen/home/.config/matugen/templates/midnight.css` | [refact0r/midnight-discord](https://github.com/refact0r/midnight-discord) | Copyright (c) 2025 refact0r |
 | `modules/matugen/home/.config/matugen/templates/system24.css` | [refact0r/system24](https://github.com/refact0r/system24) | Copyright (c) 2025 refact0r |
 | `modules/apps/home/.config/spicetify/Themes/Sleek/user.css` | [spicetify/spicetify-themes](https://github.com/spicetify/spicetify-themes) | Copyright (c) 2019 morpheusthewhite |
-| `modules/split-monitor-workspaces/plugin/` | [zjeffer/split-monitor-workspaces](https://github.com/zjeffer/split-monitor-workspaces) | Copyright (c) 2024-2025 split-monitor-workspaces contributors |
 
 MIT License
 
@@ -59,6 +58,11 @@ SOFTWARE.
 - `system/unbound/pi-hole.conf` is adapted from the Unbound example
   configuration: [NLnetLabs/unbound](https://github.com/NLnetLabs/unbound),
   BSD-3-Clause. The full license is in the upstream repository.
+
+- `modules/split-monitor-workspaces/plugin/` is vendored from
+  [zjeffer/split-monitor-workspaces](https://github.com/zjeffer/split-monitor-workspaces),
+  BSD-3-Clause, Copyright (c) 2022-2023, vaxerski. The license text is
+  kept in the plugin directory.
 
 ## EUPL-1.2
 
