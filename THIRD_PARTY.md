@@ -56,13 +56,13 @@ SOFTWARE.
 
 ## BSD-3-Clause
 
-- `system/unbound/unbound.conf` is adapted from the Unbound example
+- `system/unbound/pi-hole.conf` is adapted from the Unbound example
   configuration: [NLnetLabs/unbound](https://github.com/NLnetLabs/unbound),
   BSD-3-Clause. The full license is in the upstream repository.
 
 ## EUPL-1.2
 
-- `system/pihole/dnsmasq.conf` and `system/pihole/pihole.toml.example` are
-  adapted from Pi-hole configuration examples:
+- `system/pihole/dotfiles-dnsmasq.conf` and `system/pihole/pihole.toml.example`
+  are adapted from Pi-hole configuration examples:
   [pi-hole/pi-hole](https://github.com/pi-hole/pi-hole), EUPL-1.2. The full
   license is in the upstream repository.

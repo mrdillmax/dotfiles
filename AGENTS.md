@@ -68,6 +68,8 @@ Read the tree for the rest. Non-obvious parts:
 - `packages/catalog.tsv`: package catalog; keep the column order.
 - `migrations/`: numbered scripts, run when the repo version advances.
 - `system/`: opt-in `/etc` files, installed only with `--system`.
+- `THIRD_PARTY.md`: records vendored third-party code; add an entry when
+  vendoring new files.
 - `personal/`: git-ignored task files, one per task under
   `personal/<status>/NNN-slug.md` (see `docs/task-files.md`).
 
