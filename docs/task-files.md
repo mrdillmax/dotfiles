@@ -19,6 +19,10 @@ The `NNN` id is unique across all folders and the file name never changes
 after creation, so logs and references keep pointing at the same task.
 
 Task files are the only task state; a commit records work, not verification.
+Before creating a task file for a found problem, search the existing tasks
+in every `personal/` status folder for coverage; when one already covers
+it, extend that task via `task-move.sh --notes` instead of creating a
+duplicate.
 
 ## File format
 
@@ -47,6 +51,8 @@ Meta rules:
 - The block starts with a `---` separator; each key is `key: value`.
 - A value that spans lines continues on the next lines, indented by two
   spaces. `check:` may instead be a numbered list of indented items.
+- Every `check:` item must be applicable on the host where the task will
+  be verified live (no battery or lid checks on a lid-less desktop, etc.).
 - Key order: `date`, `commit`, `files`, `check`, `done`, `notes`.
 - `date` is the date of the last move or meta update; `task-move.sh`
   updates it on every run.
