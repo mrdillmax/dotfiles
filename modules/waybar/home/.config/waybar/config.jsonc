@@ -68,8 +68,11 @@
         "xdg-desktop-portal-gtk",
         "hyprland-share-picker"
       ],
-      // {address} is the Hyprland address of the clicked window.
-      "on-click-window": "hyprctl dispatch focuswindow address:{address}"
+      // {address} is the Hyprland address of the clicked window. Hyprland
+      // 0.57+ with a Lua config parses `hyprctl dispatch` as Lua, so the
+      // classic `focuswindow address:...` syntax does nothing; the Lua
+      // dispatcher form is required.
+      "on-click-window": "hyprctl dispatch 'hl.dsp.focus({ window = \"address:{address}\" })'"
     }
   },
 

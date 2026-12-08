@@ -149,7 +149,7 @@ if jq -e '."modules-left" | index("hyprland/workspaces")' >/dev/null <<<"$config
     jq -e '."hyprland/workspaces"."workspace-taskbar"."ignore-list" |
         contains(["xdg-desktop-portal-gtk", "hyprland-share-picker"])' >/dev/null <<<"$config_json" &&
     jq -e '."hyprland/workspaces"."workspace-taskbar"."on-click-window" |
-        contains("focuswindow") and contains("{address}")' >/dev/null <<<"$config_json"; then
+        contains("hl.dsp.focus") and contains("address:{address}")' >/dev/null <<<"$config_json"; then
     pass "workspace chips show the number, list window icons and focus on click"
 else
     fail "the workspace app indicator is missing or misconfigured"
