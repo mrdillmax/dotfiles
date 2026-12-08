@@ -75,8 +75,10 @@ Tests run against a temporary `$HOME` with stubbed system tools.
 ## External options and docs
 
 Verify external tool options (Hyprland, systemd, playerctl, dunst, etc.)
-against `--help`, `man`, repo docs, or `websearch` (when local sources
-lack it) before writing them — tests cannot catch wrong names. Confirm
+before writing them: grep the repo for existing usage of the same tool
+first — repo scripts match the installed versions, while `man` pages and
+wikis can lag — then `--help`, `man`, or `websearch`; tests cannot catch
+wrong names. Confirm
 any claim you write into a comment (kernel behavior, tool semantics)
 against a source you actually read — man page, source code, official
 docs; treat search snippets as leads. When removing or renaming an
