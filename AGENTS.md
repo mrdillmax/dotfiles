@@ -33,10 +33,14 @@ pauses, blockers, or the final report.
 ## Sandbox
 
 Inside `ai-box`, only the repo tree is writable (`/`, live `$HOME`,
-services, and other disks are out of reach, and `/tmp` starts empty),
-but you can still test rendered configs in a temp `$HOME` with
-`Hyprland --verify-config` or isolated `AQ_BACKENDS=headless` runs (via
-`$XDG_RUNTIME_DIR`) for Hyprland, waybar, and rofi. Ask the user to
+services, and other disks are out of reach, and `/tmp` starts empty).
+What works for testing rendered configs in a temp `$HOME`:
+`Hyprland --verify-config` (no GPU needed) and the stubbed test suite.
+Headless compositors abort here (no `/dev/dri`), and GTK apps (waybar,
+rofi) have no headless render path — `AQ_BACKENDS` is Qt-only. Never
+touch the live Wayland session: no probe windows, no screen captures.
+Visual checks defer to the user's live `./install.sh` verification (the
+`unverified/` → `done/` step of the task workflow). Ask the user to
 bind-mount a live path read-only only when a task needs real machine
 state.
 
