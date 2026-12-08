@@ -76,9 +76,11 @@ Tests run against a temporary `$HOME` with stubbed system tools.
 
 Verify external tool options (Hyprland, systemd, playerctl, dunst, etc.)
 against `--help`, `man`, repo docs, or `websearch` (when local sources
-lack it) before writing them — tests cannot catch wrong names. When
-removing or renaming an option, grep the old name so no reference
-survives.
+lack it) before writing them — tests cannot catch wrong names. Confirm
+any claim you write into a comment (kernel behavior, tool semantics)
+against a source you actually read — man page, source code, official
+docs; treat search snippets as leads. When removing or renaming an
+option, grep the old name so no reference survives.
 
 ## Task workflow
 
@@ -126,7 +128,9 @@ and never start a second task):
 4. Implement subtasks in the existing style using the smallest change
    (existing helper first, standard tool second, new code last). Leave
    pre-existing dead code untouched and mention it; remove only what your
-   change made unused; ask when unclear.
+   change made unused; ask when unclear. Fixes you discover but the task
+   did not ask for go into the task's `notes:` (or a new todo file): the
+   diff ships what the task asked for.
 5. Run `make lint` and matching tests (`make check` across multiple areas).
 6. Run `code-review` on the diff, fix findings, and commit in English.
 7. Move to `unverified/` (`docs/task-files.md`):
