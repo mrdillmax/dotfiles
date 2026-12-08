@@ -25,6 +25,7 @@ CONFIGS=(
     modules/matugen/home/.config/matugen/templates/hyprlock.conf
     modules/matugen/home/.config/matugen/templates/fastfetch.jsonc
     modules/theming/home/.config/gtk-3.0/gtk.css
+    modules/theming/home/.config/gtk-4.0/gtk.css.in
     system/grub/99-dotfiles.cfg
     system/mkinitcpio/99-dotfiles.conf
     system/unbound/pi-hole.conf
