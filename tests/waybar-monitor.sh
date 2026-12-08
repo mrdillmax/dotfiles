@@ -138,6 +138,18 @@ if jq -e '."custom/battery" | has("on-click") | not' >/dev/null <<<"$config_json
 else
     fail "Waybar click actions are wrong"
 fi
+if jq -e '."modules-right" | index("mpris") != null' >/dev/null <<<"$config_json" &&
+    jq -e '."modules-right" | index("group/zvuk") != null' >/dev/null <<<"$config_json" &&
+    jq -e '(."modules-right" | index("mpris")) < (."modules-right" | index("group/zvuk"))' \
+        >/dev/null <<<"$config_json" &&
+    jq -e '."mpris".format == "{status_icon}"' >/dev/null <<<"$config_json" &&
+    jq -e '."mpris"."status-icons" | has("playing")' >/dev/null <<<"$config_json" &&
+    jq -e '."mpris"."status-icons" | has("paused")' >/dev/null <<<"$config_json" &&
+    jq -e '."mpris" | has("on-click") | not' >/dev/null <<<"$config_json"; then
+    pass "the media pill is icon-only and keeps the built-in player actions"
+else
+    fail "the media module is missing or misconfigured"
+fi
 if jq -e '."modules-left" | index("hyprland/workspaces")' >/dev/null <<<"$config_json" &&
     jq -e '."hyprland/workspaces".format == "{name} {windows}"' >/dev/null <<<"$config_json" &&
     jq -e '."hyprland/workspaces"."format-window-separator" == ""' >/dev/null <<<"$config_json" &&
@@ -161,6 +173,7 @@ if ! grep -q 'Font Awesome 7 Free' "$STYLE" &&
     grep -q '#custom-brightness' "$STYLE" &&
     grep -q '#custom-network' "$STYLE" &&
     grep -q '#bluetooth' "$STYLE" &&
+    grep -q '#mpris' "$STYLE" &&
     grep -q '#power-profiles-daemon' "$STYLE"; then
     pass "status modules share the pill style and the icon font is usable"
 else

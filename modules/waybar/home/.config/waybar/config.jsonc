@@ -2,7 +2,7 @@
 //
 // Left:   workspaces, focused window, notification state.
 // Centre: date and the 24-hour clock.
-// Right:  privacy indicators, keyboard layout, volume, hardware, tray.
+// Right:  privacy indicators, keyboard layout, media, volume, hardware, tray.
 //
 // Clicking the keyboard layout switches it. The dunst module greys out when
 // notifications are paused. Module details live below the layout lists.
@@ -27,10 +27,11 @@
     "group/time"
   ],
 
-  // Right: privacy indicators, keyboard layout, volume, hardware, tray.
+  // Right: privacy indicators, keyboard layout, media, volume, hardware, tray.
   "modules-right": [
     "privacy",
     "hyprland/language",
+    "mpris",
     "group/zvuk",
     "group/hardware",
     "group/link",
@@ -222,6 +223,26 @@
     "format-en": "EN",
     "format-uk": "UK",
     "on-click": "hyprctl switchxkblayout all next"
+  },
+
+
+
+  // Media controls, built-in MPRIS module. It follows the active player
+  // through playerctld; the playerctl package is a waybar dependency and
+  // D-Bus-activates playerctld on first use. The module hides itself while
+  // no player is around. Icon only; the built-in clicks are left =
+  // play/pause, middle = previous, right = next, so no on-click overrides
+  // live here. Scroll-based volume is deliberately absent: the module does
+  // not handle scroll events.
+  "mpris": {
+    "format": "{status_icon}",
+    "status-icons": {
+      "playing": "\uf04b",
+      "paused": "\uf04c",
+      "stopped": "\uf04d",
+      "default": "\uf001"
+    },
+    "tooltip": true
   },
 
 

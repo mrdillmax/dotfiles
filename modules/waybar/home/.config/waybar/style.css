@@ -236,7 +236,8 @@ tooltip label {
 
 /* Standalone status modules keep their own pill. */
 #custom-units,
-#custom-update {
+#custom-update,
+#mpris {
   background-color: @background;
   color: @foreground;
   padding: 6px 8px;
@@ -245,7 +246,8 @@ tooltip label {
   font-weight: 700;
 }
 #custom-units:hover,
-#custom-update:hover {
+#custom-update:hover,
+#mpris:hover {
   background-color: @overlay;
 }
 
