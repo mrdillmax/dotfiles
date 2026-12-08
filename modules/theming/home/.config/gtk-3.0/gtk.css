@@ -1,12 +1,12 @@
-/* gtk.css — GTK3 styling for portals and dialogs using the matugen palette. */
+/* gtk.css — GTK3 window chrome (rounding, accent border) on the matugen palette. */
 @import url("colors.css");
 
+/* The window node frame is drawn around the content area (gtk_window_draw),
+ * so this border hugs the window edge — left/right/bottom flush, top just
+ * under the titlebar — instead of sitting in the shadow margin like a
+ * decoration-node border would. */
 window.csd,
 dialog.csd {
   border-radius: 12px;
-}
-
-decoration {
-  border-radius: 12px;
-  border: 1px solid alpha(@accent_color, 0.28);
+  border: 2px solid alpha(@accent_color, 0.28);
 }

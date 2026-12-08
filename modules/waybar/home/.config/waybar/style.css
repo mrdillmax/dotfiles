@@ -115,9 +115,9 @@ window#waybar > box {
   border-radius: 10px 0 0 10px;
 }
 
-/* Waybar draws its own rounded tooltip; GTK adds a decoration and shadow on
- * top of it, so reset every layer explicitly. Without this the tooltip shows
- * the Waybar border plus the GTK one (a visible double frame). */
+/* Waybar draws its own rounded tooltip; the GTK theme paints a background,
+ * border and shadow of its own on the tooltip node and its children, so
+ * reset those layers here and let the `tooltip` rule below own the look. */
 tooltip,
 tooltip > box,
 tooltip > box > label {
@@ -131,6 +131,10 @@ tooltip {
   background-color: @surface_container;
   color: @on_surface;
   border-radius: 12px;
+  /* Same accent border as the GTK3 window chrome (gtk-3.0/gtk.css). The
+   * tooltip is a separate node (name `tooltip`, not `window`), so the
+   * gtk.css `window.csd` rule cannot reach it; style it here instead. */
+  border: 2px solid alpha(@primary_fixed_dim, 0.28);
   padding: 0;
 }
 
