@@ -138,6 +138,22 @@ if jq -e '."custom/battery" | has("on-click") | not' >/dev/null <<<"$config_json
 else
     fail "Waybar click actions are wrong"
 fi
+if jq -e '."modules-left" | index("hyprland/workspaces")' >/dev/null <<<"$config_json" &&
+    jq -e '."hyprland/workspaces".format == "{name} {windows}"' >/dev/null <<<"$config_json" &&
+    jq -e '."hyprland/workspaces"."format-window-separator" == ""' >/dev/null <<<"$config_json" &&
+    jq -e '."hyprland/workspaces"."workspace-taskbar".enable == true' >/dev/null <<<"$config_json" &&
+    jq -e '."hyprland/workspaces"."workspace-taskbar"."max-icons" == 4' >/dev/null <<<"$config_json" &&
+    jq -e '."hyprland/workspaces"."workspace-taskbar"."update-active-window" == true' >/dev/null <<<"$config_json" &&
+    jq -e '."hyprland/workspaces"."workspace-taskbar"."icon-theme" |
+        index("breeze-dark")' >/dev/null <<<"$config_json" &&
+    jq -e '."hyprland/workspaces"."workspace-taskbar"."ignore-list" |
+        contains(["xdg-desktop-portal-gtk", "hyprland-share-picker"])' >/dev/null <<<"$config_json" &&
+    jq -e '."hyprland/workspaces"."workspace-taskbar"."on-click-window" |
+        contains("focuswindow") and contains("{address}")' >/dev/null <<<"$config_json"; then
+    pass "workspace chips show the number, list window icons and focus on click"
+else
+    fail "the workspace app indicator is missing or misconfigured"
+fi
 
 STYLE="$ROOT/modules/waybar/home/.config/waybar/style.css"
 if ! grep -q 'Font Awesome 7 Free' "$STYLE" &&

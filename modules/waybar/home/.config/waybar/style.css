@@ -80,6 +80,21 @@ window#waybar > box {
   border-radius: 0 10px 10px 0;
 }
 
+/* Taskbar window icons packed inside a workspace chip: flat and tight; only
+ * the focused window gets a soft highlight, which reads on both the plain
+ * and the active chip. */
+#workspaces .taskbar-window {
+  padding: 0 2px;
+  margin: 0 1px;
+  border-radius: 6px;
+}
+#workspaces .taskbar-window.active {
+  background-color: alpha(@on_primary, 0.22);
+}
+#workspaces .taskbar-window:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
 
 
 

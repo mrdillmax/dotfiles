@@ -41,6 +41,38 @@
 
 
 
+  // Workspaces with the apps open on them. Each chip carries the workspace
+  // number plus the real icon of every window on it (icon theme, like the
+  // rofi launcher). Clicking a chip switches to the workspace, clicking an
+  // icon focuses that window. Waybar tracks Hyprland over IPC, so the chips
+  // follow window opens/closes and workspace switches without polling.
+  "hyprland/workspaces": {
+    // Taskbar mode splits the format at {windows}: everything before labels
+    // the chip, window icons are packed in as images after it.
+    "format": "{name} {windows}",
+    // Taskbar mode only inserts icon buttons; this keeps the text {windows}
+    // substitution (when it runs) free of a separator. Verified against the
+    // 0.16.0 source (workspace.cpp): the separator applies there too.
+    "format-window-separator": "",
+    "workspace-taskbar": {
+      "enable": true,
+      // The focused window's icon gets the .active class for styling.
+      "update-active-window": true,
+      // Collapse duplicate window classes first, then trim to four icons.
+      "max-icons": 4,
+      // Same icon theme as the rofi launcher; classes without a breeze icon
+      // fall back to the default theme, which carries the app icons.
+      "icon-theme": "breeze-dark",
+      // Portal dialogs and the share picker are transient helpers, not apps.
+      "ignore-list": [
+        "xdg-desktop-portal-gtk",
+        "hyprland-share-picker"
+      ],
+      // {address} is the Hyprland address of the clicked window.
+      "on-click-window": "hyprctl dispatch focuswindow address:{address}"
+    }
+  },
+
   // Focused window. Empty titles fall back to "Hyprland"; kitty shows as
   // "Terminal" so the bar stays readable.
   "hyprland/window": {
