@@ -60,6 +60,9 @@ pcall(dofile, HOME .. "/.config/hypr/osd.lua")
 pcall(dofile, HOME .. "/.config/hypr/nightlight.lua")
 pcall(dofile, HOME .. "/.config/hypr/recorder.lua")
 pcall(dofile, HOME .. "/.config/hypr/emoji.lua")
+-- Optional: hypr-float.lua registers its named window rule before the main
+-- rules below, so app-specific rules still override it per effect.
+pcall(dofile, HOME .. "/.config/hypr/hypr-float.lua")
 -- Optional: greeter.lua locks the session at startup when enabled.
 pcall(dofile, HOME .. "/.config/hypr/greeter.lua")
 

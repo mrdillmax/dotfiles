@@ -26,6 +26,10 @@ hl = {
     bind = function(key) binds[#binds + 1] = key end,
     exec_cmd = function(cmd) cmds[#cmds + 1] = cmd end,
     dsp = { exec_cmd = function(cmd) return cmd end },
+    window_rule = function(t)
+        print("RULE\t" .. tostring(t.name))
+        return {}
+    end,
     config = function(t)
         if t.gestures then
             for k, v in pairs(t.gestures) do print("CONFIG\t" .. k .. "\t" .. tostring(v)) end
@@ -77,6 +81,7 @@ reject() {
 
 check "emoji.lua" "$ROOT/modules/emoji/home/.config/hypr/emoji.lua" $'BIND\tSUPER + period'
 check "recorder.lua" "$ROOT/modules/recorder/home/.config/hypr/recorder.lua" $'BIND\tSUPER + ALT + R'
+check "hypr-float.lua" "$ROOT/modules/hypr-float/home/.config/hypr/hypr-float.lua" $'RULE\thypr-float-all'
 check "osd.lua" "$ROOT/modules/osd/home/.config/hypr/osd.lua" $'BIND\tXF86AudioRaiseVolume'
 # Starting hyprsunset here raced nightlight.sh restore and could leave two
 # daemons on the same IPC socket; the helper owns the daemon lifecycle.

@@ -1,0 +1,429 @@
+#!/usr/bin/env bash
+# Toggle a Windows-like float mode for Hyprland.
+#
+# While the mode is on, gaps and the window border go to 0, the
+# hypr-float-all rule (registered by hypr-float.lua) floats newly mapped
+# windows at 600x400 centered, and existing tiled windows are converted to
+# float keeping their position and size. The values that were active before
+# the first enable are captured with `hyprctl getoption` and kept in
+# ~/.local/state/dotfiles/hypr-float.conf, together with the addresses of
+# the windows the script floated. Enabling again never overwrites the
+# captured values, so `off` always restores the real pre-float state and
+# re-tiles exactly the windows the script floated.
+#
+# Windows that were already floating (mpv, dialogs) are never touched.
+# Pinned and true-fullscreen windows are skipped: unfloating a pinned
+# window can crash the compositor (upstream discussion #16291), and a
+# fullscreen window must stay fullscreen. Maximized windows (internal
+# fullscreen state 1) are tiled windows and get converted like the rest;
+# only state 2 (fullscreen) is skipped.
+#
+# Usage:
+#   hypr-float.sh on|off|toggle|status [--dry-run]
+set -uo pipefail
+
+REAL_HOME="${HOME:?HOME is not set}"
+STATE_DIR="${STATE_DIR:-${XDG_STATE_HOME:-$REAL_HOME/.local/state}/dotfiles}"
+STATE_FILE="$STATE_DIR/hypr-float.conf"
+
+# Options captured once on the first enable (same keys as gamemode.sh).
+OPTIONS=(
+    general:gaps_in
+    general:gaps_out
+    general:border_size
+)
+
+# Lua literals applied while float mode is on.
+FLOAT_LUA=(
+    general:gaps_in=0
+    general:gaps_out=0
+    general:border_size=0
+)
+
+# Floats every tiled window and restores its captured box. Windows already
+# floating, pinned, true fullscreen (state 2), or owned by mpv/imv are
+# skipped. `hyprctl repl` returns the addresses it floated, comma-separated;
+# the script keeps them in the state file so `off` re-tiles exactly those.
+CONVERT_LUA='local floated = {}
+for _, w in ipairs(hl.get_windows()) do
+    if not w.floating and not w.pinned and w.fullscreen ~= 2
+        and w.class ~= "mpv" and w.class ~= "imv" then
+        local x, y = w.at.x, w.at.y
+        local sw, sh = w.size.x, w.size.y
+        hl.dsp.window.float({ window = w, action = "enable" })
+        hl.dsp.window.resize({ window = w, x = sw, y = sh })
+        hl.dsp.window.move({ window = w, x = x, y = y })
+        floated[#floated + 1] = w.address
+    end
+end
+return table.concat(floated, ",")'
+
+DRY_RUN=0
+COMMAND=""
+
+usage() {
+    cat <<'EOF'
+Usage: hypr-float.sh <on|off|toggle|status> [--dry-run]
+
+  on       capture the current values once, zero gaps and border, float
+           existing tiled windows (keeping position and size), and let the
+           hypr-float-all rule float new windows at 600x400 centered
+  off      re-tile the windows this script floated, restore the captured
+           values, and disable the rule (no-op when float mode is off)
+  toggle   on when off, off when on
+  status   show whether float mode is enabled and the captured values
+  --dry-run  print the hyprctl commands, change nothing
+EOF
+}
+
+die() { printf 'hypr-float: %s\n' "$*" >&2; exit 1; }
+info() { printf ':: %s\n' "$*"; }
+ok() { printf 'ok %s\n' "$*"; }
+warn() { printf 'warning: %s\n' "$*" >&2; }
+
+while (($#)); do
+    case "$1" in
+        on|off|toggle|status)
+            [[ -z $COMMAND ]] || die "only one command is allowed"
+            COMMAND="$1"
+            ;;
+        --dry-run) DRY_RUN=1 ;;
+        -h|--help) usage; exit 0 ;;
+        *) die "unknown option: $1 (see --help)" ;;
+    esac
+    shift
+done
+
+[[ -n $COMMAND ]] || { usage >&2; exit 2; }
+
+trim() {
+    local value="$1"
+    value="${value#"${value%%[![:space:]]*}"}"
+    value="${value%"${value##*[![:space:]]}"}"
+    printf '%s' "$value"
+}
+
+require_session() {
+    command -v hyprctl >/dev/null 2>&1 || die "hyprctl is not installed"
+    [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] \
+        || die "not inside a Hyprland session (HYPRLAND_INSTANCE_SIGNATURE is unset)"
+}
+
+# "bool: true" -> "bool:true"; empty on failure.
+read_option() {
+    local key="$1" raw first
+
+    raw="$(hyprctl getoption "$key" 2>/dev/null || true)"
+    [[ -n $raw ]] || return 1
+    grep -q '^no such option' <<<"$raw" && return 1
+
+    first="$(sed -n '1p' <<<"$raw")"
+    [[ -n $first ]] || return 1
+    printf '%s:%s\n' "$(trim "${first%%:*}")" "$(trim "${first#*:}")"
+}
+
+# raw type:value -> Lua literal; fails on unknown or malformed values.
+raw_to_lua() {
+    local raw="$1" type value
+
+    type="${raw%%:*}"
+    value="$(trim "${raw#*:}")"
+
+    case "$type" in
+        bool)
+            case "$value" in
+                true|false) printf '%s' "$value" ;;
+                *) return 1 ;;
+            esac
+            ;;
+        int)
+            [[ $value =~ ^-?[0-9]+$ ]] || return 1
+            printf '%s' "$value"
+            ;;
+        float)
+            [[ $value =~ ^-?[0-9]+(\.[0-9]+)?$ ]] || return 1
+            printf '%s' "$value"
+            ;;
+        str)
+            value="${value//\\/\\\\}"
+            value="${value//\"/\\\"}"
+            printf '"%s"' "$value"
+            ;;
+        *) return 1 ;;
+    esac
+}
+
+apply_lua() {
+    local lua="$1"
+
+    if ((DRY_RUN)); then
+        info "[dry-run] hyprctl eval \"$lua\""
+        return 0
+    fi
+
+    hyprctl eval "$lua" >/dev/null 2>&1 || {
+        warn "failed to apply: $lua"
+        return 1
+    }
+}
+
+# option:path -> hl.config({ path = { to = { key = value } } })
+apply_option() {
+    local key="$1" literal="$2" nested="" part
+    local -a parts=()
+
+    IFS=: read -r -a parts <<<"$key"
+    ((${#parts[@]})) || return 1
+
+    local i
+    for ((i = ${#parts[@]} - 1; i >= 0; i--)); do
+        part="${parts[$i]}"
+        if [[ -z $nested ]]; then
+            nested="$part = $literal"
+        else
+            nested="$part = { $nested }"
+        fi
+    done
+
+    apply_lua "hl.config({ $nested })"
+}
+
+write_state() {
+    local tmp
+
+    if ((DRY_RUN)); then
+        info "[dry-run] would write $STATE_FILE"
+        return 0
+    fi
+
+    mkdir -p -- "$STATE_DIR"
+    tmp="$(mktemp)"
+    {
+        printf '# Original Hyprland values captured before float mode.\n'
+        printf '# Do not edit while float mode is enabled.\n'
+        local i
+        for i in "${!OPTIONS[@]}"; do
+            printf '%s\t%s\n' "${OPTIONS[$i]}" "${CAPTURED[$i]}"
+        done
+    } >"$tmp"
+    chmod 0600 "$tmp"
+    mv -f -- "$tmp" "$STATE_FILE"
+}
+
+read_state() {
+    local key value
+
+    [[ -r $STATE_FILE ]] || return 1
+    while IFS=$'\t' read -r key value; do
+        [[ -z $key || $key == \#* ]] && continue
+        printf '%s\t%s\n' "$key" "$value"
+    done <"$STATE_FILE"
+}
+
+capture_originals() {
+    local i raw
+
+    CAPTURED=()
+    for i in "${!OPTIONS[@]}"; do
+        raw="$(read_option "${OPTIONS[$i]}")" \
+            || die "cannot read Hyprland option ${OPTIONS[$i]}"
+        CAPTURED+=("$raw")
+    done
+}
+
+# Record one floated window address, unless it is already in the state.
+# The caller validates the address format before calling.
+record_floated() {
+    local addr="$1"
+
+    grep -qF "$(printf 'floated\t%s' "$addr")" "$STATE_FILE" 2>/dev/null && return 0
+
+    printf 'floated\t%s\n' "$addr" >>"$STATE_FILE"
+}
+
+enable_float() {
+    local i key literal applied=0
+
+    require_session
+    capture_originals
+
+    if [[ -f $STATE_FILE ]]; then
+        warn "float mode is already enabled; original values are preserved"
+    else
+        write_state || die "cannot write $STATE_FILE"
+    fi
+
+    for i in "${!FLOAT_LUA[@]}"; do
+        key="${FLOAT_LUA[$i]%%=*}"
+        literal="${FLOAT_LUA[$i]#*=}"
+        apply_option "$key" "$literal" || return 1
+        applied=$((applied + 1))
+    done
+
+    # Float windows mapped from now on; the rule starts disabled in the
+    # config, so this is what switches the mode for new windows.
+    apply_lua 'if HYPR_FLOAT_RULE then HYPR_FLOAT_RULE:set_enabled(true) end' || return 1
+
+    if ((DRY_RUN)); then
+        info '[dry-run] hyprctl repl <convert existing tiled windows>'
+        info '[dry-run] would record the floated window addresses'
+        ok "float mode would be enabled ($applied options changed)"
+        return 0
+    fi
+
+    # Convert the windows that are tiled right now. `hyprctl repl` returns
+    # the addresses it floated; an empty result comes back as "".
+    local resp
+    resp="$(hyprctl repl "$CONVERT_LUA" 2>/dev/null)" || {
+        warn "failed to convert existing windows"
+        return 1
+    }
+    resp="${resp%\"}"
+    resp="${resp#\"}"
+
+    local -a floated=()
+    if [[ -n $resp ]]; then
+        IFS=, read -r -a floated <<<"$resp"
+    fi
+
+    local addr converted=0
+    for addr in "${floated[@]}"; do
+        if [[ $addr =~ ^0x[0-9a-fA-F]+$ ]]; then
+            record_floated "$addr"
+            converted=$((converted + 1))
+        else
+            warn "ignoring malformed window address: $addr"
+        fi
+    done
+
+    ok "float mode enabled ($applied options changed, $converted windows converted)"
+}
+
+disable_float() {
+    local key value literal restored=0
+    local -a keys=() literals=() floated=()
+
+    require_session
+
+    if [[ ! -r $STATE_FILE ]]; then
+        warn "float mode is not enabled (no state file)"
+        return 0
+    fi
+
+    while IFS=$'\t' read -r key value; do
+        if [[ $key == floated ]]; then
+            floated+=("$value")
+            continue
+        fi
+        literal="$(raw_to_lua "$value")" \
+            || die "invalid stored value for $key: $value"
+        keys+=("$key")
+        literals+=("$literal")
+    done < <(read_state)
+
+    if ((${#keys[@]} == 0)); then
+        warn "no captured values in $STATE_FILE; leaving it untouched"
+        return 1
+    fi
+
+    # Build the address list for the re-tile script; the state file is only
+    # trusted for hex addresses, so the Lua stays injection-free.
+    local -a quoted=()
+    local addr
+    for addr in "${floated[@]}"; do
+        [[ $addr =~ ^0x[0-9a-fA-F]+$ ]] || {
+            warn "ignoring malformed window address: $addr"
+            continue
+        }
+        quoted+=("\"$addr\"")
+    done
+
+    local retile_lua=""
+    if ((${#quoted[@]})); then
+        local addr_list
+        addr_list="$(IFS=,; printf '%s' "${quoted[*]}")"
+        retile_lua="$(cat <<EOF
+local addrs = { $addr_list }
+local retiled = 0
+for _, addr in ipairs(addrs) do
+    for _, w in ipairs(hl.get_windows()) do
+        if w.address == addr and w.floating and not w.pinned then
+            hl.dsp.window.float({ window = w, action = "disable" })
+            retiled = retiled + 1
+            break
+        end
+    end
+end
+return tostring(retiled)
+EOF
+)"
+    fi
+
+    if ((DRY_RUN)); then
+        info '[dry-run] hyprctl eval <disable hypr-float-all rule>'
+        if [[ -n $retile_lua ]]; then
+            info "[dry-run] hyprctl repl <re-tile ${#floated[@]} windows>"
+        fi
+        local i
+        for i in "${!keys[@]}"; do
+            apply_option "${keys[$i]}" "${literals[$i]}" || return 1
+        done
+        info "[dry-run] would remove $STATE_FILE"
+        return 0
+    fi
+
+    # Turn the rule off before re-tiling so its effects cannot interfere.
+    apply_lua 'if HYPR_FLOAT_RULE then HYPR_FLOAT_RULE:set_enabled(false) end' || return 1
+
+    local resp retiled=0
+    if [[ -n $retile_lua ]]; then
+        resp="$(hyprctl repl "$retile_lua" 2>/dev/null)" || {
+            warn "failed to re-tile the floated windows"
+            return 1
+        }
+        [[ $resp =~ ^[0-9]+$ ]] && retiled="$resp"
+    fi
+
+    local i
+    for i in "${!keys[@]}"; do
+        apply_option "${keys[$i]}" "${literals[$i]}" || return 1
+        restored=$((restored + 1))
+    done
+
+    rm -f -- "$STATE_FILE"
+    ok "float mode disabled ($restored options restored, $retiled windows re-tiled)"
+    return 0
+}
+
+show_status() {
+    local key value count=0
+
+    if [[ -r $STATE_FILE ]]; then
+        printf 'float mode: enabled\n'
+        printf 'state: %s\n' "$STATE_FILE"
+        while IFS=$'\t' read -r key value; do
+            if [[ $key == floated ]]; then
+                count=$((count + 1))
+                continue
+            fi
+            printf '  %-24s %s\n' "$key" "$value"
+        done < <(read_state)
+        printf '  %-24s %d windows\n' floated "$count"
+    else
+        printf 'float mode: disabled\n'
+        printf 'state: %s (missing)\n' "$STATE_FILE"
+    fi
+}
+
+case "$COMMAND" in
+    on)     enable_float ;;
+    off)    disable_float ;;
+    toggle)
+        if [[ -r $STATE_FILE ]]; then
+            disable_float
+        else
+            enable_float
+        fi
+        ;;
+    status) show_status ;;
+esac

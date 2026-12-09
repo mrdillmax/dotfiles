@@ -174,5 +174,30 @@ for package in hyprshutdown hyprpwcenter hyprsysteminfo; do
     fi
 done
 
+hyprfloat="$ROOT/modules/hypr-float"
+if [[ -x $hyprfloat/home/.local/bin/hypr-float.sh ]] &&
+    grep -qx 'OPTIONAL=1' "$hyprfloat/module.conf" &&
+    grep -qx 'REQUIRES=(hypr)' "$hyprfloat/module.conf"; then
+    pass "hypr-float helper and optional marker are present"
+else
+    fail "hypr-float module is incomplete"
+fi
+if luac -p "$hyprfloat/home/.config/hypr/hypr-float.lua" 2>/dev/null &&
+    grep -q 'hypr-float-all' "$hyprfloat/home/.config/hypr/hypr-float.lua"; then
+    pass "hypr-float.lua compiles and registers its named rule"
+else
+    fail "hypr-float.lua is missing or malformed"
+fi
+if grep -q 'hypr-float.lua' "$ROOT/modules/hypr/home/.config/hypr/hyprland.lua"; then
+    pass "hyprland.lua loads hypr-float.lua"
+else
+    fail "hyprland.lua does not load hypr-float.lua"
+fi
+if grep -Eq '\| .*hypr-float.* \| .*\(optional\)' "$ROOT/docs/modules.md"; then
+    pass "docs/modules.md marks hypr-float optional"
+else
+    fail "docs/modules.md does not mark hypr-float optional"
+fi
+
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))
