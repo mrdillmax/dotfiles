@@ -25,9 +25,9 @@ help:
 	  '  ./install.sh --help     every flag for automation'
 
 lint:
-	@git ls-files '*.sh' | xargs -r -n1 bash -n
+	@git ls-files --cached --others --exclude-standard '*.sh' | xargs -r -n1 bash -n
 	@bash -n hooks/pre-commit
-	@files=$$(git ls-files '*.sh'; printf '%s\n' hooks/pre-commit); \
+	@files=$$(git ls-files --cached --others --exclude-standard '*.sh'; printf '%s\n' hooks/pre-commit); \
 	shellcheck -x $$files
 	@printf 'lint: ok\n'
 
