@@ -234,6 +234,12 @@
   // play/pause, middle = previous, right = next, so no on-click overrides
   // live here. Scroll-based volume is deliberately absent: the module does
   // not handle scroll events.
+  // Tooltip: the default "{player} ({status}): {dynamic}" ignores all
+  // length limits (enable-tooltip-len-limits defaults to false), so a long
+  // title stretches the tooltip across the screen. Show the track line
+  // instead ({dynamic} omits empty tags), capped by title-len and
+  // dynamic-len; the limits also compact the time to 00:04/13:20. Verified
+  // against the 0.16.0 source (mpris.cpp).
   "mpris": {
     "format": "{status_icon}",
     "status-icons": {
@@ -242,7 +248,11 @@
       "stopped": "\uf04d",
       "default": "\uf001"
     },
-    "tooltip": true
+    "tooltip": true,
+    "tooltip-format": "{dynamic}",
+    "title-len": 40,
+    "dynamic-len": 64,
+    "enable-tooltip-len-limits": true
   },
 
 

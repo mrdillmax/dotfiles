@@ -145,8 +145,12 @@ if jq -e '."modules-right" | index("mpris") != null' >/dev/null <<<"$config_json
     jq -e '."mpris".format == "{status_icon}"' >/dev/null <<<"$config_json" &&
     jq -e '."mpris"."status-icons" | has("playing")' >/dev/null <<<"$config_json" &&
     jq -e '."mpris"."status-icons" | has("paused")' >/dev/null <<<"$config_json" &&
+    jq -e '."mpris"."tooltip-format" == "{dynamic}"' >/dev/null <<<"$config_json" &&
+    jq -e '."mpris"."title-len" == 40' >/dev/null <<<"$config_json" &&
+    jq -e '."mpris"."dynamic-len" == 64' >/dev/null <<<"$config_json" &&
+    jq -e '."mpris"."enable-tooltip-len-limits" == true' >/dev/null <<<"$config_json" &&
     jq -e '."mpris" | has("on-click") | not' >/dev/null <<<"$config_json"; then
-    pass "the media pill is icon-only and keeps the built-in player actions"
+    pass "the media pill is icon-only with a compact tooltip and built-in actions"
 else
     fail "the media module is missing or misconfigured"
 fi
