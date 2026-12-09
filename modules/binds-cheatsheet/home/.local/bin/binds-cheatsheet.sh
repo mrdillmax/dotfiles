@@ -217,6 +217,10 @@ normalize_action() {
         printf 'move window to workspace %s' "$(trim "${BASH_REMATCH[1]}")"
         return 0
     fi
+    if [[ $action =~ hl\.dsp\.window\.move\(\{[^}]*direction[[:space:]]*=[[:space:]]*\"([a-z]+)\" ]]; then
+        printf 'move window %s' "${BASH_REMATCH[1]}"
+        return 0
+    fi
     if [[ $action =~ hl\.dsp\.focus\(\{[^}]*direction[[:space:]]*=[[:space:]]*\"([a-z]+)\" ]]; then
         printf 'focus %s' "${BASH_REMATCH[1]}"
         return 0
@@ -233,7 +237,7 @@ normalize_action() {
         printf 'drag window'
         return 0
     fi
-    if [[ $action == *'window.resize()'* ]]; then
+    if [[ $action == *'window.resize('* ]]; then
         printf 'resize window'
         return 0
     fi

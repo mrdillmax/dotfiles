@@ -310,5 +310,23 @@ else
     fi
 fi
 
+# The cheatsheet renders the keyboard resize/move binds as friendly text:
+# resize with pixel deltas, move by direction.
+cfg_render="$work/render.lua"
+printf 'local mainMod = "SUPER"\n' >"$cfg_render"
+printf 'hl.bind(mainMod .. " + SHIFT + left", hl.dsp.window.resize({ x = -50, y = 0, relative = true }), { repeating = true })\n' >>"$cfg_render"
+printf 'hl.bind(mainMod .. " + ALT + up", hl.dsp.window.move({ direction = "up" }))\n' >>"$cfg_render"
+render_out="$("$SCRIPT" --file "$cfg_render" --plain)"
+if grep -q '^SUPER + SHIFT + left.*resize window$' <<<"$render_out"; then
+    pass "plain renders resize with arguments"
+else
+    fail "plain did not render the resize bind: $(grep 'SHIFT + left' <<<"$render_out")"
+fi
+if grep -q '^SUPER + ALT + up.*move window up$' <<<"$render_out"; then
+    pass "plain renders move by direction"
+else
+    fail "plain did not render the move bind: $(grep 'ALT + up' <<<"$render_out")"
+fi
+
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))
