@@ -13,7 +13,7 @@ DOTFILES_DIR := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
 help:
 	@printf '%s\n' \
 	  'Developer targets:' \
-	  '  make lint     bash -n + shellcheck' \
+	  '  make lint     bash -n + shellcheck + md trailing newlines' \
 	  '  make test     shell test suite (temporary HOME, live files untouched)' \
 	  '  make check    lint + test + audit + doctor' \
 	  '  make audit    read-only repository audit' \
@@ -29,6 +29,14 @@ lint:
 	@bash -n hooks/pre-commit
 	@files=$$(git ls-files --cached --others --exclude-standard '*.sh'; printf '%s\n' hooks/pre-commit); \
 	shellcheck -x $$files
+	@bad=$$(git ls-files --cached --others --exclude-standard '*.md' | \
+	while IFS= read -r f; do \
+	  if [ -n "$$(tail -c1 "$$f")" ]; then printf '%s\n' "$$f"; fi; \
+	done); \
+	if [ -n "$$bad" ]; then \
+	  printf 'lint: missing trailing newline:\n%s\n' "$$bad" >&2; \
+	  exit 1; \
+	fi
 	@printf 'lint: ok\n'
 
 test:
