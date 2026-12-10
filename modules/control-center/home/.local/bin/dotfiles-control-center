@@ -2161,15 +2161,25 @@ EOF
     run_terminal --hold "$script"
 }
 
+# Port of the fish `fc` function: drop leftover pacman download dirs (they
+# break cache cleaning), remove unneeded dependencies, clean package caches
+# and vacuum journal logs older than two days.
+clean_caches() {
+    ask_confirm "Remove unneeded dependencies and clean package caches and old journal logs?" || return 0
+    run_terminal --hold "sudo rm -rf /var/cache/pacman/pkg/download-*; yay -Yc; sudo pacman -Scc; yay -Scc; sudo journalctl --vacuum-time=2d"
+}
+
 uninstall_page() {
     local choice
     while :; do
         choice="$(pick_icon "Uninstall" \
             $'|Remove packages' \
-            $'|Inspect package')" || return 0
+            $'|Inspect package' \
+            $'|Clean caches')" || return 0
         case "$choice" in
             "Remove packages") fzf_remove; exit 0 ;;
             "Inspect package") fzf_inspect; exit 0 ;;
+            "Clean caches") clean_caches; exit 0 ;;
             *) return 0 ;;
         esac
     done

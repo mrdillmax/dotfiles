@@ -829,5 +829,49 @@ else
     fail "Configuration entry: rows=$(cat "$stub/fm-cfg-rows" 2>/dev/null) nohyprctl=$(cat "$stub/fm-cfg-rows-nohyprctl" 2>/dev/null) route=$(cat "$stub/fm-route" 2>/dev/null)"
 fi
 
+# The Uninstall page routes "Clean caches" to clean_caches, a port of the
+# fish `fc` function: drop leftover download dirs, remove unneeded
+# dependencies, clean package caches and vacuum old journal logs.
+(
+    # shellcheck disable=SC2329
+    ask_confirm() { return 0; }
+    # shellcheck disable=SC2329
+    run_terminal() { printf '%s\n' "$*" >"$stub/fc-yay"; }
+    clean_caches
+)
+if [[ $(<"$stub/fc-yay") == '--hold sudo rm -rf /var/cache/pacman/pkg/download-*; yay -Yc; sudo pacman -Scc; yay -Scc; sudo journalctl --vacuum-time=2d' ]]; then
+    pass "clean_caches runs the fc sequence with yay"
+else
+    fail "clean_caches with yay: $(cat "$stub/fc-yay" 2>/dev/null)"
+fi
+
+rm -f "$stub/fc-cancel"
+(
+    # shellcheck disable=SC2329
+    ask_confirm() { return 1; }
+    # shellcheck disable=SC2329
+    run_terminal() { printf '%s\n' "$*" >"$stub/fc-cancel"; }
+    clean_caches
+)
+if [[ ! -e $stub/fc-cancel ]]; then
+    pass "clean_caches stops when the confirmation is declined"
+else
+    fail "clean_caches ran despite a declined confirmation"
+fi
+
+rm -f "$stub/fc-route"
+(
+    # shellcheck disable=SC2329
+    pick_icon() { printf '%s\n' "Clean caches"; }
+    # shellcheck disable=SC2329 # called by uninstall_page
+    clean_caches() { printf 'routed\n' >"$stub/fc-route"; }
+    uninstall_page
+) >/dev/null
+if [[ -e $stub/fc-route ]]; then
+    pass "Uninstall page routes Clean caches to clean_caches"
+else
+    fail "Uninstall page does not route Clean caches"
+fi
+
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))
