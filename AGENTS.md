@@ -8,6 +8,8 @@ repo files into `$HOME`.
   tracker).
 - Domain vocabulary or ADRs (`GLOSSARY.md`, `docs/adr/`): read
   `docs/agents/domain.md`.
+- Agent instructions or harness (writing `AGENTS.md` files, skills,
+  hooks, tooling): read `docs/agents.md`.
 
 ## Language
 
