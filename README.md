@@ -61,7 +61,7 @@ a wrapper around `./install.sh`.
 | Window close | `SUPER + Q` | hyprctl kill |
 | Toggle float | `SUPER + Z` | — |
 | Cursor zoom | `SUPER + SHIFT + Z` | — |
-| Zoom in / out | `SUPER + KP_Add / KP_Subtract` | — |
+| Zoom in / out | `SUPER + SHIFT + scroll` | — |
 | Split layout | `SUPER + J` | toggplitsplit |
 | Workspace 1-10 | `SUPER + 1…0` | — |
 | Move window to ws | `SUPER + SHIFT + 1…0` | — |

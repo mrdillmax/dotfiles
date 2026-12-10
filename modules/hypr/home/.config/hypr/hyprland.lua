@@ -294,8 +294,9 @@ hl.bind(mainMod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
 
 -- --- CURSOR ZOOM -----------------------------------------------------------
 -- Full-screen magnifier like Windows Magnifier: the whole screen zooms around
--- the cursor. SUPER+Z is float toggle, so zoom lives on SUPER+SHIFT+Z; the
--- keypad steps fine-tune the factor between MIN_ZOOM and MAX_ZOOM.
+-- the cursor. SUPER+Z is float toggle, so zoom lives on SUPER+SHIFT+Z and
+-- SUPER+SHIFT+scroll; the wheel steps the factor between MIN_ZOOM and
+-- MAX_ZOOM. The keypad is not assumed: many laptops do not have one.
 
 local MIN_ZOOM           = 1
 local MAX_ZOOM           = 3
@@ -317,9 +318,9 @@ local function zoom(delta)
     hl.config({ cursor = { zoom_factor = current } })
 end
 
-hl.bind(mainMod .. " + SHIFT + Z",   function() zoom() end)
-hl.bind(mainMod .. " + KP_Add",      function() zoom(ZOOM_STEP) end)
-hl.bind(mainMod .. " + KP_Subtract", function() zoom(-ZOOM_STEP) end)
+hl.bind(mainMod .. " + SHIFT + Z",         function() zoom() end)
+hl.bind(mainMod .. " + SHIFT + mouse_up",   function() zoom(ZOOM_STEP) end)
+hl.bind(mainMod .. " + SHIFT + mouse_down", function() zoom(-ZOOM_STEP) end)
 
 
 -- --- SWITCH WORKSPACES -----------------------------------------------------

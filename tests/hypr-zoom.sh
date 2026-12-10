@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Cursor zoom in hyprland.lua: SUPER+SHIFT+Z toggles 1 <-> 1.5, the keypad
-# steps by 0.5, and every change stays inside MIN_ZOOM..MAX_ZOOM.
+# Cursor zoom in hyprland.lua: SUPER+SHIFT+Z toggles 1 <-> 1.5, the mouse
+# wheel steps by 0.5, and every change stays inside MIN_ZOOM..MAX_ZOOM.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -70,12 +70,12 @@ check(#binds == 3, "three zoom binds registered")
 local keys = {}
 for i, b in ipairs(binds) do keys[b.key] = i end
 check(keys["SUPER + SHIFT + Z"] ~= nil, "toggle is on SUPER + SHIFT + Z")
-check(keys["SUPER + KP_Add"] ~= nil, "zoom in is on SUPER + KP_Add")
-check(keys["SUPER + KP_Subtract"] ~= nil, "zoom out is on SUPER + KP_Subtract")
+check(keys["SUPER + SHIFT + mouse_up"] ~= nil, "zoom in is on SUPER + SHIFT + scroll up")
+check(keys["SUPER + SHIFT + mouse_down"] ~= nil, "zoom out is on SUPER + SHIFT + scroll down")
 
 local toggle = binds[keys["SUPER + SHIFT + Z"]].action
-local zoom_in = binds[keys["SUPER + KP_Add"]].action
-local zoom_out = binds[keys["SUPER + KP_Subtract"]].action
+local zoom_in = binds[keys["SUPER + SHIFT + mouse_up"]].action
+local zoom_out = binds[keys["SUPER + SHIFT + mouse_down"]].action
 
 local function near(a, b) return math.abs(a - b) < 0.001 end
 

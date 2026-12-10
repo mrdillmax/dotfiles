@@ -92,12 +92,12 @@ if [[ $json == *'"keybind":"SUPER + SHIFT + Z","action":"cursor zoom"'* ]]; then
 else
     fail "zoom toggle action is missing or unreadable"
 fi
-if [[ $json == *'"keybind":"SUPER + KP_Add","action":"cursor zoom in"'* ]]; then
+if [[ $json == *'"keybind":"SUPER + SHIFT + mouse_up","action":"cursor zoom in"'* ]]; then
     pass "zoom in is labelled as cursor zoom in"
 else
     fail "zoom in action is missing or unreadable"
 fi
-if [[ $json == *'"keybind":"SUPER + KP_Subtract","action":"cursor zoom out"'* ]]; then
+if [[ $json == *'"keybind":"SUPER + SHIFT + mouse_down","action":"cursor zoom out"'* ]]; then
     pass "zoom out is labelled as cursor zoom out"
 else
     fail "zoom out action is missing or unreadable"

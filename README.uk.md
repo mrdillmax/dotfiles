@@ -62,7 +62,7 @@ jq, gum та AUR-помічник). Кожна дія меню відповід�
 | Закрити вікно | `SUPER + Q` | hyprctl kill |
 | Перемикнути float | `SUPER + Z` | — |
 | Зум курсора | `SUPER + SHIFT + Z` | — |
-| Збільшити / зменшити зум | `SUPER + KP_Add / KP_Subtract` | — |
+| Збільшити / зменшити зум | `SUPER + SHIFT + колесо миші` | — |
 | Розділити макет | `SUPER + J` | toggplitsplit |
 | Робочий стіл 1-10 | `SUPER + 1…0` | — |
 | Пересунути вікно | `SUPER + SHIFT + 1…0` | — |
