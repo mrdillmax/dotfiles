@@ -18,7 +18,7 @@ skills"); this doc explains the judgment behind it.
 - Run work as a pipeline, not one prompt: align, spec, implement,
   review, verify — each stage with a check at its boundary. This repo's
   pipeline is the Task workflow in the root `AGENTS.md` (task-file
-  format: `docs/task-files.md`).
+  format: `docs/agents/task-files.md`).
 - Keep a tight feedback loop: types, lint, tests. Build one vertical
   slice at a time, red first; without a loop that goes red on the
   change, the agent flies blind.

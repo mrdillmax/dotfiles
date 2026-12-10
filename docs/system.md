@@ -34,7 +34,7 @@ invoking login. It always requires separate confirmation.
 | **GRUB** | Bootloader config (NVIDIA/hybrid only) |
 | **mkinitcpio** | Initramfs hooks (NVIDIA/hybrid only) |
 | **Autologin** | Getty autologin drop-in |
-| **UFW** | Firewall with minimal policy (see [UFW README](ufw/README.md)) |
+| **UFW** | Firewall with minimal policy |
 
 ## Safety
 

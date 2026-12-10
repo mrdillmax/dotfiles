@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Move a task file between the personal/ status folders (docs/task-files.md).
+# Move a task file between the personal/ status folders (docs/agents/task-files.md).
 # Status is the folder; the file name (NNN-slug.md) never changes.
 #
 # Usage:
@@ -9,7 +9,7 @@
 #
 # <status> is one of: todo doing unverified blocked done.
 # The file is the one whose line 1 is exactly "# <title>", searched in every
-# status folder. Its meta block (see docs/task-files.md) is updated in place;
+# status folder. Its meta block (see docs/agents/task-files.md) is updated in place;
 # keys the command does not touch are kept. A file already sitting in
 # <status> is not moved, only its meta block is updated. --notes appends to
 # an existing notes value instead of replacing it.
@@ -45,7 +45,7 @@ Usage: task-move.sh <status> --title <t> [--commit <hash>] [--files <paths>]
 
 Moves the task file whose "# <title>" heading matches --title into
 <status> (todo doing unverified blocked done), updating the file's meta
-block (docs/task-files.md). A file already in <status> is only updated,
+block (docs/agents/task-files.md). A file already in <status> is only updated,
 not moved. The file name keeps its NNN-slug. Refuses without changes on
 an unknown or duplicated title.
 

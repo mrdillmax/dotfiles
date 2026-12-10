@@ -16,17 +16,18 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/bin" "$work/state" "$work/home"
 
-# hyprctl stub: records every call; answers getoption with the repo's
-# default gaps/border and repl with fake window addresses.
+# hyprctl stub: records every call; answers getoption in the real two-line
+# format ("int: N" plus "set: ...") with the repo's default gaps/border, and
+# repl with fake window addresses.
 cat >"$work/bin/hyprctl" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$*" >>"$HYPRCTL_LOG"
 case "$1" in
     getoption)
         case "$2" in
-            general:gaps_in) printf 'int: 5\n' ;;
-            general:gaps_out) printf 'int: 7\n' ;;
-            general:border_size) printf 'int: 2\n' ;;
+            general:gaps_in) printf 'int: 5\nset: true\n' ;;
+            general:gaps_out) printf 'int: 7\nset: true\n' ;;
+            general:border_size) printf 'int: 2\nset: true\n' ;;
             *) printf 'no such option\n' ;;
         esac
         ;;
@@ -289,7 +290,7 @@ case "$1" in
         case "$2" in
             general:gaps_in) printf 'css gap data: 5 5 5 5\n' ;;
             general:gaps_out) printf 'css gap data: 7 7 7 7\n' ;;
-            general:border_size) printf 'int: 2\n' ;;
+            general:border_size) printf 'int: 2\nset: true\n' ;;
             *) printf 'no such option\n' ;;
         esac
         ;;

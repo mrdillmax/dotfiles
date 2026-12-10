@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # task-move.sh: moving task files between the personal/ status folders keeps
-# the file name, the body and the meta block intact (docs/task-files.md).
+# the file name, the body and the meta block intact (docs/agents/task-files.md).
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -77,7 +77,7 @@ if grep -q "^date: $TODAY$" "$PERSONAL/unverified/001-alpha.md" \
     && grep -q '^check: run both$' "$PERSONAL/unverified/001-alpha.md"; then
     pass "created meta block has the documented keys"
 else
-    fail "created meta block does not match docs/task-files.md"
+    fail "created meta block does not match docs/agents/task-files.md"
 fi
 teardown
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Validate the personal/ task file layout (docs/task-files.md).
+# Validate the personal/ task file layout (docs/agents/task-files.md).
 # Checks: the five status folders exist, every task file is named
 # NNN-slug.md, its first line is a "# <title>" heading, the NNN ids are
 # unique across folders, and a meta block stays the file's last block.
@@ -84,7 +84,7 @@ if [[ -n $dupe ]]; then
 fi
 
 if (( bad )); then
-    printf 'task files: fix the layout (docs/task-files.md)\n'
+    printf 'task files: fix the layout (docs/agents/task-files.md)\n'
     exit 1
 fi
 printf 'task files: ok\n'

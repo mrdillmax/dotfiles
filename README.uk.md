@@ -174,7 +174,7 @@ assets/             Теми курсорів, графіка
 
 - [Посібник встановлення Arch](docs/arch-install.uk.md)
 - [Довідник модулів](docs/modules.md)
-- [Конфігурація системи](system/README.md)
+- [Конфігурація системи](docs/system.md)
 - [Треті ліцензії](THIRD_PARTY.md)
 - [Баг-репорт / обговорення](https://github.com/<user>/dotfiles)
 

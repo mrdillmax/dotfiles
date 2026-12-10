@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # check-task-files.sh: layout validation of the personal/ task tree
-# (docs/task-files.md) — folders, names, titles, unique ids, and meta blocks
+# (docs/agents/task-files.md) — folders, names, titles, unique ids, and meta blocks
 # that stay the last block of their file.
 set -uo pipefail
 

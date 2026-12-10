@@ -174,7 +174,7 @@ assets/             Cursor themes, artwork
 
 - [Arch install guide](docs/arch-install.md)
 - [Module reference](docs/modules.md)
-- [System config](system/README.md)
+- [System config](docs/system.md)
 - [Third-party licenses](THIRD_PARTY.md)
 - [Bug report / discussion](https://github.com/<user>/dotfiles)
 

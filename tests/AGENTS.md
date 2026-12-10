@@ -10,6 +10,10 @@ run a subset: `./tests/run.sh hypr-float`. Each file runs standalone:
   EXIT trap) and stubs system tools: write stub executables into
   `$work/bin`, prepend it to `PATH`, log their invocations to a file, and
   assert against the log. See `tests/hypr-float.sh` for the full pattern.
+- Stubs answer in the format the real tool emits, not the format the
+  script under test assumes — take it from the tool's source or docs, not
+  from existing stubs. Hyprland 0.57 `hyprctl getoption` answers two lines
+  (`int: N` plus `set: ...`).
 - Scripts under test expose state via an overridable directory (e.g.
   `STATE_DIR`, as used by nightlight and hypr-float); point it at a temp
   dir instead of touching the live `$HOME`.

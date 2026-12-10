@@ -3,13 +3,16 @@ repo files into `$HOME`.
 
 - Modules or packages (`modules/`, `packages/catalog.tsv`): read
   `modules/AGENTS.md`.
-- Task files (`personal/`): read `docs/task-files.md` first (or
+- Task files (`personal/`): read `docs/agents/task-files.md` first (or
   `docs/agents/issue-tracker.md` when a skill mentions tickets or an issue
   tracker).
 - Domain vocabulary or ADRs (`GLOSSARY.md`, `docs/adr/`): read
   `docs/agents/domain.md`.
 - Agent instructions or harness (writing `AGENTS.md` files, skills,
-  hooks, tooling): read `docs/agents.md`.
+  hooks, tooling): read `docs/agents/harness.md`.
+- Tests (`tests/`): read `tests/AGENTS.md`.
+- Migrations (`migrations/`): read `migrations/AGENTS.md`.
+- Repo docs (`docs/`): read `docs/AGENTS.md`.
 
 ## Language
 
@@ -69,14 +72,11 @@ Unwritten mappings not obvious from the tree:
 
 ## Testing
 
-Tests run against a temporary `$HOME` with stubbed system tools.
-
 - Every change: run `make lint` and the matching test (`./tests/run.sh`).
 - Multi-area changes before commit: run `make check`. Under `AI_BOX=1`,
   `audit`/`doctor` warnings about missing live `$HOME` describe the
   sandbox, not the repo.
-- New tests: run one mutation check — break the target, confirm the test
-  goes red, then restore it.
+- Test conventions, stub rules and gotchas: `tests/AGENTS.md`.
 
 ## External options and docs
 
@@ -84,7 +84,10 @@ Verify external tool options (Hyprland, systemd, playerctl, dunst, etc.)
 before writing them: grep the repo for existing usage of the same tool
 first — repo scripts match the installed versions, while `man` pages and
 wikis can lag — then `--help`, `man`, or `websearch`; tests cannot catch
-wrong names. Confirm
+wrong names. Existing usage and stubs share assumptions: when code
+parses a tool's output, verify the format against the tool itself — its
+source, docs or a real invocation; a repo parser is evidence of intent,
+not of format. Confirm
 any claim you write into a comment (kernel behavior, tool semantics)
 against a source you actually read — man page, source code, official
 docs; treat search snippets as leads. When removing or renaming an
@@ -141,7 +144,7 @@ and never start a second task):
    diff ships what the task asked for.
 5. Run `make lint` and matching tests (`make check` across multiple areas).
 6. Run `code-review` on the diff, fix findings, and commit in English.
-7. Move to `unverified/` (`docs/task-files.md`):
+7. Move to `unverified/` (`docs/agents/task-files.md`):
    `scripts/task-move.sh unverified --title <t> --commit <hash> --files <paths> --check <text>`.
 8. Stop and report in Ukrainian: changed files, checks run, and what the
    user must verify live after `./install.sh`.
