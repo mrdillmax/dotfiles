@@ -74,7 +74,6 @@ IDLE_ACTION=""
 LID_ACTION=""
 BINDS_MODE=""
 MONITOR_PROFILES_ACTION=""
-PKG_SYNC_ACTION=""
 SYSTEM_COMPONENTS_ARG=""
 HAS_ACTION=0
 
@@ -186,7 +185,6 @@ Maintenance:
   --sync COMMAND [target]
                         status|diff|pull to copy live changes back, or
                         packages to compare package lists
-  --pkg-sync ACTION     status|check|pull package drift
   --hooks               install the repository pre-commit hook and exit
 
 Other:
@@ -240,7 +238,6 @@ while (($#)); do
             fi
             ;;
         --monitor-profiles) MONITOR_PROFILES_ACTION="${2:?missing value for --monitor-profiles}"; HAS_ACTION=1; shift ;;
-        --pkg-sync)   PKG_SYNC_ACTION="${2:?missing value for --pkg-sync}"; HAS_ACTION=1; shift ;;
         --system)     DO_SYSTEM=1; HAS_ACTION=1 ;;
         --repositories) DO_REPOSITORIES=1; HAS_ACTION=1 ;;
         --system-components) SYSTEM_COMPONENTS_ARG="${2:?missing value for --system-components}"; shift ;;
@@ -509,13 +506,6 @@ if [[ -n $MONITOR_PROFILES_ACTION ]]; then
     profiles_args=("$MONITOR_PROFILES_ACTION")
     (( DRY_RUN )) && profiles_args+=(--dry-run)
     exec bash "$DOTFILES_DIR/modules/monitor-profiles/home/.local/bin/monitor-profiles.sh" "${profiles_args[@]}"
-fi
-
-if [[ -n $PKG_SYNC_ACTION ]]; then
-    pkg_sync_args=("$PKG_SYNC_ACTION")
-    (( DRY_RUN )) && pkg_sync_args+=(--dry-run)
-    (( ASSUME_YES )) && pkg_sync_args+=(--yes)
-    exec bash "$DOTFILES_DIR/scripts/pkg-sync.sh" "${pkg_sync_args[@]}"
 fi
 
 if (( DO_SPICETIFY )); then

@@ -54,13 +54,11 @@ if command -v gum >/dev/null 2>&1; then
 fi
 
 printf '\ncatalog:\n'
-for file in "$CATALOG" "$LOCAL_CATALOG"; do
-    if [[ -r $file ]]; then
-        printf '  %s: %s rows\n' "$file" "$(awk 'NF && $0 !~ /^#/' "$file" | wc -l)"
-    else
-        printf '  %s: NOT READABLE\n' "$file"
-    fi
-done
+if [[ -r $CATALOG ]]; then
+    printf '  %s: %s rows\n' "$CATALOG" "$(awk 'NF && $0 !~ /^#/' "$CATALOG" | wc -l)"
+else
+    printf '  %s: NOT READABLE\n' "$CATALOG"
+fi
 printf '  categories: %s\n' "$(catalog_categories | wc -l)"
 printf '  defaults:   %s\n' "$(catalog_default_packages | wc -l)"
 

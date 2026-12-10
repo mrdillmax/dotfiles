@@ -125,13 +125,10 @@ UFW firewall. Each file is backed up before replacing.
 
 ```bash
 ./install.sh --only-packages --category Games    # install a category
-./install.sh --pkg-sync status                   # check for drift
-./install.sh --pkg-sync pull --yes               # add unlisted packages
 ```
 
 The package catalog lives in `packages/catalog.tsv`. `--all` installs
-default=yes rows across all categories. `local.tsv` tracks manually
-installed packages detected by `pkg-sync`.
+default=yes rows across all categories.
 
 ## FAQ
 

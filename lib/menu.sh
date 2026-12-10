@@ -57,9 +57,6 @@ declare -gA MENU_FLAG=(
     [sync-diff]="--sync"
     [sync-pull]="--sync"
     [sync-packages]="--sync"
-    [pkg-sync-status]="--pkg-sync"
-    [pkg-sync-check]="--pkg-sync"
-    [pkg-sync-pull]="--pkg-sync"
     [hooks]="--hooks"
     [dryrun]="--dry-run"
 )
@@ -115,7 +112,6 @@ menu_title_for() {
         sync)        printf 'Sync live changes' ;;
         binds)       printf 'Keybind cheatsheet' ;;
         profiles)    printf 'Monitor profiles' ;;
-        pkg-sync)    printf 'Package drift' ;;
         *)           printf '%s' "$1" ;;
     esac
 }
@@ -172,7 +168,6 @@ menu_items_for() {
                 'remove-modules|Remove modules|choose modules to uninstall, optionally with packages' \
                 'uninstall|Uninstall all|remove every installed file and restore originals' \
                 'menu:sync|Sync|status, diff, pull or packages' \
-                'menu:pkg-sync|Package drift|compare installed packages with the lists' \
                 'hooks|Git hooks|install the repository pre-commit hook'
             ;;
         theme)
@@ -224,12 +219,6 @@ menu_items_for() {
                 'profiles-status|Status|configured layout and detected monitors' \
                 'profiles-apply|Apply|apply the configured layout once' \
                 'profiles-watch|Watch|apply on hotplug events'
-            ;;
-        pkg-sync)
-            printf '%s\n' \
-                'pkg-sync-status|Status|report drift' \
-                'pkg-sync-check|Check|exit non-zero when lists drift' \
-                'pkg-sync-pull|Pull|append installed-but-unlisted packages'
             ;;
     esac
 }
@@ -444,9 +433,6 @@ menu_action() {
         sync-diff)        menu_run --sync diff ;;
         sync-pull)        menu_run --sync pull ;;
         sync-packages)    menu_run --sync packages ;;
-        pkg-sync-status)  menu_run --pkg-sync status ;;
-        pkg-sync-check)   menu_run --pkg-sync check ;;
-        pkg-sync-pull)    menu_run --pkg-sync pull ;;
         binds-plain)      menu_run --binds plain ;;
         binds-rofi)       menu_run --binds rofi ;;
         binds-json)       menu_run --binds json ;;
@@ -510,5 +496,5 @@ menu_flag_map() {
 }
 
 menu_menu_names() {
-    printf '%s\n' main settings system kernel maintenance theme idle lid gamemode restore sync binds profiles pkg-sync
+    printf '%s\n' main settings system kernel maintenance theme idle lid gamemode restore sync binds profiles
 }

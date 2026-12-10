@@ -127,13 +127,10 @@ cpupower, irqbalance/ananicy-cpp, GRUB, mkinitcpio, автологін getty,
 
 ```bash
 ./install.sh --only-packages --category Games    # встановити категорію
-./install.sh --pkg-sync status                   # перевірити розбіжності
-./install.sh --pkg-sync pull --yes               # додати неперелічені пакети
 ```
 
 Каталог пакетів — `packages/catalog.tsv`. `--all` встановлює рядки з
-`default=yes` з усіх категорій. `local.tsv` зберігає вручну встановлені
-пакети, виявлені `pkg-sync`.
+`default=yes` з усіх категорій.
 
 ## Часті запитання
 

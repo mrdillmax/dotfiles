@@ -34,7 +34,7 @@ system_rel_component() {
         unbound/*|pihole/*|networkmanager/*|wait-iface/*|resolv.conf) printf 'dns' ;;
         zram/*)                                           printf 'zram' ;;
         cpupower/*)                                       printf 'cpupower' ;;
-        systemd/*|services/*|pkg-sync/*)                  printf 'services' ;;
+        systemd/*|services/*)                    printf 'services' ;;
         grub/*|mkinitcpio/*|modprobe/*)                   printf 'grub' ;;
         pacman/*|makepkg/*)                               printf 'pacman' ;;
         ram-cache/*)                                      printf 'ram' ;;
@@ -61,7 +61,6 @@ system_file_map() {
             zram/99-dotfiles.conf)           printf '%s\t%s\t%s\n' "$src" "/etc/systemd/zram-generator.conf.d/99-dotfiles.conf" "0644" ;;
             cpupower/cpupower)               printf '%s\t%s\t%s\n' "$src" "/etc/default/cpupower" "0644" ;;
             ram-cache/*)                     printf '%s\t%s\t%s\n' "$src" "/etc/sysctl.d/${rel#ram-cache/}" "0644" ;;
-            pkg-sync/dotfiles-pkg-sync-mark.sh) printf '%s\t%s\t%s\n' "$src" "/usr/local/bin/dotfiles-pkg-sync-mark.sh" "0755" ;;
             pacman/hooks/*)                  printf '%s\t%s\t%s\n' "$src" "/etc/pacman.d/hooks/${rel#pacman/hooks/}" "0644" ;;
             networkmanager/dns.conf)         printf '%s\t%s\t%s\n' "$src" "/etc/NetworkManager/conf.d/dns.conf" "0644" ;;
             networkmanager/rc-manager.conf)  printf '%s\t%s\t%s\n' "$src" "/etc/NetworkManager/conf.d/rc-manager.conf" "0644" ;;

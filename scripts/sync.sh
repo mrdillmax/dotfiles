@@ -442,8 +442,7 @@ pull_changes() {
 
 sync_packages() {
     local catalog="$DOTFILES_DIR/packages/catalog.tsv"
-    local local_catalog="$DOTFILES_DIR/packages/local.tsv"
-    local file line pkg _category _role default host _gpu _description
+    local line pkg _category _role default host _gpu _description
     local -A listed_all=() listed_required=()
     local -a installed=() missing_repo=() missing_system=()
     local all_count=0 required_count=0
@@ -453,18 +452,15 @@ sync_packages() {
         return 0
     fi
 
-    for file in "$catalog" "$local_catalog"; do
-        [[ -r $file ]] || continue
-        while IFS=$'\t' read -r pkg _category _role default host _gpu _description; do
-            [[ -z $pkg || $pkg == \#* ]] && continue
-            listed_all["$pkg"]=1
-            all_count=$((all_count + 1))
-            if [[ $default == yes && ( $host == any || $host == "${PKG_SYNC_HOST:-desktop}" ) ]]; then
-                listed_required["$pkg"]=1
-                required_count=$((required_count + 1))
-            fi
-        done <"$file"
-    done
+    while IFS=$'\t' read -r pkg _category _role default host _gpu _description; do
+        [[ -z $pkg || $pkg == \#* ]] && continue
+        listed_all["$pkg"]=1
+        all_count=$((all_count + 1))
+        if [[ $default == yes && ( $host == any || $host == "${SYNC_HOST:-desktop}" ) ]]; then
+            listed_required["$pkg"]=1
+            required_count=$((required_count + 1))
+        fi
+    done <"$catalog"
 
     if ! command -v pacman >/dev/null 2>&1; then
         warn "pacman is not available; package comparison skipped"

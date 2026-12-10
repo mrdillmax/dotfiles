@@ -8,21 +8,17 @@ SELECTED_APPLICATIONS=()
 declare -gA PACKAGE_INSTALLED=()
 
 CATALOG="$DOTFILES_DIR/packages/catalog.tsv"
-LOCAL_CATALOG="$DOTFILES_DIR/packages/local.tsv"
 
 # The order is the order of the category tabs in the installer.
 CATEGORY_ORDER=(
     System Desktop Hyprland Audio Network Development Games Virtualization
     Fonts Drivers Terminal Launcher Bar Notifications Browser Files Editor
-    Music "System Monitor" Session Media Local
+    Music "System Monitor" Session Media
 )
 
 catalog_lines() {
-    local file
-    for file in "$CATALOG" "$LOCAL_CATALOG"; do
-        [[ -r $file ]] || continue
-        awk 'NF && $0 !~ /^#/' "$file"
-    done
+    [[ -r $CATALOG ]] || return 0
+    awk 'NF && $0 !~ /^#/' "$CATALOG"
 }
 
 catalog_categories() {
