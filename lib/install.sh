@@ -363,46 +363,134 @@ setup_stage() {
     }
 }
 
-run_setup() {
-    local -a common=(--host "$HOST_NAME" --gpu "$GPU_PROFILE")
-    (( DRY_RUN )) && common+=(--dry-run)
+# Resolve module dependencies (REQUIRES=... in module.conf) and hypr, the base
+# for the workspace and mouse modules.
+resolve_module_requirements() {
+    local name req
+    for name in "${MODULES[@]}"; do
+        load_module_conf "$DOTFILES_DIR/modules/$name/module.conf"
+        for req in "${REQUIRES[@]:-}"; do
+            [[ -n $req ]] || continue
+            if [[ " ${MODULES[*]} " != *" $req "* ]]; then
+                MODULES+=("$req")
+            fi
+        done
+    done
 
+    for name in workspaces-split split-monitor-workspaces mouse-sensitivity; do
+        if [[ " ${MODULES[*]} " == *" $name "* && " ${MODULES[*]} " != *" hypr "* ]]; then
+            MODULES+=(hypr)
+        fi
+    done
+}
+
+install_config_files() {
+    select_modules
+    resolve_module_requirements
+    ((${#MODULES[@]})) || die "no modules selected"
+
+    # Live state is upgraded before any configuration file is written.
+    run_migrations
+    maybe_create_snapshot
+    install_selected_modules
+}
+
+install_packages_stage() {
+    select_categories
+    select_apps
+
+    # A selected module carries its own package requirements. This keeps the
+    # configuration stage useful without a second package pick.
+    add_module_packages
+
+    install_packages
+}
+
+install_module_packages_stage() {
+    add_module_packages
+    install_packages
+}
+
+# Configuration stage used by the first-run setup: module packages first, then
+# the files they support, then the shared finishing steps.
+install_configuration_stage() {
+    select_modules
+    resolve_module_requirements
+    SELECTED_APPLICATIONS=()
+    install_module_packages_stage
+    install_config_files
+    finish_install
+}
+
+finish_install() {
+    refresh_desktop_database
+    if (( !DRY_RUN )); then
+        enable_services
+        refresh_waybar
+    fi
+}
+
+# Optional component names as arguments; none means every system component.
+system_configs_stage() {
+    # shellcheck disable=SC2034 # read by lib/system.sh
+    SYSTEM_COMPONENTS=("$@")
+    kernel_report
+    printf '\n'
+    install_system_configs
+}
+
+# /etc and [multilib] need root. install.sh is source-safe: sourcing it only
+# defines the functions and setup globals, it does not run the main flow.
+run_stage_as_root() {
+    sudo bash -c '
+        script="$1"
+        host="$2"
+        gpu="$3"
+        shift 3
+        # shellcheck source=/dev/null
+        source "$script"
+        HOST_NAME="$host"
+        GPU_PROFILE="$gpu"
+        init_setup
+        "$@"
+    ' _ "$DOTFILES_DIR/install.sh" "$HOST_NAME" "$GPU_PROFILE" "$@"
+}
+
+run_setup() {
     info "First-time setup: repositories -> packages -> configuration -> system -> kernel"
+    # Step 1 installs the chosen packages only; the module packages come with
+    # the configuration stage below.
+    MODULES=()
 
     # A fresh machine has [multilib] commented out; every lib32-* package would
     # fail with "target not found". Do this before the package picker.
     if ! multilib_enabled; then
-        local -a repo_cmd=(--repositories)
-        (( DRY_RUN )) && repo_cmd+=(--dry-run)
         if (( DRY_RUN || EUID == 0 )); then
             setup_stage "Repositories — enable [multilib] and refresh the package database?" \
-                bash "$DOTFILES_DIR/install.sh" "${repo_cmd[@]}" || return $?
+                prepare_repositories || return $?
         else
             setup_stage "Repositories — enable [multilib] and refresh the package database (sudo)?" \
-                sudo bash "$DOTFILES_DIR/install.sh" "${repo_cmd[@]}" || return $?
+                run_stage_as_root prepare_repositories || return $?
         fi
     else
         info "multilib is already enabled; repositories step skipped"
     fi
 
     setup_stage "Step 1/4: packages — choose categories and applications?" \
-        bash "$DOTFILES_DIR/install.sh" --only-packages "${common[@]}" || return $?
+        install_packages_stage || return $?
     setup_stage "Step 2/4: configuration files — packages, dotfiles and user services?" \
-        bash "$DOTFILES_DIR/install.sh" --module-packages "${common[@]}" || return $?
+        install_configuration_stage || return $?
 
-    local -a system_cmd=(--system)
-    (( DRY_RUN )) && system_cmd+=(--dry-run)
-    system_cmd+=(--host "$HOST_NAME" --gpu "$GPU_PROFILE")
     if (( DRY_RUN || EUID == 0 )); then
         setup_stage "Step 3/4: system configuration — review /etc files one by one?" \
-            bash "$DOTFILES_DIR/install.sh" "${system_cmd[@]}" || return $?
+            system_configs_stage || return $?
     else
         setup_stage "Step 3/4: system configuration — review /etc files one by one (sudo)?" \
-            sudo bash "$DOTFILES_DIR/install.sh" "${system_cmd[@]}" || return $?
+            run_stage_as_root system_configs_stage || return $?
     fi
 
     setup_stage "Step 4/4: kernel — detect the CPU level and install a matching kernel?" \
-        bash "$DOTFILES_DIR/install.sh" --kernel "${common[@]}" || return $?
+        install_kernel || return $?
 
     ok "first-time setup finished"
 }

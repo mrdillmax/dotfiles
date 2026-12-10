@@ -200,12 +200,7 @@ select_categories() {
         return 0
     fi
 
-    if (( ALL )); then
-        SELECTED_CATEGORIES=("${categories[@]}")
-        return 0
-    fi
-
-    # Non-interactive mode without --all: install no packages.
+    # Non-interactive mode: install no packages.
     if (( ASSUME_YES )) || [[ ! -t 0 ]]; then
         return 0
     fi
@@ -235,11 +230,6 @@ select_apps() {
 
     if [[ -n ${APPS_ARG:-} ]]; then
         IFS=',' read -r -a SELECTED_APPLICATIONS <<<"$APPS_ARG"
-        return 0
-    fi
-
-    if (( ALL )); then
-        mapfile -t SELECTED_APPLICATIONS < <(catalog_default_packages)
         return 0
     fi
 

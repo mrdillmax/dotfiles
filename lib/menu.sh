@@ -1,69 +1,11 @@
 # shellcheck shell=bash
-# Interactive main menu. Every entry maps to an install.sh flag so the menu and
-# the command line cannot drift apart.
+# Interactive main menu. Every entry calls the lib/ action or the module script
+# directly, in the installer process, so there is no flag map to keep in sync.
 [[ -n ${_DOTFILES_MENU:-} ]] && return 0
 _DOTFILES_MENU=1
 
 MENU_HOST="${MENU_HOST:-}"
 MENU_GPU="${MENU_GPU:-}"
-
-# Action id -> flags that perform the same action non-interactively.
-declare -gA MENU_FLAG=(
-    [setup]="--setup"
-    [profile]="--host --gpu"
-    [modules]="--no-packages"
-    [apps]="--category --apps --packages --only-packages"
-    [all]="--all"
-    [spicetify]="--spicetify"
-    [monitors]="--monitors"
-    [mouse]="--mouse"
-    [cursor]="--cursor"
-    [wallpaper]="--wallpaper"
-    [theme-generate]="--theme"
-    [theme-menu]="--theme-menu"
-    [autostart]="--autostart"
-    [idle-status]="--idle"
-    [idle-apply]="--idle"
-    [idle-configure]="--idle"
-    [idle-watch]="--idle"
-    [lid-status]="--lid"
-    [lid-closed]="--lid"
-    [lid-open]="--lid"
-    [gamemode-status]="--gamemode"
-    [gamemode-on]="--gamemode"
-    [gamemode-off]="--gamemode"
-    [gamemode-toggle]="--gamemode"
-    [binds-plain]="--binds"
-    [binds-rofi]="--binds"
-    [binds-json]="--binds"
-    [profiles-status]="--monitor-profiles"
-    [profiles-apply]="--monitor-profiles"
-    [profiles-watch]="--monitor-profiles"
-    [system-all]="--system"
-    [system-dns]="--system --system-components"
-    [system-zram]="--system --system-components"
-    [system-cpupower]="--system --system-components"
-    [system-services]="--system --system-components"
-    [system-pacman]="--system --system-components"
-    [system-grub]="--system --system-components"
-    [kernel-report]="--kernel"
-    [kernel-install]="--kernel"
-    [doctor]="--doctor"
-    [dns-check]="--dns-check"
-    [restore-list]="--restore"
-    [restore-date]="--restore"
-    [uninstall]="--uninstall"
-    [sync-status]="--sync"
-    [sync-diff]="--sync"
-    [sync-pull]="--sync"
-    [sync-packages]="--sync"
-    [hooks]="--hooks"
-    [dryrun]="--dry-run"
-)
-
-menu_should_run() {
-    (( !HAS_ACTION && !ASSUME_YES )) && [[ -t 0 ]]
-}
 
 menu_prerequisite_hint() {
     local -a missing=()
@@ -252,42 +194,17 @@ menu_join() {
     printf '%s' "$*"
 }
 
-# Run install.sh with the same flag, preserving dry-run and the menu profile.
-menu_run() {
+# Run a module or helper script in-process; --dry-run is the only flag the
+# installer still owns, so forward it instead of re-running install.sh.
+menu_run_script() {
     local -a args=("$@")
     (( DRY_RUN )) && args+=(--dry-run)
-    (( VERBOSE )) && args+=(--verbose)
-    [[ -n ${MENU_HOST:-} ]] && args+=(--host "$MENU_HOST")
-    [[ -n ${MENU_GPU:-} ]] && args+=(--gpu "$MENU_GPU")
-    "$DOTFILES_DIR/install.sh" "${args[@]}"
-    local rc=$?
-    (( rc == 0 )) || warn "action finished with status $rc"
-    return 0
+    bash "${args[@]}"
 }
 
-menu_system_run() {
-    local component="$1"
-    local -a args=(--system)
-    [[ -n $component ]] && args+=(--system-components "$component")
-    (( DRY_RUN )) && args+=(--dry-run)
-    (( VERBOSE )) && args+=(--verbose)
-    [[ -n ${MENU_HOST:-} ]] && args+=(--host "$MENU_HOST")
-    [[ -n ${MENU_GPU:-} ]] && args+=(--gpu "$MENU_GPU")
-
-    if (( !DRY_RUN )) && (( EUID != 0 )); then
-        sudo "$DOTFILES_DIR/install.sh" "${args[@]}"
-    else
-        "$DOTFILES_DIR/install.sh" "${args[@]}"
-    fi
-    local rc=$?
-    (( rc == 0 )) || warn "action finished with status $rc"
-    return 0
-}
-
-# Modules are part of the system now: this installs every module the host
-# supports instead of picking modules one by one.
 menu_action_modules() {
-    menu_run --no-packages
+    install_config_files
+    finish_install
 }
 
 menu_action_apps() {
@@ -297,19 +214,18 @@ menu_action_apps() {
     SELECTED_APPLICATIONS=()
     select_categories
     select_apps
+    install_packages
+    finish_install
+}
 
-    local -a packages=()
-    mapfile -t packages < <(collect_packages)
-
-    if ((${#packages[@]} == 0)); then
-        info 'no packages selected'
-        return 0
-    fi
-
-    # The menu already resolved groups and apps; install the exact list.
-    local list
-    list="$(menu_join "${packages[@]}")"
-    menu_run --only-packages --packages "$list"
+menu_action_cursor() {
+    # The cursor module pulls in uwsm and theming; install it like any other
+    # configuration change, then restore the empty default selection.
+    local saved_arg="${MODULES_ARG:-}"
+    MODULES_ARG=cursor
+    install_config_files
+    finish_install
+    MODULES_ARG="$saved_arg"
 }
 
 menu_action_profile() {
@@ -320,6 +236,14 @@ menu_action_profile() {
     MENU_GPU="$gpu"
     HOST_NAME="$host"
     GPU_PROFILE="$gpu"
+    # Re-read the new host's appearance and cursor settings: the actions below
+    # run in this process instead of in a fresh install.sh child.
+    if declare -F load_host_settings >/dev/null; then
+        load_host_settings
+    fi
+    if declare -F load_cursor_conf >/dev/null; then
+        load_cursor_conf
+    fi
     info "profile: $host / $gpu"
 }
 
@@ -328,22 +252,34 @@ menu_action_wallpaper() {
     [[ -r $REAL_HOME/.config/hypr/wallpaper.path ]] && current="$(<"$REAL_HOME/.config/hypr/wallpaper.path")"
     path="$(tui_input 'Wallpaper path' "$current")" || return 0
     [[ -n $path ]] || return 0
-    menu_run --wallpaper "$path"
+    set_wallpaper "$path"
 }
 
 menu_action_restore_date() {
     local date
     date="$(tui_input 'Backup date (YYYY-MM-DD_HHMMSS)' '')" || return 0
     [[ -n $date ]] || return 0
-    menu_run --restore "$date"
+    restore_run "$date" || warn "restore finished with status $?"
+}
+
+# /etc files need root. The system stage is re-run under sudo in a fresh
+# installer process; everything else stays in this one.
+menu_system_action() {
+    local -a components=("$@")
+    if (( DRY_RUN || EUID == 0 )); then
+        system_configs_stage "${components[@]}"
+    else
+        run_stage_as_root system_configs_stage "${components[@]}"
+    fi
 }
 
 # Choose installed modules and uninstall just those, with an optional package
 # removal. Full uninstall stays a separate entry.
 menu_action_remove_modules() {
     local state="${XDG_STATE_HOME:-${REAL_HOME:-$HOME}/.local/state}/dotfiles/managed.tsv"
-    local source mod line
-    local -a modules=() selected=() flags=()
+    local source mod line rc=0
+    local -a modules=() selected=()
+    local remove_packages=0
 
     if [[ -r $state ]]; then
         while IFS=$'\t' read -r _ _ source _; do
@@ -382,66 +318,72 @@ menu_action_remove_modules() {
         return 0
     fi
     if tui_confirm "Also remove their packages?" no; then
-        flags+=(--remove-packages)
+        remove_packages=1
     fi
 
-    menu_run --uninstall --modules "$(menu_join "${selected[@]}")" "${flags[@]}"
+    REMOVE_PACKAGES="$remove_packages"
+    uninstall_run "$(menu_join "${selected[@]}")" || rc=$?
+    # shellcheck disable=SC2034 # read by uninstall_run
+    REMOVE_PACKAGES=0
+    ((rc == 0)) || warn "action finished with status $rc"
 }
 
 menu_action() {
+    local rc=0
     case "$1" in
-        setup)            menu_run --setup ;;
+        setup)            run_setup ;;
         profile)          menu_action_profile ;;
         modules)          menu_action_modules ;;
         apps)             menu_action_apps ;;
-        all)              menu_run --all ;;
-        spicetify)        menu_run --spicetify ;;
-        monitors)         menu_run --monitors ;;
-        mouse)            menu_run --mouse ;;
-        cursor)           menu_run --cursor ;;
+        all)              install_config_files; install_packages_stage; finish_install ;;
+        spicetify)        menu_run_script "$DOTFILES_DIR/scripts/install-spicetify.sh" ;;
+        monitors)         configure_monitors; configure_dock_layout ;;
+        mouse)            bash "$DOTFILES_DIR/modules/mouse-sensitivity/home/.local/bin/mouse-tune.sh" --repo "$DOTFILES_DIR" ;;
+        cursor)           menu_action_cursor ;;
         wallpaper)        menu_action_wallpaper ;;
-        theme-generate)   menu_run --theme ;;
-        theme-menu)       menu_run --theme-menu ;;
-        autostart)        menu_run --autostart pick ;;
-        idle-status)      menu_run --idle status ;;
-        idle-apply)       menu_run --idle apply ;;
-        idle-configure)   menu_run --idle configure ;;
-        idle-watch)       menu_run --idle watch ;;
-        lid-status)       menu_run --lid status ;;
-        lid-closed)       menu_run --lid closed ;;
-        lid-open)         menu_run --lid open ;;
-        gamemode-status)  menu_run --gamemode status ;;
-        gamemode-on)      menu_run --gamemode on ;;
-        gamemode-off)     menu_run --gamemode off ;;
-        gamemode-toggle)  menu_run --gamemode toggle ;;
-        system-all)       menu_system_run '' ;;
-        system-dns)       menu_system_run dns ;;
-        system-zram)      menu_system_run zram ;;
-        system-cpupower)  menu_system_run cpupower ;;
-        system-services)  menu_system_run services ;;
-        system-pacman)    menu_system_run pacman ;;
-        system-grub)      menu_system_run grub ;;
+        theme-generate)   generate_theme ;;
+        theme-menu)       menu_run_script "$DOTFILES_DIR/modules/theme-menu/home/.local/bin/theme-menu.sh" ;;
+        autostart)        menu_run_script "$DOTFILES_DIR/modules/autostart/home/.local/bin/autostart.sh" pick ;;
+        idle-status)      menu_run_script "$DOTFILES_DIR/modules/idle/home/.local/bin/idle-tune.sh" status ;;
+        idle-apply)       menu_run_script "$DOTFILES_DIR/modules/idle/home/.local/bin/idle-tune.sh" apply ;;
+        idle-configure)   menu_run_script "$DOTFILES_DIR/modules/idle/home/.local/bin/idle-tune.sh" configure ;;
+        idle-watch)       menu_run_script "$DOTFILES_DIR/modules/idle/home/.local/bin/idle-tune.sh" watch ;;
+        lid-status)       menu_run_script "$DOTFILES_DIR/modules/lid/home/.local/bin/lid-handler.sh" status ;;
+        lid-closed)       menu_run_script "$DOTFILES_DIR/modules/lid/home/.local/bin/lid-handler.sh" closed ;;
+        lid-open)         menu_run_script "$DOTFILES_DIR/modules/lid/home/.local/bin/lid-handler.sh" open ;;
+        gamemode-status)  menu_run_script "$DOTFILES_DIR/modules/gamemode/home/.local/bin/gamemode.sh" status ;;
+        gamemode-on)      menu_run_script "$DOTFILES_DIR/modules/gamemode/home/.local/bin/gamemode.sh" on ;;
+        gamemode-off)     menu_run_script "$DOTFILES_DIR/modules/gamemode/home/.local/bin/gamemode.sh" off ;;
+        gamemode-toggle)  menu_run_script "$DOTFILES_DIR/modules/gamemode/home/.local/bin/gamemode.sh" toggle ;;
+        system-all)       menu_system_action ;;
+        system-dns)       menu_system_action dns ;;
+        system-zram)      menu_system_action zram ;;
+        system-cpupower)  menu_system_action cpupower ;;
+        system-services)  menu_system_action services ;;
+        system-pacman)    menu_system_action pacman ;;
+        system-grub)      menu_system_action grub ;;
         kernel-report)    kernel_report; printf '\n' ;;
-        kernel-install)   menu_run --kernel ;;
-        doctor)           menu_run --doctor ;;
-        dns-check)        menu_run --dns-check ;;
-        restore-list)     menu_run --restore ;;
+        kernel-install)   install_kernel ;;
+        doctor)           bash "$DOTFILES_DIR/scripts/doctor.sh" ;;
+        dns-check)        bash "$DOTFILES_DIR/scripts/dns-check.sh" ;;
+        restore-list)     restore_run || warn "restore finished with status $?" ;;
         restore-date)     menu_action_restore_date ;;
         remove-modules)   menu_action_remove_modules ;;
-        uninstall)        menu_run --uninstall ;;
-        sync-status)      menu_run --sync status ;;
-        sync-diff)        menu_run --sync diff ;;
-        sync-pull)        menu_run --sync pull ;;
-        sync-packages)    menu_run --sync packages ;;
-        binds-plain)      menu_run --binds plain ;;
-        binds-rofi)       menu_run --binds rofi ;;
-        binds-json)       menu_run --binds json ;;
-        profiles-status)  menu_run --monitor-profiles status ;;
-        profiles-apply)   menu_run --monitor-profiles apply ;;
-        profiles-watch)   menu_run --monitor-profiles watch ;;
-        hooks)            menu_run --hooks ;;
+        uninstall)        uninstall_run || rc=$? ;;
+        sync-status)      menu_run_script "$DOTFILES_DIR/scripts/sync.sh" status ;;
+        sync-diff)        menu_run_script "$DOTFILES_DIR/scripts/sync.sh" diff ;;
+        sync-pull)        menu_run_script "$DOTFILES_DIR/scripts/sync.sh" pull ;;
+        sync-packages)    menu_run_script "$DOTFILES_DIR/scripts/sync.sh" packages ;;
+        binds-plain)      bash "$DOTFILES_DIR/modules/binds-cheatsheet/home/.local/bin/binds-cheatsheet.sh" ;;
+        binds-rofi)       bash "$DOTFILES_DIR/modules/binds-cheatsheet/home/.local/bin/binds-cheatsheet.sh" --rofi ;;
+        binds-json)       bash "$DOTFILES_DIR/modules/binds-cheatsheet/home/.local/bin/binds-cheatsheet.sh" --json ;;
+        profiles-status)  menu_run_script "$DOTFILES_DIR/modules/monitor-profiles/home/.local/bin/monitor-profiles.sh" status ;;
+        profiles-apply)   menu_run_script "$DOTFILES_DIR/modules/monitor-profiles/home/.local/bin/monitor-profiles.sh" apply ;;
+        profiles-watch)   menu_run_script "$DOTFILES_DIR/modules/monitor-profiles/home/.local/bin/monitor-profiles.sh" watch ;;
+        hooks)            menu_run_script "$DOTFILES_DIR/scripts/install-hooks.sh" ;;
         *)                warn "no action for menu item: $1" ;;
     esac
+    ((rc == 0)) || warn "action finished with status $rc"
 }
 
 menu_loop() {
@@ -474,7 +416,9 @@ menu_loop() {
                     warn "unavailable: $reason"
                     continue
                 fi
-                menu_action "$choice"
+                # Keep the menu alive when an action fails: in-process calls
+                # must not end the installer through errexit.
+                menu_action "$choice" || warn "action finished with status $?"
                 ;;
         esac
     done
@@ -485,14 +429,6 @@ menu_main() {
     MENU_GPU="${MENU_GPU:-$GPU_PROFILE}"
     menu_prerequisite_hint
     menu_loop main
-}
-
-# Used by tests: every menu id with its flags.
-menu_flag_map() {
-    local id
-    for id in "${!MENU_FLAG[@]}"; do
-        printf '%s\t%s\n' "$id" "${MENU_FLAG[$id]}"
-    done | sort
 }
 
 menu_menu_names() {

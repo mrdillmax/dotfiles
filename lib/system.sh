@@ -478,7 +478,7 @@ set_login_shell_fish() {
 
 install_system_configs() {
     if (( EUID != 0 )) && (( !DRY_RUN )); then
-        die "system configs require root: sudo ./install.sh --system"
+        die "system configs require root: run the System menu entry with sudo"
     fi
 
     local src dst mode tmp_src iface user prev_tmp repo_src

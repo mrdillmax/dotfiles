@@ -22,7 +22,7 @@ help:
 	  '' \
 	  'User-facing work:' \
 	  '  ./install.sh            main menu' \
-	  '  ./install.sh --help     every flag for automation'
+	  '  ./install.sh --help     usage and options'
 
 lint:
 	@git ls-files --cached --others --exclude-standard '*.sh' | xargs -r -n1 bash -n

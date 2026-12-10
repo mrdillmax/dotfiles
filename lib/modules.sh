@@ -4,12 +4,13 @@
 [[ -n ${_DOTFILES_MODULES_LIB:-} ]] && return 0
 _DOTFILES_MODULES_LIB=1
 
-# Fill MODULES with the modules to install. --modules narrows the list to the
-# requested names; without it every module is included. OPTIONAL no longer
+# Fill MODULES with the modules to install. An explicit MODULES_ARG narrows
+# the list to the requested names; without it every module is included. OPTIONAL no longer
 # excludes a module — the control center toggles features instead (task 105) —
 # and the workspace variants install unconditionally: which one runs is
 # decided at runtime by the plugin symlink, not at install time.
 select_modules() {
+    MODULES=()
     if [[ -n $MODULES_ARG ]]; then
         IFS=',' read -r -a MODULES <<<"$MODULES_ARG"
         return 0
