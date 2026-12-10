@@ -33,11 +33,15 @@ SLEEP_MULTIPLIER=0.05
 
 have() { command -v "$1" >/dev/null 2>&1; }
 
-# One line per display: number, then the monitor name.
+# One line per display: number, then the monitor name. --brief is required:
+# the normal report lists the EDID under "Model:", only --brief prints a
+# single "Monitor:" line per display. Invalid displays (eDP panels without
+# DDC/CI) also carry a Monitor line, so skip them.
 detect_displays() {
-    ddcutil detect 2>/dev/null | awk '
-        /^Display [0-9]+/ { n = $2 }
-        /^[[:space:]]*Monitor:/ {
+    ddcutil detect --brief 2>/dev/null | awk '
+        /^Display [0-9]+/ { n = $2; valid = 1; next }
+        /^Invalid display/ { valid = 0; next }
+        valid && /^[[:space:]]*Monitor:/ {
             sub(/^[[:space:]]*Monitor:[[:space:]]*/, "")
             print n "\t" $0
         }
