@@ -11,7 +11,7 @@ MENU_GPU="${MENU_GPU:-}"
 declare -gA MENU_FLAG=(
     [setup]="--setup"
     [profile]="--host --gpu"
-    [modules]="--modules --no-packages"
+    [modules]="--no-packages"
     [apps]="--category --apps --packages --only-packages"
     [all]="--all"
     [spicetify]="--spicetify"
@@ -295,18 +295,10 @@ menu_system_run() {
     return 0
 }
 
+# Modules are part of the system now: this installs every module the host
+# supports instead of picking modules one by one.
 menu_action_modules() {
-    MODULES=()
-    # shellcheck disable=SC2034 # read by select_modules in install.sh
-    MODULES_ARG=""
-    # shellcheck disable=SC2034 # read by select_modules in install.sh
-    ALL=0
-    select_modules
-    if ((${#MODULES[@]} == 0)); then
-        info 'no modules selected'
-        return 0
-    fi
-    menu_run --modules "$(menu_join "${MODULES[@]}")" --no-packages
+    menu_run --no-packages
 }
 
 menu_action_apps() {

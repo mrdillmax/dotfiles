@@ -87,6 +87,8 @@ source "$DOTFILES_DIR/lib/firefox.sh"
 source "$DOTFILES_DIR/lib/tui.sh"
 # shellcheck source=lib/monitors.sh
 source "$DOTFILES_DIR/lib/monitors.sh"
+# shellcheck source=lib/modules.sh
+source "$DOTFILES_DIR/lib/modules.sh"
 # shellcheck source=lib/dock.sh
 source "$DOTFILES_DIR/lib/dock.sh"
 # shellcheck source=lib/packages.sh
@@ -122,7 +124,9 @@ Without options (and with a terminal) the main menu opens. Every menu action
 has a flag below, so the same work can be scripted.
 
 Installation:
-  --all                 select every module and the default packages
+  By default every module the host supports installs; the options below
+  narrow it down.
+  --all                 select every package category and the default packages
   --modules a,b,c       install only these modules
   --category a,b        install only these package categories
   --apps a,b            add specific packages on top of the categories
@@ -395,12 +399,11 @@ list_all() {
     for dir in "$DOTFILES_DIR"/modules/*/; do
         name="$(basename "$dir")"
         desc=""
-        optional=0
         if [[ -r $dir/module.conf ]]; then
             # shellcheck source=/dev/null
-            IFS=$'\t' read -r desc optional < <(
+            read -r desc < <(
                 source "$dir/module.conf" 2>/dev/null
-                printf '%s\t%s\n' "${DESCRIPTION:-}" "${OPTIONAL:-0}"
+                printf '%s\n' "${DESCRIPTION:-}"
             )
         fi
         printf '  %-20s %s\n' "$name" "$desc"
@@ -428,7 +431,6 @@ load_module_conf() {
     PACKAGES=()
     SERVICES=()
     REQUIRES=()
-    OPTIONAL=0
     SYMLINKS=()
     # shellcheck source=/dev/null
     source "$1"
@@ -441,78 +443,6 @@ module_list() {
         basename "$dir"
     done
 }
-
-monitor_count() {
-    detect_monitors | wc -l
-}
-
-select_modules() {
-    local required=() labels=()
-    local dir name desc count monitors optional label
-    monitors="$(monitor_count)"
-
-    for dir in "$DOTFILES_DIR"/modules/*/; do
-        name="$(basename "$dir")"
-        [[ -r $dir/module.conf ]] || continue
-        [[ $name == lid && ${HOST_NAME:-} != laptop ]] && continue
-        if [[ $name == battery ]] && ! compgen -G "/sys/class/power_supply/BAT*" >/dev/null 2>&1; then
-            continue
-        fi
-        if [[ $name == ram-cache ]]; then
-            local mem_gib
-            mem_gib="$(awk '/^MemTotal:/{print int($2 / 1048576)}' /proc/meminfo 2>/dev/null || printf '0')"
-            if [[ ${HOST_NAME:-} == laptop ]] || (( mem_gib < 16 )); then
-                info "ram-cache skipped: laptop host or less than 16 GiB RAM"
-                continue
-            fi
-        fi
-        # Workspace variants: only for 2+ monitors; mutually exclusive.
-        if [[ $name == workspaces-split || $name == split-monitor-workspaces ]]; then
-            if (( monitors < 2 )); then
-                continue
-            fi
-            # Skip the plugin variant if the native variant was already selected.
-            if [[ $name == split-monitor-workspaces ]] && [[ " ${MODULES[*]:-} " == *" workspaces-split "* ]]; then
-                continue
-            fi
-            # Skip the native variant if the plugin was already selected.
-            if [[ $name == workspaces-split ]] && [[ " ${MODULES[*]:-} " == *" split-monitor-workspaces "* ]]; then
-                continue
-            fi
-        fi
-        load_module_conf "$dir/module.conf"
-        count="${#PACKAGES[@]}"
-        optional=$OPTIONAL
-        label="$name — ${DESCRIPTION:-} (${count} pkgs)"
-        label="${label//,/;}"
-        labels+=("$label")
-        if ((!optional)); then
-            required+=("$name")
-        fi
-    done
-
-    if [[ -n $MODULES_ARG ]]; then
-        IFS=',' read -r -a MODULES <<<"$MODULES_ARG"
-        return 0
-    fi
-
-    if (( ALL )); then
-        MODULES=("${required[@]}")
-        return 0
-    fi
-
-    if (( !ASSUME_YES )) && [[ -t 0 ]]; then
-        TUI_CHECKED_ITEMS=("${labels[@]}")
-        tui_checklist "Modules to install" "${labels[@]}"
-        local line
-        for line in "${TUI_SELECTION[@]}"; do
-            MODULES+=("${line%% — *}")
-        done
-    else
-        MODULES=("${required[@]}")
-    fi
-}
-
 
 if (( DO_JSON && !DO_DOCTOR && !DO_DNS_CHECK )); then
     die "--json requires --doctor or --dns-check"
