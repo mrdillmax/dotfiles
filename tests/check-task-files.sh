@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # check-task-files.sh: layout validation of the personal/ task tree
-# (docs/agents/task-files.md) — folders, names, titles, unique ids, and meta blocks
-# that stay the last block of their file.
+# (docs/agents/task-files.md) — folders, names, titles, unique ids, meta
+# blocks that stay the last block of their file, and meta key order.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -110,6 +110,24 @@ if ((RC == 0)); then
     pass "valid meta block accepted"
 else
     fail "valid meta block rejected (rc=$RC, out=$OUT)"
+fi
+teardown
+
+# --- meta keys out of the canonical order ------------------------------------------
+setup
+cat > "$PERSONAL/doing/005-epsilon.md" <<'EOF'
+# Task Epsilon
+Body.
+
+---
+notes: decided first
+date: 2026-01-01
+EOF
+check
+if ((RC == 1)) && [[ $OUT == *"meta keys out of order"* ]]; then
+    pass "meta keys out of order fail"
+else
+    fail "meta keys out of order not caught (rc=$RC, out=$OUT)"
 fi
 teardown
 

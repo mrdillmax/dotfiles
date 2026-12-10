@@ -2,7 +2,8 @@
 # Validate the personal/ task file layout (docs/agents/task-files.md).
 # Checks: the five status folders exist, every task file is named
 # NNN-slug.md, its first line is a "# <title>" heading, the NNN ids are
-# unique across folders, and a meta block stays the file's last block.
+# unique across folders, a meta block stays the file's last block, and
+# meta keys follow the canonical order.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -30,20 +31,34 @@ bad=0
 # makes task-move.sh miss it and append a duplicate, so it is a violation.
 meta_violation() { # $1=path; prints the violation, empty when the file is fine
     awk -v keys="$META_KEYS" '
+        BEGIN {
+            n = split(keys, karr, "|")
+            for (i = 1; i <= n; i++) rank[karr[i]] = i
+        }
         { line[NR] = $0 }
         END {
             for (i = 1; i <= NR; i++) {
                 if (line[i] != "---") continue
-                firstmeta = 0; clean = 1; found = 0
+                firstmeta = 0; clean = 1; found = 0; prev = 0; outoforder = 0
                 for (j = i + 1; j <= NR; j++) {
                     if (line[j] ~ /^[[:space:]]*$/) continue
                     found = 1
                     if (!firstmeta) firstmeta = (line[j] ~ "^(" keys "):")
                     if (line[j] !~ "^(" keys "):" && line[j] !~ /^[[:space:]]/)
                         clean = 0
+                    if (line[j] ~ "^(" keys "):") {
+                        key = line[j]
+                        sub(/:.*$/, "", key)
+                        if (rank[key] < prev) outoforder = 1
+                        else prev = rank[key]
+                    }
                 }
                 if (found && firstmeta && !clean) {
                     print "meta block has text after it"
+                    exit
+                }
+                if (found && firstmeta && outoforder) {
+                    print "meta keys out of order"
                     exit
                 }
             }

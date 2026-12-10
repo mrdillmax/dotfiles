@@ -121,8 +121,9 @@ dest="$PERSONAL/$target/$(basename "$src")"
 # --- update the meta block ---------------------------------------------------
 # The keys to write go into a temp file in the same meta format (a known-key
 # line plus 2-space indented continuations). awk then merges them into the
-# task file's meta block: original keys keep their place and order, set keys
-# take the new value, new keys are appended. A file without a meta block gets
+# task file's meta block: keys are written in the canonical order of
+# docs/agents/task-files.md (date, commit, files, check, done, notes), set
+# keys take the new value, notes appends. A file without a meta block gets
 # one. The meta block is the trailing "---" whose following lines are all
 # meta keys or indented continuations (a "---" rule inside the body does not
 # count); everything else in the file is body and stays untouched.
@@ -171,6 +172,9 @@ for ((i = ${#dash_lines[@]} - 1; i >= 0; i--)); do
 done
 
 awk -v sets="$sets_file" -v mstart="$meta_start" -v keys="$META_KEYS" '
+    BEGIN {
+        nkeys = split(keys, keyorder, "|")
+    }
     # First file: the keys to write, in meta format. FILENAME comparison
     # instead of NR == FNR: the sets file is never empty (date is always
     # written), but the check must not depend on that.
@@ -178,7 +182,6 @@ awk -v sets="$sets_file" -v mstart="$meta_start" -v keys="$META_KEYS" '
         if ($0 ~ "^(" keys "):") {
             curkey = substr($0, 1, index($0, ":") - 1)
             want[curkey] = $0
-            wantorder[++nw] = curkey
             next
         }
         if (curkey != "" && $0 ~ /^[[:space:]]/) {
@@ -200,7 +203,6 @@ awk -v sets="$sets_file" -v mstart="$meta_start" -v keys="$META_KEYS" '
             if (line ~ "^(" keys "):") {
                 key = substr(line, 1, index(line, ":") - 1)
                 have[key] = line
-                haveorder[++nh] = key
                 cur = key
             } else if (cur != "" && line ~ /^[[:space:]]/) {
                 have[cur] = have[cur] "\n" line
@@ -209,14 +211,15 @@ awk -v sets="$sets_file" -v mstart="$meta_start" -v keys="$META_KEYS" '
             }
         }
         if (mstart == "") { print ""; print "---" }
-        for (i = 1; i <= nh; i++) {
-            k = haveorder[i]
+        for (i = 1; i <= nkeys; i++) {
+            k = keyorder[i]
+            if (!(k in want) && !(k in have)) continue
             if (!(k in want)) { print have[k]; continue }
             # --notes appends to an existing notes value: the original
             # "notes:" line and its continuations stay, and the lines of
             # the new value join them as indented continuations. Other
             # keys replace.
-            if (k == "notes") {
+            if (k == "notes" && (k in have)) {
                 print have[k]
                 n = split(want[k], wl, "\n")
                 sub("^notes: ", "", wl[1])
@@ -225,10 +228,6 @@ awk -v sets="$sets_file" -v mstart="$meta_start" -v keys="$META_KEYS" '
                 continue
             }
             print want[k]
-        }
-        for (i = 1; i <= nw; i++) {
-            k = wantorder[i]
-            if (!(k in have)) print want[k]
         }
     }
 ' "$sets_file" "$src" > "$tmp_file"

@@ -115,10 +115,11 @@ else
     fail "untouched keys were lost"
 fi
 
-# Key order: date, commit, files, check, notes, done (new keys appended).
+# Key order: the canonical date, commit, files, check, done, notes
+# (docs/agents/task-files.md); done joins in its canonical place.
 order="$(grep '^[A-Za-z]*:' "$gamma" | sed 's/:.*//' | tr '\n' ' ')"
-if [[ $order == "date commit files check notes done " ]]; then
-    pass "meta keys keep their order"
+if [[ $order == "date commit files check done notes " ]]; then
+    pass "meta keys follow the canonical order"
 else
     fail "meta key order changed: $order"
 fi
