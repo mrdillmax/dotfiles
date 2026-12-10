@@ -117,9 +117,11 @@ User commands (Ukrainian):
 - **"перевірено: <name>"**: move the task to `done/` with
   `scripts/task-move.sh`.
 - **"додай задачу: <text>"**: rewrite vague text into one concrete goal,
-  show it, and add it to `personal/todo/`. Split repo-wide or multi-area
-  work (>1 session / ~3–5 files) into ordered task files in
-  `personal/todo/` with dependencies in `notes:`.
+  show it, and add it to `personal/todo/`. The task text steers an agent,
+  not a human: phrase it with `docs/agents/harness.md` and
+  `writing-for-agents`. Split repo-wide or multi-area work
+  (>1 session / ~3–5 files) into ordered task files in `personal/todo/`
+  with dependencies in `notes:`.
 
 Run steps 1–8 without stopping except for interview questions, plan
 approval, and real blockers (block waiting tasks via
