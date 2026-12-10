@@ -27,6 +27,7 @@ STATE_DIR="${STATE_DIR:-${XDG_STATE_HOME:-$REAL_HOME/.local/state}/dotfiles}"
 STATE_FILE="$STATE_DIR/hypr-float.conf"
 
 # Options captured once on the first enable (same keys as gamemode.sh).
+# 0.57 reports gaps_in/gaps_out as CCssGapData; raw_to_lua handles the type.
 OPTIONS=(
     general:gaps_in
     general:gaps_out
@@ -44,15 +45,17 @@ FLOAT_LUA=(
 # floating, pinned, true fullscreen (state 2), or owned by mpv/imv are
 # skipped. `hyprctl repl` returns the addresses it floated, comma-separated;
 # the script keeps them in the state file so `off` re-tiles exactly those.
+# hl.dsp.* only returns a dispatcher — it executes nothing until wrapped in
+# hl.dispatch() (0.57 Lua config), hence the wrappers below.
 CONVERT_LUA='local floated = {}
 for _, w in ipairs(hl.get_windows()) do
     if not w.floating and not w.pinned and w.fullscreen ~= 2
         and w.class ~= "mpv" and w.class ~= "imv" then
         local x, y = w.at.x, w.at.y
         local sw, sh = w.size.x, w.size.y
-        hl.dsp.window.float({ window = w, action = "enable" })
-        hl.dsp.window.resize({ window = w, x = sw, y = sh })
-        hl.dsp.window.move({ window = w, x = x, y = y })
+        hl.dispatch(hl.dsp.window.float({ window = w, action = "enable" }))
+        hl.dispatch(hl.dsp.window.resize({ window = w, x = sw, y = sh }))
+        hl.dispatch(hl.dsp.window.move({ window = w, x = x, y = y }))
         floated[#floated + 1] = w.address
     end
 end
@@ -143,6 +146,21 @@ raw_to_lua() {
         float)
             [[ $value =~ ^-?[0-9]+(\.[0-9]+)?$ ]] || return 1
             printf '%s' "$value"
+            ;;
+        "css gap data")
+            # 0.57 CCssGapData: "css gap data: <top> <right> <bottom> <left>"
+            # (CSS order) even for a single configured value. hl.config takes
+            # an integer or the named table; a positional table is silently
+            # zeroed (upstream discussions #14510, #16182).
+            local -a sides=()
+            local side
+            read -r -a sides <<<"$value"
+            ((${#sides[@]} == 4)) || return 1
+            for side in "${sides[@]}"; do
+                [[ $side =~ ^-?[0-9]+$ ]] || return 1
+            done
+            printf '{ top = %s, right = %s, bottom = %s, left = %s }' \
+                "${sides[@]}"
             ;;
         str)
             value="${value//\\/\\\\}"
@@ -348,7 +366,7 @@ local retiled = 0
 for _, addr in ipairs(addrs) do
     for _, w in ipairs(hl.get_windows()) do
         if w.address == addr and w.floating and not w.pinned then
-            hl.dsp.window.float({ window = w, action = "disable" })
+            hl.dispatch(hl.dsp.window.float({ window = w, action = "disable" }))
             retiled = retiled + 1
             break
         end

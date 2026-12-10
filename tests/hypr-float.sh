@@ -276,5 +276,74 @@ else
     fail "hypr-float.lua hook is missing or comes after the window rules"
 fi
 
+# --- css gap data: Hyprland 0.57 stores gaps as CCssGapData ------------------
+# getoption prints "css gap data: <top> <right> <bottom> <left>" even when the
+# config set a single value; capture must store it and off must restore it as
+# the named Lua table (a positional table is silently zeroed: #14510, #16182).
+mkdir -p "$work/bin2" "$work/state2"
+cat >"$work/bin2/hyprctl" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >>"$HYPRCTL_LOG"
+case "$1" in
+    getoption)
+        case "$2" in
+            general:gaps_in) printf 'css gap data: 5 5 5 5\n' ;;
+            general:gaps_out) printf 'css gap data: 7 7 7 7\n' ;;
+            general:border_size) printf 'int: 2\n' ;;
+            *) printf 'no such option\n' ;;
+        esac
+        ;;
+    repl)
+        case "$2" in
+            *retiled*) printf '2\n' ;;
+            *) printf '0x9,0x8\n' ;;
+        esac
+        ;;
+esac
+exit 0
+EOF
+chmod +x "$work/bin2/hyprctl"
+export PATH="$work/bin2:$PATH"
+export STATE_DIR="$work/state2"
+export HYPRCTL_LOG="$work/calls2"
+: >"$HYPRCTL_LOG"
+run on
+if grep -qF 'general:gaps_in	css gap data:5 5 5 5' "$STATE_DIR/hypr-float.conf" &&
+    grep -qF 'general:gaps_out	css gap data:7 7 7 7' "$STATE_DIR/hypr-float.conf"; then
+    pass "on captures the css gap data values"
+else
+    fail "on did not capture the css gap data: $(cat "$STATE_DIR/hypr-float.conf" 2>/dev/null)"
+fi
+: >"$HYPRCTL_LOG"
+if run off 2>"$work/err3"; then
+    if grep -qF 'eval hl.config({ general = { gaps_in = { top = 5, right = 5, bottom = 5, left = 5 } } })' "$HYPRCTL_LOG" &&
+        grep -qF 'eval hl.config({ general = { gaps_out = { top = 7, right = 7, bottom = 7, left = 7 } } })' "$HYPRCTL_LOG" &&
+        grep -qF 'eval hl.config({ general = { border_size = 2 } })' "$HYPRCTL_LOG"; then
+        pass "off restores css gap data as a named Lua table"
+    else
+        fail "off did not restore the css gap data: $(cat "$HYPRCTL_LOG")"
+    fi
+else
+    fail "off died on the css gap data value: $(cat "$work/err3")"
+fi
+
+# Dispatchers only execute through hl.dispatch()/hl.bind() (0.57 Lua config);
+# bare hl.dsp.* calls are no-ops, so conversion and re-tile must wrap them.
+: >"$HYPRCTL_LOG"
+run on
+if grep -qF 'hl.dispatch(hl.dsp.window.float({ window = w, action = "enable" }))' "$HYPRCTL_LOG" &&
+    grep -qF 'hl.dispatch(hl.dsp.window.resize({ window = w, x = sw, y = sh }))' "$HYPRCTL_LOG" &&
+    grep -qF 'hl.dispatch(hl.dsp.window.move({ window = w, x = x, y = y }))' "$HYPRCTL_LOG"; then
+    pass "conversion wraps every dispatcher in hl.dispatch"
+else
+    fail "conversion sends bare hl.dsp calls that never execute"
+fi
+run off
+if grep -qF 'hl.dispatch(hl.dsp.window.float({ window = w, action = "disable" }))' "$HYPRCTL_LOG"; then
+    pass "re-tile wraps the float dispatcher in hl.dispatch"
+else
+    fail "re-tile sends a bare hl.dsp call that never executes"
+fi
+
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))
