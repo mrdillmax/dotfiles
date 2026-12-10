@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# Cursor zoom in hyprland.lua: SUPER+SHIFT+Z toggles 1 <-> 1.5, the keypad
+# steps by 0.5, and every change stays inside MIN_ZOOM..MAX_ZOOM.
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PASS=0
+FAIL=0
+pass() { PASS=$((PASS + 1)); printf 'PASS %s\n' "$*"; }
+fail() { FAIL=$((FAIL + 1)); printf 'FAIL %s\n' "$*"; }
+
+if ! command -v lua >/dev/null 2>&1; then
+    pass "lua is not installed; cursor zoom check skipped"
+    printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
+    exit 0
+fi
+
+out="$(lua - "$ROOT/modules/hypr/home/.config/hypr/hyprland.lua" <<'LUA'
+local file = arg[1]
+
+local f = assert(io.open(file, "r"))
+local src = f:read("a")
+f:close()
+
+-- The section between the markers is the code under test; the rest of
+-- hyprland.lua needs the full Hyprland API.
+local start = src:find("-- --- CURSOR ZOOM", 1, true)
+local stop = src:find("-- --- SWITCH WORKSPACES", 1, true)
+if not start or not stop or stop <= start then
+    io.stderr:write("zoom section markers not found\n")
+    os.exit(2)
+end
+
+local binds = {}
+local zoom_value = 1
+hl = {
+    get_config = function(name)
+        if name ~= "cursor.zoom_factor" then
+            error("unexpected option: " .. tostring(name))
+        end
+        return zoom_value
+    end,
+    config = function(t)
+        zoom_value = t.cursor.zoom_factor
+    end,
+    bind = function(key, action)
+        binds[#binds + 1] = { key = key, action = action }
+    end,
+}
+mainMod = "SUPER"
+
+local chunk = assert(load(src:sub(start, stop - 1), "zoom-section"))
+local ok, err = pcall(chunk)
+if not ok then
+    io.stderr:write(tostring(err) .. "\n")
+    os.exit(2)
+end
+
+local failures = 0
+local function check(cond, msg)
+    if cond then
+        print("PASS " .. msg)
+    else
+        print("FAIL " .. msg)
+        failures = failures + 1
+    end
+end
+
+check(#binds == 3, "three zoom binds registered")
+local keys = {}
+for i, b in ipairs(binds) do keys[b.key] = i end
+check(keys["SUPER + SHIFT + Z"] ~= nil, "toggle is on SUPER + SHIFT + Z")
+check(keys["SUPER + KP_Add"] ~= nil, "zoom in is on SUPER + KP_Add")
+check(keys["SUPER + KP_Subtract"] ~= nil, "zoom out is on SUPER + KP_Subtract")
+
+local toggle = binds[keys["SUPER + SHIFT + Z"]].action
+local zoom_in = binds[keys["SUPER + KP_Add"]].action
+local zoom_out = binds[keys["SUPER + KP_Subtract"]].action
+
+local function near(a, b) return math.abs(a - b) < 0.001 end
+
+check(near(zoom_value, 1), "starts at MIN_ZOOM")
+toggle()
+check(near(zoom_value, 1.5), "toggle turns zoom on at 1.5")
+toggle()
+check(near(zoom_value, 1), "toggle turns zoom off at 1")
+
+zoom_in()
+check(near(zoom_value, 1.5), "step in adds 0.5")
+zoom_in()
+check(near(zoom_value, 2), "step in accumulates")
+zoom_out()
+check(near(zoom_value, 1.5), "step out subtracts 0.5")
+zoom_out()
+zoom_out()
+check(near(zoom_value, 1), "step out stops at MIN_ZOOM")
+
+for _ = 1, 6 do zoom_in() end
+check(near(zoom_value, 3), "step in stops at MAX_ZOOM")
+
+-- Z from a stepped state is "zoom off", not a jump to the on-level.
+toggle()
+check(near(zoom_value, 1), "toggle from a stepped state returns to MIN_ZOOM")
+
+os.exit(failures == 0 and 0 or 1)
+LUA
+)"
+rc=$?
+
+while IFS= read -r line; do
+    case "$line" in
+        PASS*) pass "${line#PASS }" ;;
+        FAIL*) fail "${line#FAIL }" ;;
+    esac
+done <<<"$out"
+
+# A non-zero exit without a single check line means the harness broke.
+if ((rc != 0)) && ((PASS == 0)); then
+    fail "zoom harness error: $out"
+fi
+
+printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
+((FAIL == 0))

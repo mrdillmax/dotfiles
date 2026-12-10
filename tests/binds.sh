@@ -85,6 +85,24 @@ else
     fail "optional module binds are missing from the cheatsheet"
 fi
 
+# The zoom helper bind is a Lua function, not a dispatcher; it still needs a
+# readable action instead of the "dynamic workspace bind" fallback.
+if [[ $json == *'"keybind":"SUPER + SHIFT + Z","action":"cursor zoom"'* ]]; then
+    pass "zoom toggle is labelled as cursor zoom"
+else
+    fail "zoom toggle action is missing or unreadable"
+fi
+if [[ $json == *'"keybind":"SUPER + KP_Add","action":"cursor zoom in"'* ]]; then
+    pass "zoom in is labelled as cursor zoom in"
+else
+    fail "zoom in action is missing or unreadable"
+fi
+if [[ $json == *'"keybind":"SUPER + KP_Subtract","action":"cursor zoom out"'* ]]; then
+    pass "zoom out is labelled as cursor zoom out"
+else
+    fail "zoom out action is missing or unreadable"
+fi
+
 # --- hyprKCS-style features: --broken, --delete, --free-keys, conflict info ---
 
 work2="$(mktemp -d)"

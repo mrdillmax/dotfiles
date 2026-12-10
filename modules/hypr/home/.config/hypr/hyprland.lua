@@ -292,6 +292,36 @@ hl.bind(mainMod .. " + mouse:272", hl.dsp.window.drag(),   { mouse = true })
 hl.bind(mainMod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
 
 
+-- --- CURSOR ZOOM -----------------------------------------------------------
+-- Full-screen magnifier like Windows Magnifier: the whole screen zooms around
+-- the cursor. SUPER+Z is float toggle, so zoom lives on SUPER+SHIFT+Z; the
+-- keypad steps fine-tune the factor between MIN_ZOOM and MAX_ZOOM.
+
+local MIN_ZOOM           = 1
+local MAX_ZOOM           = 3
+local ZOOM_TOGGLE_FACTOR = 1.5
+local ZOOM_STEP          = 0.5
+
+-- With a delta, step the factor; without one, Z toggles the zoom off
+-- (back to MIN_ZOOM) or on.
+local function zoom(delta)
+    local current = tonumber(hl.get_config("cursor.zoom_factor")) or MIN_ZOOM
+    if delta then
+        current = current + delta
+    elseif current ~= MIN_ZOOM then
+        current = MIN_ZOOM
+    else
+        current = ZOOM_TOGGLE_FACTOR
+    end
+    current = math.max(MIN_ZOOM, math.min(MAX_ZOOM, current))
+    hl.config({ cursor = { zoom_factor = current } })
+end
+
+hl.bind(mainMod .. " + SHIFT + Z",   function() zoom() end)
+hl.bind(mainMod .. " + KP_Add",      function() zoom(ZOOM_STEP) end)
+hl.bind(mainMod .. " + KP_Subtract", function() zoom(-ZOOM_STEP) end)
+
+
 -- --- SWITCH WORKSPACES -----------------------------------------------------
 -- lib/monitors.sh splits the 12 bindable keys (1-9, 0, minus, equal) across
 -- the monitors: floor(12/N) slots each, remainder to the first monitors

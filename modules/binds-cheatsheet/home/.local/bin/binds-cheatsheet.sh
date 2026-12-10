@@ -241,6 +241,18 @@ normalize_action() {
         printf 'resize window'
         return 0
     fi
+    if [[ $action == *'zoom(-'* ]]; then
+        printf 'cursor zoom out'
+        return 0
+    fi
+    if [[ $action == *'zoom('* ]]; then
+        if [[ $action == *'zoom()'* ]]; then
+            printf 'cursor zoom'
+        else
+            printf 'cursor zoom in'
+        fi
+        return 0
+    fi
     if [[ $action == 'function('* ]]; then
         printf 'dynamic workspace bind'
         return 0
