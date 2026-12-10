@@ -1785,6 +1785,126 @@ ensure_config_dep() {
     return 1
 }
 
+# Current input:follow_mouse mode (0-3) from the live session. getoption
+# answers "int: N" on the first line; fail on anything else so the page just
+# shows no "(current)" marker.
+follow_mouse_current() {
+    local raw value
+    raw="$(hyprctl getoption input:follow_mouse 2>/dev/null || true)"
+    [[ -n $raw ]] || return 1
+    grep -q '^no such option' <<<"$raw" && return 1
+    value="${raw%%$'\n'*}"
+    value="${value#int:}"
+    value="${value//[[:space:]]/}"
+    [[ $value =~ ^[0-3]$ ]] || return 1
+    printf '%s\n' "$value"
+}
+
+# Ensure the input block of a Lua override file carries follow_mouse = mode.
+# Replaces an existing line, inserts after "input = {" when the block lacks
+# the field, or appends a fresh block when the file has no input block. Other
+# fields stay untouched; hl.config merges per field, so the new block never
+# shadows sensitivity or layout settings from hyprland.lua.
+input_lua_set_follow_mouse() {
+    local file="$1" mode="$2" tmp
+    [[ $mode =~ ^[0-3]$ ]] || return 1
+
+    if [[ ! -f $file ]]; then
+        mkdir -p -- "$(dirname -- "$file")" || return 1
+        cat >"$file" <<EOF
+-- Per-host input overrides, loaded from hyprland.lua via pcall(dofile, ...).
+-- Written by dotfiles-control-center (Focus follow mouse).
+
+hl.config({
+    input = {
+        follow_mouse = $mode,
+    },
+})
+EOF
+        return 0
+    fi
+
+    tmp="$(mktemp)" || return 1
+    if grep -qE '^[[:space:]]*follow_mouse[[:space:]]*=' "$file"; then
+        sed -E "s/^([[:space:]]*)follow_mouse[[:space:]]*=.*/\1follow_mouse = $mode,/" \
+            "$file" >"$tmp"
+    elif grep -qE '^[[:space:]]*input[[:space:]]*=[[:space:]]*\{' "$file"; then
+        awk -v mode="$mode" '
+            !ins && /^[[:space:]]*input[[:space:]]*=[[:space:]]*\{/ {
+                print
+                match($0, /^[[:space:]]*/)
+                printf "%s    follow_mouse = %s,\n", substr($0, 1, RLENGTH), mode
+                ins = 1
+                next
+            }
+            { print }
+        ' "$file" >"$tmp"
+    else
+        cat "$file" >"$tmp"
+        printf '\nhl.config({\n    input = {\n        follow_mouse = %s,\n    },\n})\n' \
+            "$mode" >>"$tmp"
+    fi
+
+    if install -m 0644 -- "$tmp" "$file"; then
+        rm -f -- "$tmp"
+        return 0
+    fi
+    rm -f -- "$tmp"
+    return 1
+}
+
+focus_mouse_page() {
+    local current choice mode row
+    current="$(follow_mouse_current)" || current=""
+
+    local -a rows=()
+    for row in \
+        "0 - Off: cursor movement never changes focus" \
+        "1 - Always: the window under the cursor gets focus" \
+        "2 - Detached: clicking moves keyboard focus to the window" \
+        "3 - Separate: clicking does not move keyboard focus"; do
+        if [[ ${row%% *} == "$current" ]]; then
+            rows+=($'\uf00c|'"$row (current)")
+        else
+            rows+=($'\uf10c|'"$row")
+        fi
+    done
+
+    choice="$(pick_icon "Focus follows mouse" "${rows[@]}")" || return 0
+    [[ -n $choice ]] || return 0
+    mode="${choice%% *}"
+
+    if ! hyprctl eval "hl.config({ input = { follow_mouse = $mode } })" >/dev/null 2>&1; then
+        notify "Could not apply focus follow mouse mode $mode"
+        return 0
+    fi
+    notify "Focus follow mouse mode $mode applied"
+
+    if ask_confirm "Save mode $mode permanently?"; then
+        focus_mouse_persist "$mode"
+    fi
+}
+
+# Write the chosen mode where the session loads it from: the per-host file in
+# the repository (the installer regenerates the live copy from it) and the
+# installed ~/.config/hypr/input.lua itself, mirroring mouse-tune.sh targets.
+focus_mouse_persist() {
+    local mode="$1" host
+    if host_is_laptop; then host=laptop; else host=desktop; fi
+
+    if [[ -n $ROOT && -d $ROOT/hosts/$host ]] &&
+        ! input_lua_set_follow_mouse "$ROOT/hosts/$host/input.lua" "$mode"; then
+        notify "Could not save focus follow mouse mode $mode"
+        return 1
+    fi
+    if input_lua_set_follow_mouse "$CONFIG_HOME/hypr/input.lua" "$mode"; then
+        notify "Focus follow mouse mode $mode saved"
+    else
+        notify "Could not save focus follow mouse mode $mode"
+        return 1
+    fi
+}
+
 configuration_page() {
     local choice mouse_label="Mouse"
     host_is_laptop && mouse_label="Mouse and touchpad"
@@ -1801,6 +1921,7 @@ configuration_page() {
             specs+=($'\uf108|Display')
         fi
         have record.sh && specs+=($'\uf03d|Recording')
+        have hyprctl && specs+=($'\uf246|Focus follows mouse')
         specs+=(
             $'\uf017|Idle'
             $'\uf185|Night light'
@@ -1820,6 +1941,7 @@ configuration_page() {
             "Monitors") ensure_config_dep "Monitors" && monitors_page ;;
             "Display") display_page ;;
             "Recording") ensure_config_dep "Recording" && record_page ;;
+            "Focus follows mouse") focus_mouse_page ;;
             "Idle") ensure_config_dep "Idle" && idle_page ;;
             "Night light") ensure_config_dep "Night light" && nightlight_page ;;
             "Keybinds") ensure_config_dep "Keybinds" && keybinds_page ;;

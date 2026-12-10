@@ -117,8 +117,11 @@ get_option() {
     if grep -q '^no such option' <<<"$raw"; then
         return 0
     fi
-    raw="${raw##*"$'\n'"*}"
-    raw="${raw##* } "
+    # The value is the first "type: value" line; follow-up lines ("set: ...")
+    # are metadata. Keep the first line and drop the type prefix.
+    raw="${raw%%$'\n'*}"
+    [[ $raw == *": "* ]] || return 0
+    raw="${raw#*: }"
     printf '%s\n' "$raw"
 }
 
@@ -298,6 +301,7 @@ render_state() {
     if [[ -n ${SENS:-} ]]; then
         printf '        sensitivity = %s,\n' "$SENS"
     fi
+    printf '        follow_mouse = %s,\n' "$FM"
     if [[ -n ${ACCEL:-} ]]; then
         printf '        accel_profile = "%s",\n' "$ACCEL"
     fi
@@ -581,6 +585,7 @@ reset_live() {
     ACCEL="$ACCEL_INIT"
     FNA="$FNA_INIT"
     SCROLL="$SCROLL_INIT"
+    FM="$FM_INIT"
     if ((SHOW_TOUCHPAD)); then
         TP_NAT="$TP_NAT_INIT"
         TP_TAP="$TP_TAP_INIT"
@@ -595,6 +600,7 @@ reset_live() {
     fi
     apply_input_field force_no_accel "$FNA" || true
     apply_input_field scroll_factor "$SCROLL" || true
+    apply_input_field follow_mouse "$FM" || true
     if ((SHOW_TOUCHPAD)); then
         apply_touchpad_field natural_scroll "$TP_NAT" || true
         apply_touchpad_field tap_to_click "$TP_TAP" || true
@@ -636,6 +642,9 @@ SCROLL_INIT="$(option_value input:scroll_factor)"
 SCROLL_INIT="${SCROLL_INIT:-1}"
 SCROLL_INIT="$(num_normalize "$SCROLL_INIT")"
 
+FM_INIT="$(option_value input:follow_mouse)"
+FM_INIT="${FM_INIT:-1}"
+
 TP_NAT_INIT="$(option_value input:touchpad:natural_scroll)"
 TP_NAT_INIT="${TP_NAT_INIT:-false}"
 TP_TAP_INIT="$(option_value input:touchpad:tap-to-click)"
@@ -652,6 +661,7 @@ SENS="$SENS_INIT"
 ACCEL="$ACCEL_INIT"
 FNA="$FNA_INIT"
 SCROLL="$SCROLL_INIT"
+FM="$FM_INIT"
 TP_NAT="$TP_NAT_INIT"
 TP_TAP="$TP_TAP_INIT"
 TP_DWT="$TP_DWT_INIT"
@@ -667,6 +677,7 @@ if ((SHOW_ONLY)); then
     printf 'accel_profile:   %s\n' "${ACCEL:-<default>}"
     printf 'force_no_accel:  %s\n' "$FNA"
     printf 'scroll_factor:   %s\n' "$SCROLL"
+    printf 'follow_mouse:    %s\n' "$FM"
     printf 'touchpad:        %s\n' "$([[ $SHOW_TOUCHPAD == 1 ]] && echo present || echo absent)"
     if ((SHOW_TOUCHPAD)); then
         printf '  natural_scroll:       %s\n' "$TP_NAT"
@@ -692,6 +703,7 @@ while true; do
         "Acceleration profile: ${ACCEL:-default}" \
         "Force no acceleration: $FNA" \
         "Scroll factor (live): $SCROLL" \
+        "Focus follows mouse: $FM" \
         "Per-device settings" \
         "$([[ $SHOW_TOUCHPAD == 1 ]] && echo 'Touchpad settings' || echo 'Touchpad settings (not detected)')" \
         "Presets" \
@@ -721,6 +733,17 @@ while true; do
             ;;
         Scroll*)
             live_adjust "scroll_factor" SCROLL "scroll_factor" 0.1 3 0.1 0.05 "$SCROLL_INIT"
+            ;;
+        Focus*)
+            value="$(choose "Focus follows mouse" \
+                "0 - Off (cursor movement never changes focus)" \
+                "1 - Always (the window under the cursor gets focus)" \
+                "2 - Detached (clicking moves keyboard focus to the window)" \
+                "3 - Separate (clicking does not move keyboard focus)")" || continue
+            [[ -n $value ]] || continue
+            FM="${value%% *}"
+            apply_input_field follow_mouse "$FM" || true
+            ok "follow_mouse = $FM (temporary until saved)"
             ;;
         Per-device*)
             device_menu

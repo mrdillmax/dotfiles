@@ -651,5 +651,183 @@ else
     fail "keybinds_page View args: $(cat "$stub/cc-args" 2>/dev/null)"
 fi
 
+# --- focus follows mouse ----------------------------------------------------
+
+# input_lua_set_follow_mouse replaces an existing line and keeps other fields.
+mkdir -p "$stub/fm"
+printf 'hl.config({\n    input = {\n        sensitivity = -0.3,\n        follow_mouse = 1,\n    },\n})\n' \
+    >"$stub/fm/update.lua"
+if input_lua_set_follow_mouse "$stub/fm/update.lua" 2 &&
+    grep -q 'follow_mouse = 2,' "$stub/fm/update.lua" &&
+    ! grep -q 'follow_mouse = 1' "$stub/fm/update.lua" &&
+    grep -q 'sensitivity = -0.3' "$stub/fm/update.lua" &&
+    luac -p "$stub/fm/update.lua" 2>/dev/null; then
+    pass "input_lua_set_follow_mouse replaces the existing line"
+else
+    fail "input_lua_set_follow_mouse replace: $(cat "$stub/fm/update.lua")"
+fi
+
+# A file whose input block lacks the field gets the line inserted, like the
+# shipped hosts/<host>/input.lua files.
+printf 'hl.config({\n    input = {\n        sensitivity = -0.3,\n    },\n})\n' \
+    >"$stub/fm/insert.lua"
+if input_lua_set_follow_mouse "$stub/fm/insert.lua" 3 &&
+    grep -q 'follow_mouse = 3,' "$stub/fm/insert.lua" &&
+    grep -q 'sensitivity = -0.3' "$stub/fm/insert.lua" &&
+    luac -p "$stub/fm/insert.lua" 2>/dev/null; then
+    pass "input_lua_set_follow_mouse inserts a missing line"
+else
+    fail "input_lua_set_follow_mouse insert: $(cat "$stub/fm/insert.lua")"
+fi
+
+# A file without an input block gets a fresh one appended; a missing file is
+# created. Both must stay valid Lua.
+printf 'hl.config({\n    gestures = {\n        workspace_swipe = true,\n    },\n})\n' \
+    >"$stub/fm/append.lua"
+input_lua_set_follow_mouse "$stub/fm/append.lua" 1
+input_lua_set_follow_mouse "$stub/fm/create.lua" 2
+if luac -p "$stub/fm/append.lua" 2>/dev/null &&
+    grep -q 'follow_mouse = 1,' "$stub/fm/append.lua" &&
+    grep -q 'workspace_swipe = true' "$stub/fm/append.lua" &&
+    luac -p "$stub/fm/create.lua" 2>/dev/null &&
+    grep -q 'follow_mouse = 2,' "$stub/fm/create.lua"; then
+    pass "input_lua_set_follow_mouse appends or creates a valid block"
+else
+    fail "input_lua_set_follow_mouse append/create produced broken Lua"
+fi
+
+# An out-of-range mode is refused and leaves the file untouched.
+cp "$stub/fm/update.lua" "$stub/fm/refuse.lua"
+if input_lua_set_follow_mouse "$stub/fm/refuse.lua" 9; then
+    fail "input_lua_set_follow_mouse accepted mode 9"
+else
+    pass "input_lua_set_follow_mouse refuses mode 9"
+fi
+
+# follow_mouse_current reads the live session value and rejects garbage.
+cat >"$stub/hyprctl" <<'EOF'
+#!/bin/sh
+case "$1" in
+    getoption)
+        case "${FM_MODE:-1}" in
+            nope) printf 'no such option\n' ;;
+            *) printf 'int: %s\n' "${FM_MODE:-1}" ;;
+        esac
+        ;;
+    eval) printf '%s\n' "$2" >>"$FM_EVAL_LOG" ;;
+esac
+exit 0
+EOF
+chmod +x "$stub/hyprctl"
+if [[ $(FM_MODE=2 follow_mouse_current) == 2 ]]; then
+    pass "follow_mouse_current reads the session value"
+else
+    fail "follow_mouse_current: $(FM_MODE=2 follow_mouse_current)"
+fi
+if FM_MODE=nope follow_mouse_current >/dev/null 2>&1; then
+    fail "follow_mouse_current accepted 'no such option'"
+else
+    pass "follow_mouse_current rejects a missing option"
+fi
+
+# focus_mouse_page marks the current mode, applies the pick at runtime and
+# skips the file when the save question is answered No.
+export FM_EVAL_LOG="$stub/fm-eval"
+export FM_MODE=1
+rm -f "$FM_EVAL_LOG"
+(
+    # shellcheck disable=SC2329
+    pick_icon() {
+        printf '%s\n' "$@" >"$stub/fm-rows"
+        printf '%s\n' "2 - Detached: clicking moves keyboard focus to the window"
+    }
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/fm-notify"; }
+    # shellcheck disable=SC2329
+    ask_confirm() { return 1; }
+    CONFIG_HOME="$stub/fm-home"
+    focus_mouse_page
+)
+if grep -qF '1 - Always: the window under the cursor gets focus (current)' "$stub/fm-rows" &&
+    grep -qxF $'\uf10c|3 - Separate: clicking does not move keyboard focus' "$stub/fm-rows" &&
+    [[ $(<"$FM_EVAL_LOG") == "hl.config({ input = { follow_mouse = 2 } })" ]] &&
+    [[ ! -e $stub/fm-home/hypr/input.lua ]]; then
+    pass "focus_mouse_page marks the current mode and applies at runtime"
+else
+    fail "focus_mouse_page rows=$(cat "$stub/fm-rows" 2>/dev/null) eval=$(cat "$FM_EVAL_LOG" 2>/dev/null)"
+fi
+
+# Answering Yes to the save question writes both the per-host repository file
+# and the installed live copy.
+rm -f "$FM_EVAL_LOG"
+mkdir -p "$stub/fm-repo/hosts/desktop" "$stub/fm-home/hypr"
+printf 'hl.config({\n    input = {\n        sensitivity = -0.3,\n    },\n})\n' \
+    >"$stub/fm-repo/hosts/desktop/input.lua"
+(
+    # shellcheck disable=SC2329
+    pick_icon() { printf '%s\n' "3 - Separate: clicking does not move keyboard focus"; }
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/fm-notify-save"; }
+    # shellcheck disable=SC2329
+    ask_confirm() { return 0; }
+    ROOT="$stub/fm-repo"
+    # shellcheck disable=SC2034 # read by focus_mouse_persist
+    CONFIG_HOME="$stub/fm-home"
+    # shellcheck disable=SC2329 # called by focus_mouse_persist
+    host_is_laptop() { return 1; }
+    focus_mouse_page
+)
+if grep -q 'follow_mouse = 3,' "$stub/fm-repo/hosts/desktop/input.lua" &&
+    grep -q 'sensitivity = -0.3' "$stub/fm-repo/hosts/desktop/input.lua" &&
+    grep -q 'follow_mouse = 3,' "$stub/fm-home/hypr/input.lua" &&
+    luac -p "$stub/fm-repo/hosts/desktop/input.lua" 2>/dev/null &&
+    luac -p "$stub/fm-home/hypr/input.lua" 2>/dev/null; then
+    pass "focus_mouse_page saves the mode to the repo and the live copy"
+else
+    fail "focus_mouse_page save: repo=$(cat "$stub/fm-repo/hosts/desktop/input.lua" 2>/dev/null) live=$(cat "$stub/fm-home/hypr/input.lua" 2>/dev/null)"
+fi
+
+# The Configuration page lists the entry only when hyprctl exists, and routes
+# the row to focus_mouse_page.
+rm -f "$stub/fm-route" "$stub/fm-cfg-rows" "$stub/fm-cfg-rows-nohyprctl"
+(
+    # shellcheck disable=SC2329
+    pick_icon() { printf '%s\n' "$@" >"$stub/fm-cfg-rows"; return 1; }
+    # shellcheck disable=SC2329
+    notify() { :; }
+    configuration_page
+) >/dev/null
+(
+    # shellcheck disable=SC2329
+    have() { return 1; }
+    # shellcheck disable=SC2329
+    pick_icon() { printf '%s\n' "$@" >"$stub/fm-cfg-rows-nohyprctl"; return 1; }
+    # shellcheck disable=SC2329
+    notify() { :; }
+    configuration_page
+) >/dev/null
+(
+    # shellcheck disable=SC2329
+    pick_icon() {
+        local n; n=$(cat "$stub/fm-cfg-picks" 2>/dev/null || echo 0); n=$((n + 1))
+        echo "$n" >"$stub/fm-cfg-picks"
+        if ((n == 1)); then printf '%s\n' "Focus follows mouse"; return 0; fi
+        return 1
+    }
+    # shellcheck disable=SC2329
+    notify() { :; }
+    # shellcheck disable=SC2329
+    focus_mouse_page() { printf 'routed\n' >"$stub/fm-route"; }
+    configuration_page
+) >/dev/null
+rm -f "$stub/fm-cfg-picks"
+if grep -q 'Focus follows mouse' "$stub/fm-cfg-rows" &&
+    ! grep -q 'Focus follows mouse' "$stub/fm-cfg-rows-nohyprctl" &&
+    [[ -e $stub/fm-route ]]; then
+    pass "Configuration gates and routes the Focus follows mouse entry"
+else
+    fail "Configuration entry: rows=$(cat "$stub/fm-cfg-rows" 2>/dev/null) nohyprctl=$(cat "$stub/fm-cfg-rows-nohyprctl" 2>/dev/null) route=$(cat "$stub/fm-route" 2>/dev/null)"
+fi
+
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))

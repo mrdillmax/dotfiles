@@ -204,6 +204,13 @@ hl.config({
         kb_options = "grp:caps_toggle,compose:ralt",
         kb_rules   = "",
 
+        -- How cursor movement affects window focus (input:follow_mouse):
+        --   0 = off: cursor movement never changes focus.
+        --   1 = always: the window under the cursor gets focus.
+        --   2 = detached: cursor focus is detached; clicking a window moves
+        --       keyboard focus to it.
+        --   3 = separate: cursor focus is fully separate; clicking does not
+        --       move keyboard focus.
         follow_mouse = 1,
 
         sensitivity = -0.3,
