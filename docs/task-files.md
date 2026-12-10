@@ -24,6 +24,9 @@ in every `personal/` status folder for coverage; when one already covers
 it, extend that task via `task-move.sh --notes` instead of creating a
 duplicate.
 
+Search `personal/` with `ls`, `find`, or grep: the glob tool skips
+git-ignored paths and returns nothing.
+
 ## File format
 
 Line 1 is a `# <title>` heading. Under it the body: description and subtasks
