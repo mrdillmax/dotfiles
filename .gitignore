@@ -49,3 +49,11 @@ hosts/*/generated/
 *.log
 __pycache__/
 *.pyc
+
+# ── Agent instructions (local tooling, not shipped) ──────────────────────
+/AGENTS.md
+/docs/AGENTS.md
+/docs/agents/
+/migrations/AGENTS.md
+/modules/AGENTS.md
+/tests/AGENTS.md
