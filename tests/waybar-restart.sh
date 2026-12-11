@@ -39,8 +39,10 @@ chmod +x "$work/bin"/*
 # --- Case 1: waybar survives the kill: no new instance may start.
 cat >"$work/bin/pgrep" <<'EOF'
 #!/bin/sh
-# Waybar is always alive.
-[ "${1:-}" = "-x" ] && [ "${2:-}" = "waybar" ] && exit 0
+# Waybar is always alive; a real pgrep prints the pid (999999 has no /proc
+# entry here, so refresh_waybar sees an empty cmdline and takes the
+# legacy-path branch deterministically).
+[ "${1:-}" = "-x" ] && [ "${2:-}" = "waybar" ] && { printf '999999\n'; exit 0; }
 exit 1
 EOF
 chmod +x "$work/bin/pgrep"
@@ -57,12 +59,15 @@ rm -f "$work/waybar-started"
 printf '1\n' >"$work/pgcounter"
 cat >"$work/bin/pgrep" <<'EOF'
 #!/bin/sh
-# First probe: alive (legacy path detected); later probes: dead.
+# First probe: alive with a pid (legacy path detected); later probes: dead.
 [ "${1:-}" = "-x" ] && [ "${2:-}" = "waybar" ] || exit 1
 n=$(cat "$PGCOUNTER")
 n=$((n - 1))
 printf '%s' "$n" >"$PGCOUNTER"
-[[ $n -ge 0 ]] && exit 0
+if [ "$n" -ge 0 ]; then
+    printf '999999\n'
+    exit 0
+fi
 exit 1
 EOF
 chmod +x "$work/bin/pgrep"

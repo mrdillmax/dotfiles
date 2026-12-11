@@ -24,18 +24,20 @@ SECRET_PATTERNS=(
 secret_files() {
     local root="${1:-$DOTFILES_DIR}"
 
+    # Only scanner infrastructure is excluded: lib/secrets.sh defines the
+    # patterns, scripts/audit.sh and hooks/pre-commit consume them. All three
+    # scan clean today; the exclusion keeps future plumbing edits (a pattern
+    # quoted in a comment, say) from tripping the scan. Everything else is
+    # scanned, including docs, examples and test fixtures.
     find "$root" \
         -path "$root/.git" -prune -o \
         -path "$root/.superpowers" -prune -o \
         -path "$root/personal" -prune -o \
         -type f \
-        ! -name '*.md' \
-        ! -name '*.example' \
-        ! -name '*.txt' \
         ! -name 'LICENSE*' \
         ! -path "$root/lib/secrets.sh" \
         ! -path "$root/scripts/audit.sh" \
-        ! -path "$root/tests/*" \
+        ! -path "$root/hooks/pre-commit" \
         -print
 }
 
@@ -62,10 +64,6 @@ scan_secret_content() {
     local pattern found=0
 
     [[ -r $file ]] || return 1
-
-    case "${file##*/}" in
-        *.md|*.example) return 0 ;;
-    esac
 
     for pattern in "${SECRET_PATTERNS[@]}"; do
         if grep -nIiE -- "$pattern" "$file" 2>/dev/null; then
@@ -169,9 +167,7 @@ scan_staged_secrets() {
             . \
             ':(exclude)lib/secrets.sh' \
             ':(exclude)scripts/audit.sh' \
-            ':(exclude)hooks/pre-commit' \
-            ':(exclude)tests' \
-            ':(exclude)*.md' 2>/dev/null)"; then
+            ':(exclude)hooks/pre-commit' 2>/dev/null)"; then
             printf '%s\n' "$out"
             found=1
         fi

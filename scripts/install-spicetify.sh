@@ -15,6 +15,17 @@ DEST="$HOME/.spicetify"
 DRY_RUN=0
 ASSUME_YES=0
 
+# Supply-chain pin: the archive downloaded for this exact tag must match the
+# recorded sha256 when the release publishes no checksum asset of its own.
+# Bump tag and hashes together when upgrading. Upstream dropped the
+# linux-arm64 archive after v2.40.x, so there is nothing to pin for it.
+PINNED_TAG="2.46.7"
+declare -A PINNED_SHA256=(
+    ["linux-amd64"]="be73b8c82c445f0d5425ef6044d5d46330fb7a3413d81031225c71bba55bb3e2"
+    ["darwin-amd64"]="8b2556ae0deedbf24f862f5de37a42dc522b5cd87b95a48bc73bed0b90984336"
+    ["darwin-arm64"]="02a1ed41a18d4c858b82edf005ef478610274c9d356be728d6c9ee4a3b6f3838"
+)
+
 usage() {
     cat <<'EOF'
 Usage: install-spicetify.sh [--dry-run] [--yes]
@@ -47,6 +58,7 @@ done
 
 if ((DRY_RUN)); then
     printf ':: [dry-run] download %s/latest and extract into %s\n' "$RELEASES" "$DEST"
+    printf ':: [dry-run] verify the download checksum (release asset or pinned sha256) first\n'
     printf ':: [dry-run] no spicetify commands and no Marketplace install\n'
     exit 0
 fi
@@ -59,6 +71,18 @@ fi
 command -v curl >/dev/null 2>&1 || die "curl is required"
 command -v tar >/dev/null 2>&1 || die "tar is required"
 command -v sed >/dev/null 2>&1 || die "sed is required"
+
+sha256_of() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$1" | cut -d' ' -f1
+    elif command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 "$1" | cut -d' ' -f1
+    else
+        return 1
+    fi
+}
+command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1 ||
+    die "sha256sum or shasum is required to verify the download"
 
 if ((!ASSUME_YES)); then
     [[ -t 0 ]] || die "refusing to run without a terminal; pass --yes"
@@ -87,6 +111,49 @@ trap 'rm -rf -- "$tmp"' EXIT
 archive="$tmp/spicetify.tar.gz"
 url="$RELEASES/download/v$tag/spicetify-$tag-$target.tar.gz"
 curl -fsSL "$url" -o "$archive" || die "download failed: $url"
+
+# Verify before extracting: prefer a checksum asset published with the
+# release; fall back to the pinned sha256 recorded for PINNED_TAG.
+verify_archive() {
+    local name candidate sumfile expected actual
+    name="$(basename "$url")"
+
+    for candidate in "$name.sha256" checksums.txt SHA256SUMS sha256sums.txt; do
+        sumfile="$tmp/$candidate"
+        curl -fsSL "$RELEASES/download/v$tag/$candidate" -o "$sumfile" 2>/dev/null || continue
+        if [[ $candidate == *.sha256 ]]; then
+            expected="$(cut -d' ' -f1 "$sumfile" | head -n1)"
+        else
+            # Manifest lines are "<sha256>  <filename>"; match the filename
+            # field exactly so a longer name sharing our prefix cannot win.
+            # Manifest lines are "<sha256>  <filename>"; match the filename
+            # field exactly so a longer name sharing our prefix cannot win.
+            expected="$(awk -v n="$name" '$2 == n { print $1; exit }' "$sumfile")"
+        fi
+        rm -f -- "$sumfile"
+        [[ -n $expected ]] || continue
+        actual="$(sha256_of "$archive")" || die "cannot compute the archive checksum"
+        if [[ ${expected,,} != "$actual" ]]; then
+            die "checksum mismatch for $name (expected $expected, got $actual)"
+        fi
+        printf 'ok release checksum verified (%s)\n' "$candidate"
+        return 0
+    done
+
+    if [[ $tag == "$PINNED_TAG" && -n ${PINNED_SHA256[$target]:-} ]]; then
+        expected="${PINNED_SHA256[$target]}"
+        actual="$(sha256_of "$archive")" || die "cannot compute the archive checksum"
+        if [[ $expected != "$actual" ]]; then
+            die "pinned checksum mismatch for $name (expected $expected, got $actual)"
+        fi
+        printf 'ok pinned checksum verified (v%s %s)\n' "$tag" "$target"
+        return 0
+    fi
+
+    die "cannot verify the download: the v$tag release publishes no checksum asset and the version is not pinned in this script (pinned: v$PINNED_TAG)"
+}
+verify_archive
+
 mkdir -p "$DEST"
 tar xzf "$archive" -C "$DEST" || die "extract failed"
 chmod +x "$DEST/spicetify" || die "cannot make the CLI executable"

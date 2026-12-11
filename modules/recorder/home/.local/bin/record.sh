@@ -16,10 +16,20 @@
 #   tests/record.sh
 set -uo pipefail
 
+die() { printf 'record: %s\n' "$*" >&2; exit 1; }
+have() { command -v "$1" >/dev/null 2>&1; }
+
 RUNTIME="${XDG_RUNTIME_DIR:-/tmp}"
-PID_FILE="$RUNTIME/dotfiles-record.pid"
-LOG_FILE="$RUNTIME/dotfiles-record.log"
-COMBO_FILE="$RUNTIME/dotfiles-record-combo"
+# State files live in a private 0700 directory. With the /tmp fallback another
+# local user could pre-create or symlink a predictable path; the name stays
+# deterministic because start/stop coordinate through it, and a directory we
+# do not own is refused instead of written through.
+RUNTIME_DIR="$RUNTIME/dotfiles-record.d"
+mkdir -m 700 -- "$RUNTIME_DIR" 2>/dev/null || true
+[[ -d $RUNTIME_DIR && -O $RUNTIME_DIR ]] || die "cannot use $RUNTIME_DIR (missing or foreign)"
+PID_FILE="$RUNTIME_DIR/pid"
+LOG_FILE="$RUNTIME_DIR/log"
+COMBO_FILE="$RUNTIME_DIR/combo"
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/record.conf"
 
 MODE=region
@@ -27,9 +37,6 @@ AUDIO=system
 FPS=60
 NO_DMABUF=0
 OUTPUT=""
-
-die() { printf 'record: %s\n' "$*" >&2; exit 1; }
-have() { command -v "$1" >/dev/null 2>&1; }
 
 notify() {
     if have notify-send; then

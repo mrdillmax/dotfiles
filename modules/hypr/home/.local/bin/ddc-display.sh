@@ -24,7 +24,15 @@ MAX_PERCENT=100
 
 RUNTIME="${XDG_RUNTIME_DIR:-/tmp}"
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles"
-DISPLAY_CACHE="$RUNTIME/dotfiles-ddc-displays"
+# Private 0700 directory for the cache: with the /tmp fallback another local
+# user could pre-create or symlink the predictable path. When the directory is
+# unusable the cache is skipped and detection simply reruns each time.
+RUNTIME_DIR="$RUNTIME/dotfiles-ddc.d"
+mkdir -m 700 -- "$RUNTIME_DIR" 2>/dev/null || true
+DISPLAY_CACHE=""
+if [[ -d $RUNTIME_DIR && -O $RUNTIME_DIR ]]; then
+    DISPLAY_CACHE="$RUNTIME_DIR/displays"
+fi
 SAVE_DIR="$STATE_DIR/ddc-levels"
 
 # ddcutil waits between i2c writes by default; monitors tolerate much less and
@@ -51,14 +59,16 @@ detect_displays() {
 # Display numbers and names are stable for a session. Detection takes a second
 # or two, so cache the result in the runtime directory.
 display_table() {
-    if [[ -s $DISPLAY_CACHE ]]; then
+    if [[ -n $DISPLAY_CACHE && -s $DISPLAY_CACHE ]]; then
         cat "$DISPLAY_CACHE"
         return 0
     fi
     local table
     table="$(detect_displays)"
     [[ -n $table ]] || return 1
-    printf '%s\n' "$table" >"$DISPLAY_CACHE" 2>/dev/null || true
+    if [[ -n $DISPLAY_CACHE ]]; then
+        printf '%s\n' "$table" >"$DISPLAY_CACHE" 2>/dev/null || true
+    fi
     printf '%s\n' "$table"
 }
 

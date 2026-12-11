@@ -76,7 +76,17 @@ else
     fail "detection did not call ddcutil detect --brief: $(cat "$DDC_CALLS")"
 fi
 
-rm -f "$work/runtime/dotfiles-ddc-displays"
+# The cache must survive later runs: mkdir without -p fails once the private
+# directory exists, which must not disable the cache from the second run on.
+: >"$DDC_CALLS"
+list2="$(run list)"
+if [[ $list2 == "$list" ]] && ! grep -qx 'detect --brief' "$DDC_CALLS"; then
+    pass "second run serves the cached display table"
+else
+    fail "cache miss on second run: calls=$(cat "$DDC_CALLS")"
+fi
+
+rm -f "$work/runtime/dotfiles-ddc.d/displays"
 : >"$work/brief"
 if run available; then
     fail "available with an empty brief report"

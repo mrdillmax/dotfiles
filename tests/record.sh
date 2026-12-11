@@ -27,7 +27,7 @@ PATH="$work/bin:$PATH"
 XDG_RUNTIME_DIR="$work/run"
 XDG_VIDEOS_DIR="$work/videos"
 export PATH XDG_RUNTIME_DIR XDG_VIDEOS_DIR
-pidfile="$work/run/dotfiles-record.pid"
+pidfile="$work/run/dotfiles-record.d/pid"
 
 start_out="$("$HELPER" start)"
 if [[ -s $pidfile ]] && grep -q '10,10 100x100' "$work/ffargs" &&
