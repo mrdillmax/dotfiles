@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+set -uo pipefail
+
 dir="$HOME/.config/rofi"
 theme='powermenu'
 
@@ -33,11 +35,11 @@ confirm_cmd() {
 }
 
 confirm_exit() {
-    echo -e "$yes\n$no" | confirm_cmd
+    printf '%s\n%s\n' "$yes" "$no" | confirm_cmd
 }
 
 run_rofi() {
-    echo -e "$logout\n$reboot\n$shutdown" | rofi_cmd
+    printf '%s\n%s\n%s\n' "$logout" "$reboot" "$shutdown" | rofi_cmd
 }
 
 run_hyprshutdown() {

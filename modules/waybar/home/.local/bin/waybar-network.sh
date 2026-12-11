@@ -87,9 +87,11 @@ fi
 # We use a FIFO so the background periodic checker can wake the main loop
 # without blocking or busy-waiting.
 # ---------------------------------------------------------------------------
-_fifo="$(mktemp -u)"
+# A private directory (not a predictable name) keeps mkfifo race-free.
+_fifo_dir="$(mktemp -d)"
+_fifo="$_fifo_dir/fifo"
 mkfifo "$_fifo"
-trap 'rm -f "$_fifo"; kill "$_nmcli_pid" "$_periodic_pid" 2>/dev/null; wait 2>/dev/null' EXIT
+trap 'rm -rf "$_fifo_dir"; kill "$_nmcli_pid" "$_periodic_pid" 2>/dev/null; wait 2>/dev/null' EXIT
 
 # Open FIFO for read+write so it never gets EOF when writers exit.
 exec 3<>"$_fifo"

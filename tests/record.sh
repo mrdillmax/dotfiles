@@ -14,7 +14,12 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/bin" "$work/run" "$work/videos" "$work/config/dotfiles"
 # Isolate from user's real config so tests are reproducible.
 export XDG_CONFIG_HOME="$work/config"
-printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/ffargs"\nsleep 30\n' "$work" >"$work/bin/wf-recorder"
+# The real wf-recorder installs an explicit SIGINT handler (it links
+# signal(3)) and finalizes the file before exiting. A shell stub cannot
+# reproduce that: a non-interactive shell has SIGINT ignored for background
+# commands and POSIX forbids trapping an inherited SIG_IGN. Use python3,
+# which installs a real handler like the upstream tool does.
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/ffargs"\nexec python3 -c \x27import signal,sys,time; signal.signal(signal.SIGINT, lambda *a: sys.exit(130)); time.sleep(30)\x27\n' "$work" >"$work/bin/wf-recorder"
 printf '#!/bin/sh\nprintf "10,10 100x100\\n"\n' >"$work/bin/slurp"
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/notes"\n' "$work" >"$work/bin/notify-send"
 chmod +x "$work/bin"/*

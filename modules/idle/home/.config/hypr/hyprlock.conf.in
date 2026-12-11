@@ -14,7 +14,6 @@ background {
     blur_passes = 3
     blur_size = 6
     brightness = 0.72
-    dim_inactive = false
 }
 
 input-field {

@@ -242,6 +242,12 @@ refresh_waybar() {
         pgrep -x waybar >/dev/null 2>&1 || break
         sleep 0.1
     done
+    if pgrep -x waybar >/dev/null 2>&1; then
+        # The old instance survived the kill; starting a second one would
+        # stack bars on the screen. Leave it alone and say so.
+        warn "Waybar did not stop; leaving the running instance in place"
+        return 0
+    fi
     if command -v uwsm >/dev/null 2>&1; then
         (setsid uwsm app -- waybar -c "$conf" -s "$style" >/dev/null 2>&1 &)
     else

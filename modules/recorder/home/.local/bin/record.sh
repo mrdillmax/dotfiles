@@ -255,8 +255,8 @@ spawn() {
     local region="$1" file="$2" audio_mode="$3" output="${4:-}"
     local -a args=()
     mapfile -t args < <(recorder_args "$audio_mode" "$region" "$file" "$output")
-    : >"$LOG_FILE" 2>/dev/null || true
-    # Log the command for debugging
+    # Append, never truncate: start() clears the log once per recording, so
+    # the both-audio fallback attempt keeps the first attempt's errors.
     printf 'wf-recorder %s\n' "${args[*]}" >>"$LOG_FILE"
     wf-recorder "${args[@]}" >>"$LOG_FILE" 2>&1 &
     pid=$!
@@ -317,6 +317,8 @@ start() {
     mkdir -p "$dir" || die "cannot create $dir"
     file="$dir/rec-$(date +%Y%m%d-%H%M%S).mp4"
 
+    # One fresh log per recording; spawn() appends to it.
+    : >"$LOG_FILE" 2>/dev/null || true
     spawn "$region" "$file" "$AUDIO" "$output"
     sleep 0.4
 
@@ -347,6 +349,13 @@ stop() {
         kill -0 "$pid" 2>/dev/null || break
         sleep 0.1
     done
+
+    # wf-recorder finalizes the mp4 before it exits, so a dead pid means the
+    # file is complete. A survivor means the take is not saved: keep the
+    # state files so a later stop can retry, and say so instead of lying.
+    if kill -0 "$pid" 2>/dev/null; then
+        die "recorder (pid $pid) did not stop in time; the file may be incomplete"
+    fi
 
     # Clean up the combined audio sink and its loopback modules.
     if [[ -r $COMBO_FILE ]]; then
