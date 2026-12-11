@@ -73,5 +73,18 @@ else
     fail "hyprpwcenter still appears in $(grep -l 'hyprpwcenter' "$MODULE" "$CATALOG" "$DOCS" | xargs -n1 basename | tr '\n' ' ')"
 fi
 
+# The theme's libadwaita.css and libadwaita-tweaks.css redefine the accent and
+# background named colors; colors.css (matugen) must be imported after them so
+# the system palette wins and GTK accents match waybar/rofi.
+theme_imports="$(grep -n '^@import.*libadwaita-tweaks\.css' "$CSS")"
+colors_import="$(grep -n '^@import url("colors\.css");' "$CSS")"
+theme_line="${theme_imports%%:*}"
+colors_line="${colors_import%%:*}"
+if [[ -n $theme_line && -n $colors_line && $colors_line -gt $theme_line ]]; then
+    pass "matugen colors.css is imported after the theme so its accent wins"
+else
+    fail "colors.css is not imported last; the theme accent would override matugen"
+fi
+
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))

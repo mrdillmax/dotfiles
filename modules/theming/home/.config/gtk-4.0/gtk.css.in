@@ -1,13 +1,17 @@
 /* gtk.css — GTK4 / libadwaita styling for the Hyprland session.
  *
- * matugen writes colors.css which defines all @accent_color /
- * @window_bg_color / … tokens that libadwaita reads natively.
- * adw-gtk3 provides the base libadwaita-compatible theme for GTK4 apps.
- * Custom rules below override shape and rounding to match the system style.
+ * adw-gtk3 provides the base libadwaita-compatible theme for GTK4 apps, but
+ * its libadwaita.css and libadwaita-tweaks.css redefine @accent_bg_color,
+ * @accent_fg_color, @accent_color and the background tokens. matugen writes
+ * colors.css with the system palette (@accent_color / @window_bg_color / …);
+ * it is imported last so those definitions win the cascade — imported
+ * earlier, the theme would silently override the palette and GTK accents
+ * would not match waybar/rofi. Custom rules below override shape and
+ * rounding to match the system style.
  */
-@import url("colors.css");
 @import url("/usr/share/themes/@GTK_THEME@/gtk-4.0/libadwaita.css");
 @import url("/usr/share/themes/@GTK_THEME@/gtk-4.0/libadwaita-tweaks.css");
+@import url("colors.css");
 
 /* ── Window chrome ───────────────────────────────────────────────────── */
 window,
