@@ -42,13 +42,32 @@ fi
     sound_page
 )
 for _ in {1..20}; do
-    [[ -e $work/pavucontrol.ran ]] && break
+    [[ -e $work/hyprpwcenter.ran ]] && break
     sleep 0.05
 done
-if [[ -e $work/pavucontrol.ran && ! -e $work/hyprpwcenter.ran ]]; then
-    pass "Sound prefers pavucontrol even when hyprpwcenter is installed"
+if [[ -e $work/hyprpwcenter.ran && ! -e $work/pavucontrol.ran ]]; then
+    pass "Sound prefers hyprpwcenter when it is installed"
 else
-    fail "Sound used the wrong tool (hyprpwcenter: $(ls "$work/hyprpwcenter.ran" 2>/dev/null))"
+    fail "Sound used the wrong tool (hyprpwcenter: $(ls "$work/hyprpwcenter.ran" 2>/dev/null), pavucontrol: $(ls "$work/pavucontrol.ran" 2>/dev/null))"
+fi
+
+(
+    # shellcheck source=/dev/null
+    source "$CC"
+    # shellcheck disable=SC2329 # called by configuration_page
+    pick_icon() { [[ $1 == Configuration ]] && printf 'Sound\n'; }
+    # shellcheck disable=SC2329
+    sound_page() { printf ran >"$work/sound-page.ran"; }
+    # shellcheck disable=SC2329
+    ensure_config_dep() { printf called >"$work/sound-install.called"; return 1; }
+    # shellcheck disable=SC2329
+    have() { [[ $1 == hyprpwcenter ]]; }
+    configuration_page
+)
+if [[ -e $work/sound-page.ran && ! -e $work/sound-install.called ]]; then
+    pass "Sound opens hyprpwcenter without installing pavucontrol"
+else
+    fail "Sound entry forced the pavucontrol fallback with hyprpwcenter installed"
 fi
 
 (

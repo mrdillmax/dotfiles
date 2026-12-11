@@ -77,6 +77,11 @@ if [[ -r $TPL/hyprtoolkit.conf ]]; then
     else
         fail "hyprtoolkit colours are not in 0xFF syntax"
     fi
+    if grep -q '^icon_theme = ' "$TPL/hyprtoolkit.conf"; then
+        pass "hyprtoolkit sets an icon theme"
+    else
+        fail "hyprtoolkit does not set an icon theme"
+    fi
 fi
 
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"

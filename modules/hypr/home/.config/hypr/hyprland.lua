@@ -565,8 +565,8 @@ hl.window_rule({
 
 -- Volume control floats above the focused window.
 hl.window_rule({
-    name = "pavucontrol-float",
-    match = { class = "^(pavucontrol|org.pulseaudio.pavucontrol)$" },
+    name = "audio-mixer-float",
+    match = { class = "^(hyprpwcenter|pavucontrol|org.pulseaudio.pavucontrol)$" },
     float = true,
     center = true,
     size = { 900, 600 },
