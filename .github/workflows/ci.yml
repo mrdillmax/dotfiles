@@ -30,4 +30,4 @@ jobs:
 
       - name: Read-only doctor snapshot
         if: always()
-        run: ./install.sh --doctor || true
+        run: ./scripts/doctor.sh || true

@@ -1,5 +1,5 @@
 -- Per-host input overrides for laptops, loaded from hyprland.lua.
--- The mouse tuner (./install.sh --mouse) can add touchpad settings here.
+-- The mouse tuner (mouse-tune.sh) can add touchpad settings here.
 
 hl.config({
     input = {

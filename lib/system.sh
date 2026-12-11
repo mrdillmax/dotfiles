@@ -11,7 +11,7 @@ source "$DOTFILES_DIR/lib/dns_config.sh"
 # shellcheck source=lib/firewall.sh
 source "$DOTFILES_DIR/lib/firewall.sh"
 
-# Optional filter: --system-components dns,zram,... Empty means "everything".
+# Optional filter: SYSTEM_COMPONENTS=(dns zram ...). Empty means "everything".
 if [[ -z ${SYSTEM_COMPONENTS+x} ]]; then
     SYSTEM_COMPONENTS=()
 fi
