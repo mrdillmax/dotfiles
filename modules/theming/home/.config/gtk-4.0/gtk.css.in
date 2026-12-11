@@ -72,13 +72,6 @@ scrollbar slider {
   background-color: @window_bg_color;
 }
 
-/* GTK's CSD shadow is a transparent margin around the surface; whatever sits
- * behind the window shows through it. Hyprland draws the border, so drop it. */
-.pavucontrol-window.csd {
-  box-shadow: none;
-  outline: none;
-}
-
 .pavucontrol-window > box {
   padding: 12px;
 }
@@ -98,7 +91,7 @@ scrollbar slider {
   border-radius: 8px;
   padding: 7px 16px;
   margin: 0 2px;
-  color: alpha(@window_fg_color, 0.85);
+  color: alpha(@window_fg_color, 0.72);
 }
 
 .pavucontrol-window notebook > header > tabs > tab:hover {
@@ -108,7 +101,7 @@ scrollbar slider {
 
 .pavucontrol-window notebook > header > tabs > tab:checked {
   background-color: @accent_color;
-  color: @accent_fg_color;
+  color: @window_bg_color;
   font-weight: 600;
 }
 

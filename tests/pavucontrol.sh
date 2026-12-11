@@ -45,11 +45,11 @@ else
     fail "pavucontrol font size is missing or outside its block"
 fi
 
-shadow="$(grep -A2 '^\.pavucontrol-window\.csd {' "$CSS")"
-if [[ $shadow == *'box-shadow: none;'* ]]; then
-    pass "pavucontrol drops the see-through CSD shadow"
+active="$(grep -A4 '^\.pavucontrol-window notebook > header > tabs > tab:checked' "$CSS")"
+if [[ $active == *'color: @window_bg_color;'* ]]; then
+    pass "active tab text contrasts with the accent background"
 else
-    fail "pavucontrol still has the transparent CSD shadow margin"
+    fail "active tab text does not use a contrasting foreground"
 fi
 
 trough="$(grep -A3 '^\.pavucontrol-window scale > trough {' "$CSS")"
