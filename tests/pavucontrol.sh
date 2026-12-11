@@ -38,11 +38,18 @@ fi
 
 if awk '/^\.pavucontrol-window \{/ {inside=1; next}
     inside && /^}/ {inside=0}
-    inside && /font-size:[[:space:]]*12px;/ {found=1}
+    inside && /font-size:[[:space:]]*14px;/ {found=1}
     END {exit !found}' "$CSS"; then
-    pass "pavucontrol uses the riced 12px font"
+    pass "pavucontrol uses the riced 14px font"
 else
     fail "pavucontrol font size is missing or outside its block"
+fi
+
+shadow="$(grep -A2 '^\.pavucontrol-window\.csd {' "$CSS")"
+if [[ $shadow == *'box-shadow: none;'* ]]; then
+    pass "pavucontrol drops the see-through CSD shadow"
+else
+    fail "pavucontrol still has the transparent CSD shadow margin"
 fi
 
 trough="$(grep -A3 '^\.pavucontrol-window scale > trough {' "$CSS")"
