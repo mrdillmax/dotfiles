@@ -1469,17 +1469,16 @@ monitors_page() {
 }
 
 # Any installed GUI mixer satisfies the Sound entry. pavucontrol is the
-# guaranteed fallback that ensure_config_dep installs when none exists.
+# documented mixer and the package ensure_config_dep installs when none exists.
 sound_mixer_available() {
-    have hyprpwcenter || have pavucontrol || have pavucontrol-qt
+    have pavucontrol || have pavucontrol-qt
 }
 
 sound_page() {
     local mixer
-    # hyprpwcenter is preferred; pavucontrol and its Qt frontend are the
-    # fallback. Prefer all of them over any other audio tool that may be
-    # present.
-    for mixer in hyprpwcenter pavucontrol pavucontrol-qt; do
+    # pavucontrol is the mixer; its Qt frontend is the fallback. Prefer
+    # either over any other audio tool that may be present.
+    for mixer in pavucontrol pavucontrol-qt; do
         if have "$mixer"; then
             if have setsid; then
                 (setsid "$mixer" >/dev/null 2>&1 &)

@@ -566,10 +566,10 @@ hl.window_rule({
 -- Volume control floats above the focused window.
 hl.window_rule({
     name = "audio-mixer-float",
-    match = { class = "^(hyprpwcenter|pavucontrol|org.pulseaudio.pavucontrol)$" },
+    match = { class = "^(pavucontrol|org.pulseaudio.pavucontrol)$" },
     float = true,
     center = true,
-    size = { 900, 600 },
+    size = { 1000, 700 },
 })
 
 -- nwg-look is a settings window and stays floating.

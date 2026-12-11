@@ -42,13 +42,27 @@ fi
     sound_page
 )
 for _ in {1..20}; do
-    [[ -e $work/hyprpwcenter.ran ]] && break
+    [[ -e $work/pavucontrol.ran ]] && break
     sleep 0.05
 done
-if [[ -e $work/hyprpwcenter.ran && ! -e $work/pavucontrol.ran ]]; then
-    pass "Sound prefers hyprpwcenter when it is installed"
+if [[ -e $work/pavucontrol.ran && ! -e $work/hyprpwcenter.ran ]]; then
+    pass "Sound prefers pavucontrol even when hyprpwcenter is installed"
 else
     fail "Sound used the wrong tool (hyprpwcenter: $(ls "$work/hyprpwcenter.ran" 2>/dev/null), pavucontrol: $(ls "$work/pavucontrol.ran" 2>/dev/null))"
+fi
+
+if ! (
+    # shellcheck source=/dev/null
+    source "$CC"
+    # hyprpwcenter was dropped from hyprtools, so it must not satisfy the
+    # Sound dependency gate on its own.
+    # shellcheck disable=SC2329
+    have() { [[ $1 == hyprpwcenter ]]; }
+    sound_mixer_available
+); then
+    pass "Sound no longer treats hyprpwcenter as its mixer"
+else
+    fail "Sound still accepted hyprpwcenter as its mixer"
 fi
 
 (
@@ -61,13 +75,13 @@ fi
     # shellcheck disable=SC2329
     ensure_config_dep() { printf called >"$work/sound-install.called"; return 1; }
     # shellcheck disable=SC2329
-    have() { [[ $1 == hyprpwcenter ]]; }
+    have() { [[ $1 == pavucontrol ]]; }
     configuration_page
 )
 if [[ -e $work/sound-page.ran && ! -e $work/sound-install.called ]]; then
-    pass "Sound opens hyprpwcenter without installing pavucontrol"
+    pass "Sound opens pavucontrol without reinstalling it"
 else
-    fail "Sound entry forced the pavucontrol fallback with hyprpwcenter installed"
+    fail "Sound entry tried to install pavucontrol even though it is present"
 fi
 
 (
@@ -160,6 +174,31 @@ if [[ -e $work/fallback/pavucontrol.ran ]]; then
     pass "Sound works without the Hypr tools"
 else
     fail "Sound did not reach the pavucontrol fallback"
+fi
+
+# pavucontrol-qt is the last GUI fallback when pavucontrol itself is absent.
+mkdir -p "$work/qt"
+for tool in uptime sed readlink dirname mktemp basename cat; do
+    ln -s "$(command -v "$tool")" "$work/qt/$tool"
+done
+printf '#!/bin/sh\necho ran >"%s/qt/pavucontrol-qt.ran"\n' "$work" >"$work/qt/pavucontrol-qt"
+chmod +x "$work/qt/pavucontrol-qt"
+
+(
+    # shellcheck disable=SC2123 # deliberately a one-directory PATH
+    PATH="$work/qt"
+    # shellcheck source=/dev/null
+    source "$CC"
+    sound_page
+)
+for _ in {1..20}; do
+    [[ -e $work/qt/pavucontrol-qt.ran ]] && break
+    sleep 0.05
+done
+if [[ -e $work/qt/pavucontrol-qt.ran ]]; then
+    pass "Sound falls back to pavucontrol-qt"
+else
+    fail "Sound did not reach the pavucontrol-qt fallback"
 fi
 
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"

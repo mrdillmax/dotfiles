@@ -166,7 +166,7 @@ if [[ -r $hyprtools/module.conf ]] && grep -qx 'OPTIONAL=1' "$hyprtools/module.c
 else
     fail "hyprtools module missing or required"
 fi
-for package in hyprshutdown hyprpwcenter hyprsysteminfo; do
+for package in hyprshutdown hyprsysteminfo; do
     if awk -F'\t' -v name="$package" '$1 == name && $4 == "no" {found=1} END{exit !found}' \
         "$ROOT/packages/catalog.tsv"; then
         pass "$package is an opt-in catalog row"
