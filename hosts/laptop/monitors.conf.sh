@@ -10,6 +10,10 @@
 #   MON_SCALE=("2")
 #   MON_WS_FIRST=(1)
 #   MON_WS_COUNT=(12)
+#
+# Ranges must not overlap and their counts must add up to at most 12
+# (the bindable keys); an invalid layout falls back to the automatic
+# split when rendered.
 
 MON_COUNT=1
 MON_NAME=("eDP-1")

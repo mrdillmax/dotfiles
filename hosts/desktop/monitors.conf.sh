@@ -8,6 +8,9 @@
 # MON_SCALE    fractional scale, e.g. "1" or "1.25"
 # MON_WS_FIRST first workspace number on this monitor
 # MON_WS_COUNT how many workspace slots this monitor owns
+# Ranges must not overlap and their counts must add up to at
+# most 12 (the bindable keys); an invalid layout falls back to
+# the automatic split when rendered.
 
 # No preset: Hyprland uses the connected outputs. Run ./install.sh --monitors
 # to record an explicit layout with per-monitor workspace ranges.

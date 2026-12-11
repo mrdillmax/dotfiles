@@ -110,7 +110,10 @@ write_repo_monitors() {
         printf '# MON_POSITION global position, or "auto"\n'
         printf '# MON_SCALE    fractional scale, e.g. "1" or "1.25"\n'
         printf '# MON_WS_FIRST first workspace number on this monitor\n'
-        printf '# MON_WS_COUNT how many workspace slots this monitor owns\n\n'
+        printf '# MON_WS_COUNT how many workspace slots this monitor owns\n'
+        printf '# Ranges must not overlap and their counts must add up to at\n'
+        printf '# most %d (the bindable keys); an invalid layout falls back to\n' "$WS_KEY_POOL"
+        printf '# the automatic split when rendered.\n\n'
         printf 'MON_COUNT=%d\n' "$1"
         shift
         printf 'MON_NAME=(%s)\n' "$1"
@@ -157,6 +160,58 @@ write_repo_monitors() {
     rm -f -- "$tmp"
 }
 
+# Split the bindable keys across MON_COUNT monitors: floor(WS_KEY_POOL/N)
+# slots each (min 1), the remainder to the first monitors. Fills
+# MON_WS_FIRST/MON_WS_COUNT.
+distribute_ws_keys() {
+    local per=$((WS_KEY_POOL / MON_COUNT))
+    ((per < 1)) && per=1
+    local remainder=$((WS_KEY_POOL - per * MON_COUNT))
+    ((remainder < 0)) && remainder=0
+    local first=1 i count
+    MON_WS_FIRST=() MON_WS_COUNT=()
+    for ((i = 0; i < MON_COUNT; i++)); do
+        count=$per
+        ((i < remainder)) && count=$((count + 1))
+        MON_WS_FIRST+=("$first")
+        MON_WS_COUNT+=("$count")
+        first=$((first + count))
+    done
+}
+
+# Check a manual workspace layout: one positive-integer range per monitor,
+# no workspace shared by two monitors and all slots covered by the bindable
+# keys. The failure reason lands in WS_LAYOUT_ERROR.
+validate_ws_layout() {
+    local i j total=0
+    if (( ${#MON_WS_FIRST[@]} != MON_COUNT || ${#MON_WS_COUNT[@]} != MON_COUNT )); then
+        WS_LAYOUT_ERROR="MON_WS_FIRST/MON_WS_COUNT need one entry per monitor"
+        return 1
+    fi
+    for ((i = 0; i < MON_COUNT; i++)); do
+        if [[ ! ${MON_WS_FIRST[$i]} =~ ^[1-9][0-9]*$ || ! ${MON_WS_COUNT[$i]} =~ ^[1-9][0-9]*$ ]]; then
+            WS_LAYOUT_ERROR="MON_WS_FIRST/MON_WS_COUNT entries must be positive integers"
+            return 1
+        fi
+        total=$((total + MON_WS_COUNT[i]))
+    done
+    if (( total > WS_KEY_POOL )); then
+        WS_LAYOUT_ERROR="$total workspace slots exceed the $WS_KEY_POOL bindable keys"
+        return 1
+    fi
+    for ((i = 0; i < MON_COUNT; i++)); do
+        for ((j = i + 1; j < MON_COUNT; j++)); do
+            # Ranges overlap when one starts inside the other.
+            if (( MON_WS_FIRST[i] < MON_WS_FIRST[j] + MON_WS_COUNT[j] &&
+                MON_WS_FIRST[j] < MON_WS_FIRST[i] + MON_WS_COUNT[i] )); then
+                WS_LAYOUT_ERROR="monitors $((i + 1)) and $((j + 1)) share workspace numbers"
+                return 1
+            fi
+        done
+    done
+    return 0
+}
+
 # Render ~/.config/hypr/monitors.lua and ~/.config/hypr/monitors.conf.sh
 # from the host layout file.
 render_monitors() {
@@ -184,7 +239,7 @@ render_monitors() {
         fi
     fi
 
-    local generated=0
+    local generated=0 ws_fixed=0
     if ((MON_COUNT == 0)); then
         local -a detected=()
         local idx dname dmode dpos dscale _width
@@ -200,22 +255,13 @@ render_monitors() {
         MON_COUNT=${#MON_NAME[@]}
         if ((MON_COUNT > 0)); then
             generated=1
-            # Distribute the bindable keys across the monitors; the remainder
-            # goes to the first monitors.
-            local per=$((WS_KEY_POOL / MON_COUNT))
-            ((per < 1)) && per=1
-            local remainder=$((WS_KEY_POOL - per * MON_COUNT))
-            ((remainder < 0)) && remainder=0
-            local first=1 i count
-            for ((i = 0; i < MON_COUNT; i++)); do
-                count=$per
-                ((i < remainder)) && count=$((count + 1))
-                MON_WS_FIRST+=("$first")
-                MON_WS_COUNT+=("$count")
-                first=$((first + count))
-            done
+            distribute_ws_keys
             info "no monitor preset: $WS_KEY_POOL workspace keys split across $MON_COUNT monitors"
         fi
+    elif ! validate_ws_layout; then
+        warn "hosts/$HOST_NAME/monitors.conf.sh: $WS_LAYOUT_ERROR; splitting the $WS_KEY_POOL keys automatically"
+        distribute_ws_keys
+        ws_fixed=1
     fi
 
     # Resolve app workspaces from the monitor count unless the host preset
@@ -255,9 +301,13 @@ render_monitors() {
         printf 'return M\n'
     } >"$lua_tmp"
 
-    if ((generated)); then
+    if ((generated || ws_fixed)); then
         {
-            printf '# Installed copy. Generated from detected monitors (no host preset).\n'
+            if ((generated)); then
+                printf '# Installed copy. Generated from detected monitors (no host preset).\n'
+            else
+                printf '# Installed copy. Preset workspace layout invalid; the automatic split was applied.\n'
+            fi
             printf 'MON_COUNT=%d\n' "$MON_COUNT"
             printf 'MON_NAME=(%s)\n' "$(join_quoted "${MON_NAME[@]}")"
             printf 'MON_MODE=(%s)\n' "$(join_quoted "${MON_MODE[@]}")"
@@ -412,6 +462,12 @@ build_layout() {
 
     ws_count="$(tui_input "Workspaces per monitor" "$default_ws")"
     [[ $ws_count =~ ^[1-9][0-9]*$ ]] || ws_count=$default_ws
+    # Keep the written layout within the bindable key pool, or render_monitors
+    # would reject it and redistribute on every run.
+    if ((${#order[@]} > 0)) && (( ws_count * ${#order[@]} > WS_KEY_POOL )); then
+        warn "$((ws_count * ${#order[@]})) slots exceed the $WS_KEY_POOL bindable keys; using $default_ws per monitor"
+        ws_count=$default_ws
+    fi
 
     for i in "${!order[@]}"; do
         local mon="${order[$i]}"
