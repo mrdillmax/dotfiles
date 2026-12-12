@@ -214,6 +214,64 @@ cleanup_split_monitor_plugin() {
     warn "removed split-monitor-workspaces plugin symlink (backup: ${LAST_BACKUP:-none})"
 }
 
+# Units of deselected modules are stale: the module's scripts are not
+# installed, so the unit can never start (battery-alert on a desktop is the
+# known case). Remove the ones the installer linked; report a byte-identical
+# plain copy instead of deleting it — a non-symlink may belong to the user.
+cleanup_deselected_module_units() {
+    # A narrowed run (MODULES_ARG, e.g. the cursor menu action) says nothing
+    # about the rest of the system: only a full install knows the complete
+    # intended set, so only a full install prunes.
+    [[ -z ${MODULES_ARG:-} ]] || return 0
+
+    local dir="$REAL_HOME/.config/systemd/user"
+    local unit unit_name target rel mod mod_dir candidate daemon_reload=0
+
+    [[ -d $dir ]] || return 0
+
+    while IFS= read -r unit; do
+        rel=""
+        unit_name="$(basename "$unit")"
+        if [[ -L $unit ]]; then
+            target="$(readlink -f -- "$unit" 2>/dev/null || true)"
+            case "$target" in
+                "$DOTFILES_DIR"/modules/*) rel="${target#"$DOTFILES_DIR"/modules/}" ;;
+            esac
+        else
+            # A plain file is only stale when it is a byte-identical copy of a
+            # repo unit; a user-modified unit is never touched.
+            for mod_dir in "$DOTFILES_DIR"/modules/*/; do
+                candidate="${mod_dir}home/.config/systemd/user/$unit_name"
+                [[ -f $candidate ]] && cmp -s -- "$candidate" "$unit" && {
+                    rel="${candidate#"$DOTFILES_DIR"/modules/}"
+                    break
+                }
+            done
+        fi
+        [[ -n $rel ]] || continue
+
+        mod="${rel%%/*}"
+        [[ " ${MODULES[*]} " == *" $mod "* ]] && continue
+
+        if [[ -L $unit ]]; then
+            LAST_BACKUP=""
+            backup_path "$unit"
+            (( DRY_RUN )) || systemctl --user disable --now "$unit_name" >/dev/null 2>&1 || true
+            run rm -f -- "$unit"
+            warn "removed stale unit of deselected module $mod: $unit (backup: ${LAST_BACKUP:-none})"
+            daemon_reload=1
+        else
+            warn "stale copy of the deselected module $mod unit; remove it manually: rm -- $unit"
+        fi
+    done < <(find "$dir" -maxdepth 1 \( -type f -o -type l \) \
+        \( -name '*.service' -o -name '*.timer' \) 2>/dev/null | sort)
+
+    if (( daemon_reload )) && ! (( DRY_RUN )); then
+        systemctl --user daemon-reload >/dev/null 2>&1 || true
+    fi
+    return 0
+}
+
 # A plain SIGUSR2 reload keeps the config path the process started with. When
 # Waybar started on a legacy file, restart it with the managed paths instead.
 refresh_waybar() {
@@ -323,6 +381,9 @@ install_selected_modules() {
     if [[ " ${MODULES[*]} " == *" hypr "* && " ${MODULES[*]} " != *" split-monitor-workspaces "* ]]; then
         cleanup_split_monitor_plugin
     fi
+
+    # Units of deselected modules can never start; clear the stale ones.
+    cleanup_deselected_module_units
 
     if [[ " ${MODULES[*]} " == *" hypr "* ]]; then
         ensure_i2c_group
@@ -507,6 +568,9 @@ add_module_packages() {
         load_module_conf "$DOTFILES_DIR/modules/$name/module.conf"
         for pkg in "${PACKAGES[@]:-}"; do
             [[ -n $pkg ]] || continue
+            # Hardware-gated packages (brightnessctl without a backlight) are
+            # not needed on this host; doctor skips them the same way.
+            module_pkg_needs "$pkg" || continue
             if ! grep -Fxq -- "$pkg" <<< "$(printf '%s\n' "${SELECTED_APPLICATIONS[@]:-}")"; then
                 SELECTED_APPLICATIONS+=("$pkg")
             fi

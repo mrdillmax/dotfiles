@@ -173,22 +173,62 @@ fi
 
 section "systemd"
 
+# Unit verification is host-specific: a unit's ExecStart may point at a script
+# that only exists where its module is installed (battery-alert.sh on a
+# battery host). Verify only the units of modules this host has installed:
+# managed.tsv rows whose recorded file still exists (doctor's detection plus
+# a liveness check), then live symlinks into modules/ when nothing is recorded.
+REAL_HOME="$(real_home)"
+STATE_DIR="${XDG_STATE_HOME:-$REAL_HOME/.local/state}/dotfiles"
+STATE_FILE="$STATE_DIR/managed.tsv"
+
+declare -A installed_modules=()
+if [[ -r $STATE_FILE ]]; then
+    while IFS=$'\t' read -r kind path source _; do
+        [[ -n ${kind:-} ]] || continue
+        [[ -e $path ]] || continue
+        case "$source" in
+            "$DOTFILES_DIR"/modules/*)
+                rel="${source#"$DOTFILES_DIR"/modules/}"
+                installed_modules["${rel%%/*}"]=1
+                ;;
+        esac
+    done <"$STATE_FILE"
+fi
+if ((${#installed_modules[@]} == 0)); then
+    for base in "$REAL_HOME/.config" "$REAL_HOME/.local/bin"; do
+        [[ -d $base ]] || continue
+        while IFS= read -r link; do
+            target="$(readlink -f -- "$link" 2>/dev/null || true)"
+            case "$target" in
+                "$DOTFILES_DIR"/modules/*)
+                    rel="${target#"$DOTFILES_DIR"/modules/}"
+                    installed_modules["${rel%%/*}"]=1
+                    ;;
+            esac
+        done < <(find "$base" -type l 2>/dev/null)
+    done
+fi
+
 unit_files=()
 while IFS= read -r unit; do
-    unit_files+=("$unit")
+    rel="${unit#"$DOTFILES_DIR"/modules/}"
+    [[ -n ${installed_modules[${rel%%/*}]:-} ]] && unit_files+=("$unit")
 done < <(find "$DOTFILES_DIR/modules" -type f \( -name '*.service' -o -name '*.timer' \) | sort)
 
-if has systemd-analyze && ((${#unit_files[@]})); then
-    if ((IN_SANDBOX)); then
-        warn "sandbox: systemd-analyze verify skipped (live machine paths are not fully visible; re-check the units there)"
-    elif output="$(systemd-analyze verify "${unit_files[@]}" 2>&1)"; then
-        pass "user units and timers verify"
-    else
-        fail "systemd-analyze verify failed:"
-        printf '%s\n' "$output"
-    fi
-else
+if ((${#installed_modules[@]} == 0)); then
+    warn "no installed modules detected; unit verification skipped"
+elif ((${#unit_files[@]} == 0)); then
+    note "no installed module has unit files; nothing to verify"
+elif ((IN_SANDBOX)); then
+    warn "sandbox: systemd-analyze verify skipped (live machine paths are not fully visible; re-check the units there)"
+elif ! has systemd-analyze; then
     warn "systemd-analyze not available; skipping unit verification"
+elif output="$(systemd-analyze verify "${unit_files[@]}" 2>&1)"; then
+    pass "user units and timers verify"
+else
+    fail "systemd-analyze verify failed:"
+    printf '%s\n' "$output"
 fi
 
 # ------------------------------------------------------------ system files --

@@ -29,3 +29,21 @@ select_modules() {
         MODULES+=("$name")
     done
 }
+
+# The backlight class directory; a test seam (tests/AGENTS.md) like BAT_DIR in
+# battery-alert.sh.
+BACKLIGHT_SYSFS="${BACKLIGHT_SYSFS:-/sys/class/backlight}"
+
+# module_pkg_needs <pkg>: 0 when this host needs <pkg>; 1 when the package's
+# hardware is absent. module.conf lists what a module needs on a full host;
+# hosts without the hardware neither install nor are checked for the package.
+# brightnessctl drives the internal panel: a backlight-less desktop controls
+# external monitors over DDC/CI (ddcutil) instead and never needs it.
+module_pkg_needs() {
+    case "$1" in
+        brightnessctl)
+            compgen -G "$BACKLIGHT_SYSFS/*" >/dev/null 2>&1 || return 1
+            ;;
+    esac
+    return 0
+}

@@ -15,6 +15,8 @@ export ASSUME_YES=1
 source "$DOTFILES_DIR/lib/common.sh"
 
 REAL_HOME="$(real_home)"
+# shellcheck source=lib/modules.sh
+source "$DOTFILES_DIR/lib/modules.sh"
 # shellcheck source=lib/monitors.sh
 source "$DOTFILES_DIR/lib/monitors.sh"
 # shellcheck source=lib/kernel.sh
@@ -245,6 +247,9 @@ else
         [[ -r $conf ]] || continue
         while IFS= read -r pkg; do
             [[ -n $pkg ]] || continue
+            # Hardware-gated packages (brightnessctl without a backlight) are
+            # not needed on this host; the installer skips them the same way.
+            module_pkg_needs "$pkg" || continue
             if ! pacman -Qq "$pkg" >/dev/null 2>&1; then
                 missing_packages+=("$name:$pkg")
             fi
