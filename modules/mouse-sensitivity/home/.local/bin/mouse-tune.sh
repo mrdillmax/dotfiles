@@ -37,7 +37,10 @@ Keys in the live slider:
 
 Saving writes hosts/<host>/input.lua in the repository (or
 ~/.config/hypr/input.lua when no repository is found) after showing a diff
-and asking for confirmation. Nothing is written without confirmation.
+and asking for confirmation. Nothing is written without confirmation. The
+tuner's settings live in a managed block between markers; hand-written
+content outside the block survives, and the first save on a file without
+the block asks whether to keep it or replace the file.
 EOF
 }
 
@@ -282,6 +285,12 @@ live_adjust() {
 
 # --------------------------------------------------------------- save/reload --
 
+# Managed-block markers: the tuner owns the content between them and keeps
+# everything outside verbatim (hand-written gestures etc. in the shipped
+# hosts/<host>/input.lua files).
+MANAGED_BEGIN='-- BEGIN mouse-tune.sh managed block (edits inside are overwritten on save)'
+MANAGED_END='-- END mouse-tune.sh managed block'
+
 devices_with_settings() {
     local name
     {
@@ -319,13 +328,18 @@ render_state() {
         printf '        },\n'
     fi
     printf '    },\n})\n'
-    printf '\nhl.config({\n    gestures = {\n'
-    printf '        workspace_swipe = %s,\n' "$GSWIPE"
-    printf '        workspace_swipe_fingers = %s,\n' "$GFINGERS"
-    printf '        workspace_swipe_distance = %s,\n' "$GDISTANCE"
-    printf '        workspace_swipe_cancel_ratio = %s,\n' "$GCANCEL"
-    printf '        workspace_swipe_min_speed_to_force = %s,\n' "$GMINSPEED"
-    printf '    },\n})\n'
+    # Gesture keys are written only when the gesture menu was used this
+    # session: the shipped files carry hand-written gesture config outside
+    # the managed block, and an untouched save must not override it.
+    if ((GESTURES_DIRTY)); then
+        printf '\nhl.config({\n    gestures = {\n'
+        printf '        workspace_swipe = %s,\n' "$GSWIPE"
+        printf '        workspace_swipe_fingers = %s,\n' "$GFINGERS"
+        printf '        workspace_swipe_distance = %s,\n' "$GDISTANCE"
+        printf '        workspace_swipe_cancel_ratio = %s,\n' "$GCANCEL"
+        printf '        workspace_swipe_min_speed_to_force = %s,\n' "$GMINSPEED"
+        printf '    },\n})\n'
+    fi
 
     while IFS= read -r name; do
         [[ -n $name ]] || continue
@@ -346,8 +360,29 @@ backup_file() {
     printf '%s\n' "$dir/$label"
 }
 
+# Replace the managed block in $1 with the contents of $2 on stdout; the
+# content outside the block is preserved verbatim. Expects well-formed input
+# (exactly one BEGIN and one END marker, each on its own line, BEGIN first);
+# the caller validates that. Marker lines must match exactly: an indented or
+# decorated marker is ordinary content, not a boundary.
+replace_managed_block() {
+    local target="$1" region="$2"
+    awk -v region="$region" -v b="$MANAGED_BEGIN" -v e="$MANAGED_END" '
+        !done && $0 == b {
+            while ((getline line < region) > 0) print line
+            close(region)
+            done = 1
+            inside = 1
+            next
+        }
+        inside && $0 == e { inside = 0; next }
+        !inside { print }
+    ' "$target"
+}
+
 save_state() {
-    local repo host target tmp diff_out backup dest install_copy=0
+    local repo host target tmp region diff_out backup dest install_copy=0
+    local begins ends choice begin_line=0 end_line=0
 
     repo="$(detect_repo || true)"
     host="$HOST"
@@ -363,8 +398,44 @@ save_state() {
         return 0
     fi
 
+    region="$(mktemp)"
+    {
+        printf '%s\n' "$MANAGED_BEGIN"
+        render_state
+        printf '%s\n' "$MANAGED_END"
+    } >"$region"
+
     tmp="$(mktemp)"
-    render_state >"$tmp"
+    if [[ ! -f $target ]]; then
+        cp -- "$region" "$tmp"
+    else
+        begins="$(grep -cxF -- "$MANAGED_BEGIN" "$target" || true)"
+        ends="$(grep -cxF -- "$MANAGED_END" "$target" || true)"
+        if ((begins == 1 && ends == 1)); then
+            begin_line="$(grep -nxF -- "$MANAGED_BEGIN" "$target" | cut -d: -f1)"
+            end_line="$(grep -nxF -- "$MANAGED_END" "$target" | cut -d: -f1)"
+        fi
+        if ((begins == 1 && ends == 1 && begin_line < end_line)); then
+            replace_managed_block "$target" "$region" >"$tmp"
+        elif ((begins == 0 && ends == 0)); then
+            choice="$(choose "hosts/$host/input.lua has content the tuner did not generate" \
+                "Keep it and append the tuner block (default)" \
+                "Replace the whole file (hand-written content is lost)")" || {
+                warn "not saved"
+                rm -f -- "$tmp" "$region"
+                return 1
+            }
+            case "$choice" in
+                Replace*) cp -- "$region" "$tmp" ;;
+                *)       { cat -- "$target"; printf '\n'; cat -- "$region"; } >"$tmp" ;;
+            esac
+        else
+            warn "$target has malformed managed markers (begin=$begins at line $begin_line, end=$ends at line $end_line); fix it by hand"
+            rm -f -- "$tmp" "$region"
+            return 1
+        fi
+    fi
+    rm -f -- "$region"
 
     printf '\n'
     info "Target: $target"
@@ -468,6 +539,8 @@ toggle_bool() {
 
 apply_gestures() {
     local lua
+    # Any gesture change marks the gesture keys for the saved managed block.
+    GESTURES_DIRTY=1
     lua="hl.config({ gestures = { workspace_swipe_distance = $GDISTANCE, workspace_swipe_cancel_ratio = $GCANCEL, workspace_swipe_min_speed_to_force = $GMINSPEED } })"
     lua+="; if _dotfiles_ws_gesture then _dotfiles_ws_gesture:set_enabled(false) end"
     if [[ $GSWIPE == true ]]; then
@@ -623,6 +696,11 @@ reset_live() {
 
 # ---------------------------------------------------------------------- main --
 
+# Keep the script sourceable for behavior tests; only execute as a program.
+if [[ ${BASH_SOURCE[0]} != "$0" ]]; then
+    return 0
+fi
+
 need_hyprland
 
 HOST="${HOST_OVERRIDE:-$(detect_host)}"
@@ -666,6 +744,7 @@ TP_NAT="$TP_NAT_INIT"
 TP_TAP="$TP_TAP_INIT"
 TP_DWT="$TP_DWT_INIT"
 SENS_DIRTY=0
+GESTURES_DIRTY=0
 
 declare -A DEV_SENS=()
 declare -A DEV_ACCEL=()

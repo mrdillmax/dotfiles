@@ -6,17 +6,6 @@
 -- tests/configs.sh fails when the two copies drift apart.
 local terminal = "kitty"
 
-hl.config({
-    input = {
-        sensitivity = 0.0,
-        touchpad = {
-            natural_scroll = true,
-            tap_to_click = true,
-            disable_while_typing = true,
-        },
-    },
-})
-
 -- Three-finger horizontal swipe switches workspaces.
 hl.config({
     gestures = {
@@ -94,3 +83,16 @@ hl.gesture({
         hl.exec_cmd(terminal)
     end,
 })
+
+-- BEGIN mouse-tune.sh managed block (edits inside are overwritten on save)
+hl.config({
+    input = {
+        sensitivity = 0.0,
+        touchpad = {
+            natural_scroll = true,
+            tap_to_click = true,
+            disable_while_typing = true,
+        },
+    },
+})
+-- END mouse-tune.sh managed block
