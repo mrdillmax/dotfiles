@@ -588,10 +588,11 @@ nightlight_toggle() {
 }
 
 nightlight_temp_page() {
-    # Reachability: only called from nightlight_page, which checks have nightlight.sh
+    # Reachable only through the Night light menu entry, which ensures
+    # nightlight.sh is installed.
     local current choice value
     current="$(nightlight.sh get temperature 2>/dev/null || printf '4000')"
-    # Guard against corrupted state (e.g. manual edit with non-numeric value)
+    # Guard against corrupted state (e.g. a manual edit with a non-numeric value).
     [[ $current =~ ^[0-9]+$ ]] || current=4000
     local -a presets=(1000 1500 2000 2500 3000 3500 4000 4500 5000 5500 6000 6500 7500 8500 10000)
     local -a rows=()

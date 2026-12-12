@@ -13,8 +13,8 @@ general {
 }
 
 # Battery defaults: dim 150s, lock 300s, screen off 330s, suspend 900s.
-# The first stage brightens the panel down; it must not use DPMS or the screen
-# would turn off before the lock stage and flash back on.
+# The first stage dims the panel; it must not use DPMS or the screen would
+# turn off before the lock stage and flash back on.
 listener {
     timeout = 150
     on-timeout = idle-dim.sh dim

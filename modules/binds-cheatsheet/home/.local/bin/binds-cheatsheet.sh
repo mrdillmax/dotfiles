@@ -72,8 +72,8 @@ trim() {
     printf '%s' "$value"
 }
 
-# Normalize a "MOD + KEY" combo to the "MOD + KEY" form used in the table,
-# so --add/--delete match keys regardless of how the user spaced them.
+# Collapse the spacing around "+" and runs of spaces, so --add/--delete match
+# the table form however the user typed the combo.
 normalize_combo() {
     printf '%s' "$1" | sed 's/[[:space:]]*+[[:space:]]*/ + /g; s/[[:space:]][[:space:]]*/ /g'
 }
