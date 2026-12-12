@@ -93,6 +93,12 @@ check "hypr-float.lua" "$ROOT/modules/hypr-float/home/.config/hypr/hypr-float.lu
 check "osd.lua" "$ROOT/modules/osd/home/.config/hypr/osd.lua" $'BIND\tXF86AudioRaiseVolume'
 check "osd.lua mute" "$ROOT/modules/osd/home/.config/hypr/osd.lua" $'BIND\tXF86AudioMute'
 check "osd.lua brightness" "$ROOT/modules/osd/home/.config/hypr/osd.lua" $'BIND\tXF86MonBrightnessUp'
+# The lid module owns its switch binds; they must execute like every other
+# optional snippet (hyprland.lua dofile's lid.lua, laptop hosts only).
+check "lid.lua closed" "$ROOT/modules/lid/home/.config/hypr/lid.lua" $'BIND\tswitch:on:Lid Switch'
+check "lid.lua open" "$ROOT/modules/lid/home/.config/hypr/lid.lua" $'BIND\tswitch:off:Lid Switch'
+check "lid.lua closed command" "$ROOT/modules/lid/home/.config/hypr/lid.lua" $'CMD\tlid-handler.sh closed'
+check "lid.lua open command" "$ROOT/modules/lid/home/.config/hypr/lid.lua" $'CMD\tlid-handler.sh open'
 # Starting hyprsunset here raced nightlight.sh restore and could leave two
 # daemons on the same IPC socket; the helper owns the daemon lifecycle.
 reject "nightlight.lua daemon" "$ROOT/modules/nightlight/home/.config/hypr/nightlight.lua" $'CMD\thyprsunset'

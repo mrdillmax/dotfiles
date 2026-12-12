@@ -60,6 +60,9 @@ pcall(dofile, HOME .. "/.config/hypr/osd.lua")
 pcall(dofile, HOME .. "/.config/hypr/nightlight.lua")
 pcall(dofile, HOME .. "/.config/hypr/recorder.lua")
 pcall(dofile, HOME .. "/.config/hypr/emoji.lua")
+-- Optional: lid.lua (lid module) adds the lid-switch binds; the module is
+-- laptop-only, so desktop hosts never load it.
+pcall(dofile, HOME .. "/.config/hypr/lid.lua")
 -- Optional: hypr-float.lua registers its named window rule before the main
 -- rules below, so app-specific rules still override it per effect.
 pcall(dofile, HOME .. "/.config/hypr/hypr-float.lua")
@@ -244,11 +247,6 @@ hl.bind(mainMod .. " + SHIFT + M", hl.dsp.exec_cmd("monitor-profiles.sh apply"))
 
 -- autostart is optional; toggles login applications in a small menu.
 hl.bind(mainMod .. " + SHIFT + A", hl.dsp.exec_cmd("autostart.sh pick"))
-
--- Lid switch: disable the internal panel only when another monitor is active,
--- otherwise suspend. Opening the lid always restores the internal panel.
-hl.bind("switch:on:Lid Switch", hl.dsp.exec_cmd("lid-handler.sh closed"))
-hl.bind("switch:off:Lid Switch", hl.dsp.exec_cmd("lid-handler.sh open"))
 
 hl.bind(mainMod .. " + V", hl.dsp.exec_cmd("clipboard-menu.sh"))
 hl.bind(mainMod .. " + Escape", hl.dsp.exec_cmd(powermenu))

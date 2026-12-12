@@ -294,7 +294,7 @@ collect_binds "$CONFIG"
 # Optional modules ship their own bind files next to the main config. They are
 # part of the cheatsheet unless --file narrows the source on purpose.
 if [[ -z $FILE_ARG ]]; then
-    for extra in osd recorder emoji nightlight; do
+    for extra in osd recorder emoji nightlight lid; do
         extra_file="${CONFIG%/*}/$extra.lua"
         [[ -r $extra_file ]] && collect_binds "$extra_file"
     done
