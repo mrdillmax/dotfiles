@@ -24,11 +24,22 @@ help:
 	  '  ./install.sh            main menu' \
 	  '  ./install.sh --help     usage and options'
 
+# Shell scripts to lint: every tracked *.sh file plus any file whose FIRST
+# line is a bash/sh/zsh/ksh/dash shebang (extensionless scripts such as the
+# modules' ~/.local/bin tools). First line only and a real shell only, on
+# purpose: `git grep -l` would also match shebang-looking lines buried in
+# code blocks, and carla.desktop's first line is `#!/usr/bin/env xdg-open`.
+# hooks/pre-commit applies the same rule to staged files.
 lint:
-	@git ls-files --cached --others --exclude-standard '*.sh' | xargs -r -n1 bash -n
-	@bash -n hooks/pre-commit
-	@files=$$(git ls-files --cached --others --exclude-standard '*.sh'; printf '%s\n' hooks/pre-commit); \
-	shellcheck -x $$files
+	@scripts=$$(git ls-files --cached --others --exclude-standard | while IFS= read -r f; do \
+	  case $$f in \
+	    *.sh) printf '%s\n' "$$f" ;; \
+	    *) head -n1 "$$f" 2>/dev/null | grep -qE '^#!.*\b(bash|sh|zsh|ksh|dash)\b' && printf '%s\n' "$$f" ;; \
+	  esac; \
+	done); \
+	if [ -n "$$scripts" ]; then \
+	  printf '%s\n' "$$scripts" | xargs -r -n1 bash -n && shellcheck -x $$scripts; \
+	fi
 	@bad=$$(git ls-files --cached --others --exclude-standard '*.md' | \
 	while IFS= read -r f; do \
 	  if [ -n "$$(tail -c1 "$$f")" ]; then printf '%s\n' "$$f"; fi; \

@@ -1309,7 +1309,9 @@ wifi_hardware_present() {
     local root="${WIFI_SYSFS:-/sys/class/net}"
     compgen -G "$root/*/wireless" >/dev/null 2>&1 && return 0
     have nmcli || return 1
-    timeout 5 nmcli -t -f TYPE device 2>/dev/null | grep -qx 'wifi'
+    # Process substitution, not a pipe: under pipefail, grep -q exiting
+    # early kills the producer with SIGPIPE and fails the whole check.
+    grep -qx 'wifi' < <(timeout 5 nmcli -t -f TYPE device 2>/dev/null)
 }
 
 bluetooth_hardware_present() {
@@ -1399,7 +1401,8 @@ bluetooth_connect() {
 
 bluetooth_powered() {
     have bluetoothctl || return 1
-    bluetoothctl show 2>/dev/null | grep -q '^[[:space:]]*Powered: yes'
+    # Process substitution, not a pipe (see wifi_hardware_present).
+    grep -q '^[[:space:]]*Powered: yes' < <(bluetoothctl show 2>/dev/null)
 }
 
 bluetooth_label() {
@@ -1756,6 +1759,11 @@ config_install_cmd() {
     local installer
     [[ -n ${ROOT:-} ]] || return 1
     installer="$ROOT/install.sh"
+    # Display keeps "$USER" literal: run_terminal runs this string through
+    # bash -lc, which expands it at run time. The directive precedes the
+    # whole case because a directive inside case branches is a parse error
+    # (SC1124); it therefore covers every branch.
+    # shellcheck disable=SC2016
     case "$1" in
         Sound)         printf '%s --only-packages --packages pavucontrol --yes' "$installer" ;;
         Wi-Fi)         printf '%s --only-packages --packages networkmanager --yes && sudo systemctl enable --now NetworkManager' "$installer" ;;
@@ -2066,7 +2074,8 @@ package_search_install() {
     if [[ -n $helper ]]; then
         mapfile -t aur < <("$helper" -Ssq -- "$query" 2>/dev/null | head -100)
         for pkg in "${aur[@]}"; do
-            printf '%s\n' "${repo[@]}" | grep -Fxq -- "$pkg" && continue
+            # Process substitution, not a pipe (see wifi_hardware_present).
+            grep -Fxq -- "$pkg" < <(printf '%s\n' "${repo[@]}") && continue
             labels+=("aur/$pkg")
         done
     fi

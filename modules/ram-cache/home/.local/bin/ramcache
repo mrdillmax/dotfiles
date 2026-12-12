@@ -48,7 +48,12 @@ limit_bytes() {
 }
 
 human_bytes() {
-    local bytes="$1" kib=1024 mib=$((kib * 1024)) gib=$((mib * 1024))
+    # Split per dependency: bash expands every argument of a `local` before
+    # any assignment takes effect, so mib and gib must not share a line with
+    # the values they build on.
+    local bytes="$1" kib=1024
+    local mib=$((kib * 1024))
+    local gib=$((mib * 1024))
     if ((bytes >= gib)); then
         awk -v b="$bytes" 'BEGIN { printf "%.1f GiB", b / gib }'
     elif ((bytes >= mib)); then

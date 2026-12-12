@@ -4,7 +4,7 @@
 # Blocks:
 #   * forbidden secret paths (pihole.toml, personal/, keys, rclone.conf, ...)
 #   * high-confidence secret patterns in the staged content
-#   * shellcheck errors in staged *.sh files
+#   * shellcheck errors in staged shell scripts (*.sh or a shell shebang)
 #   * generated matugen output (templates are the source of truth)
 #
 # Warns (asks for confirmation):
@@ -70,6 +70,13 @@ if ! scan_staged_secrets "$REPO_ROOT"; then
 fi
 
 # ----------------------------------------------------------- shellcheck ----
+# A staged file is a shell script when its name ends in .sh or when the FIRST
+# line of the staged content is a bash/sh/zsh/ksh/dash shebang (the same rule
+# as the Makefile's lint target). First line only and a real shell only, on
+# purpose: `git grep -l` would also match shebang-looking lines buried in
+# code blocks, and carla.desktop's first line is `#!/usr/bin/env xdg-open`.
+shell_shebang_re='^#!.*\b(bash|sh|zsh|ksh|dash)\b'
+
 if command -v shellcheck >/dev/null 2>&1; then
     tmpdir="$(mktemp -d)"
     trap 'rm -rf "$tmpdir"' EXIT
@@ -78,7 +85,11 @@ if command -v shellcheck >/dev/null 2>&1; then
     for path in "${staged[@]}"; do
         case "$path" in
             *.sh) ;;
-            *) continue ;;
+            *)
+                first_line=''
+                IFS= read -r first_line < <(git -C "$REPO_ROOT" show ":$path" 2>/dev/null)
+                [[ $first_line =~ $shell_shebang_re ]] || continue
+                ;;
         esac
 
         idx=$((idx + 1))
