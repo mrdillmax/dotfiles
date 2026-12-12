@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Verify gamemode.sh OPTIONS and GAMEMODE_LUA stay in sync.
+# Gamemode: OPTIONS/GAMEMODE_LUA consistency plus the runtime on/off/toggle
+# state machine against a stubbed hyprctl.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -67,6 +68,188 @@ for entry in "${lua[@]}"; do
         fail "GAMEMODE_LUA[$key] has no matching OPTIONS entry"
     fi
 done
+
+# --- behavior: run gamemode.sh against a stubbed hyprctl -------------------
+
+GM="$SCRIPT"
+gm_work="$(mktemp -d)"
+trap 'rm -rf "$gm_work"' EXIT
+
+gm_home="$gm_work/home"
+gm_state="$gm_work/state"
+mkdir -p "$gm_home" "$gm_state" "$gm_work/bin"
+
+# hyprctl stub: getoption answers in the real two-line Hyprland format
+# ("int: N" plus "set: ..."); eval calls are logged one per line.
+# decoration:active_opacity answers 0.9 on the first capture and 0.1 on later
+# ones, simulating the value gamemode itself set: a capture-once regression
+# rewrites the state with 0.1 and the "second on" check goes red.
+cat >"$gm_work/bin/hyprctl" <<'HYPRCTL'
+#!/bin/sh
+[ "$1" = getoption ] || { [ "$1" = eval ] && printf '%s\n' "$2" >>"$HYPRCTL_EVAL_LOG"; exit 0; }
+case "$2" in
+    animations:enabled|decoration:blur:enabled|decoration:shadow:enabled)
+        printf 'int: 1\nset: true\n' ;;
+    decoration:rounding)
+        printf 'int: 4\nset: 4\n' ;;
+    decoration:active_opacity)
+        n=$(( $(cat "$HYPRCTL_OPACITY_N" 2>/dev/null || echo 0) + 1 ))
+        printf '%s\n' "$n" >"$HYPRCTL_OPACITY_N"
+        if [ "$n" -gt 1 ]; then
+            printf 'float: 0.1\nset: 0.1\n'
+        else
+            printf 'float: 0.9\nset: 0.9\n'
+        fi ;;
+    decoration:inactive_opacity)
+        printf 'float: 1\nset: 1\n' ;;
+    *)
+        printf 'no such option\n' ;;
+esac
+HYPRCTL
+chmod +x "$gm_work/bin/hyprctl"
+
+HYPRCTL_EVAL_LOG="$gm_work/eval.log"
+HYPRCTL_OPACITY_N="$gm_work/opacity.n"
+export HYPRCTL_EVAL_LOG HYPRCTL_OPACITY_N
+export PATH="$gm_work/bin:$PATH"
+export HOME="$gm_home" XDG_STATE_HOME="$gm_state"
+export HYPRLAND_INSTANCE_SIGNATURE=fake-session
+
+gm_state_file="$gm_state/dotfiles/gamemode.conf"
+gm_eval_log() { cat "$HYPRCTL_EVAL_LOG" 2>/dev/null; }
+gm_reset() { rm -f "$HYPRCTL_EVAL_LOG"; }
+
+# The three environment variables are exported above; every call below just
+# runs "$GM".
+
+# status without state
+out="$("$GM" status)"
+if grep -q '^gamemode: disabled' <<<"$out"; then
+    pass "status reports disabled without a state file"
+else
+    fail "status without state: $out"
+fi
+
+# on: captures the originals, applies the Lua literals, writes the state file
+gm_reset
+if "$GM" on >"$gm_work/gm.out" 2>&1; then
+    log="$(gm_eval_log)"
+    if [[ -f $gm_state_file ]] &&
+        grep -qF 'hl.config({ animations = { enabled = false } })' <<<"$log" &&
+        grep -qF 'hl.config({ decoration = { blur = { enabled = false } } })' <<<"$log" &&
+        grep -qF 'hl.config({ decoration = { rounding = 0 } })' <<<"$log" &&
+        grep -qF 'active_opacity = 1.0' <<<"$log"; then
+        pass "on captures, writes state and applies the Lua literals"
+    else
+        fail "on did not apply the expected eval calls: $log"
+    fi
+else
+    fail "on exited non-zero: $(cat "$gm_work/gm.out")"
+fi
+captured="$(grep -c $'\t' "$gm_state_file" 2>/dev/null || true)"
+if [[ $captured == 6 ]]; then
+    pass "the state file records all six captured values"
+else
+    fail "state file has $captured value lines, expected 6"
+fi
+
+# on again: the stub now answers 0.1 for active_opacity (the value gamemode
+# itself set); capture-once must keep the first capture (0.9) in the state.
+gm_reset
+"$GM" on >"$gm_work/gm.out" 2>&1
+if grep -q 'already enabled' "$gm_work/gm.out" &&
+    grep -q '^decoration:active_opacity	float:0.9' "$gm_state_file"; then
+    pass "a second on keeps the original captured values"
+else
+    fail "second on overwrote the state: $(grep active_opacity "$gm_state_file")"
+fi
+
+# off: restores the captured originals and removes the state file
+gm_reset
+if "$GM" off >"$gm_work/gm.out" 2>&1; then
+    log="$(gm_eval_log)"
+    if [[ ! -e $gm_state_file ]] &&
+        grep -qF 'hl.config({ animations = { enabled = 1 } })' <<<"$log" &&
+        grep -qF 'rounding = 4' <<<"$log" &&
+        grep -qF 'active_opacity = 0.9' <<<"$log"; then
+        pass "off restores the captured values and clears the state"
+    else
+        fail "off did not restore: $log"
+    fi
+else
+    fail "off exited non-zero: $(cat "$gm_work/gm.out")"
+fi
+
+# off without state is a no-op
+gm_reset
+out="$("$GM" off 2>&1)"
+if [[ -z $(gm_eval_log) ]] && grep -q 'not enabled' <<<"$out"; then
+    pass "off without state does nothing"
+else
+    fail "off without state: $out / $(gm_eval_log)"
+fi
+
+# toggle turns the mode on
+gm_reset
+if "$GM" toggle >"$gm_work/gm.out" 2>&1 &&
+    [[ -f $gm_state_file ]]; then
+    pass "toggle enables gamemode from a clean state"
+else
+    fail "toggle: $(cat "$gm_work/gm.out")"
+fi
+
+# status shows the captured values while enabled
+out="$("$GM" status)"
+if grep -q '^gamemode: enabled' <<<"$out" &&
+    grep -q 'animations:enabled' <<<"$out"; then
+    pass "status lists the captured values while enabled"
+else
+    fail "status while enabled: $out"
+fi
+"$GM" off >/dev/null 2>&1
+
+# --dry-run changes nothing
+gm_reset
+out="$("$GM" on --dry-run 2>&1)"
+if [[ ! -e $gm_state_file ]] && [[ -z $(gm_eval_log) ]] &&
+    grep -q '\[dry-run\]' <<<"$out"; then
+    pass "--dry-run prints the plan and changes nothing"
+else
+    fail "--dry-run leaked changes: state=$([[ -e $gm_state_file ]] && echo yes) eval=$(gm_eval_log)"
+fi
+
+# session guards
+out="$(env -u HYPRLAND_INSTANCE_SIGNATURE "$GM" on 2>&1)"
+rc=$?
+if ((rc == 1)) && grep -q 'not inside a Hyprland session' <<<"$out"; then
+    pass "on refuses outside a Hyprland session"
+else
+    fail "missing-session guard: rc=$rc out=$out"
+fi
+mkdir -p "$gm_work/bin-only-bash"
+ln -sf "$(command -v bash)" "$gm_work/bin-only-bash/bash"
+out="$(env -i HOME="$gm_home" XDG_STATE_HOME="$gm_state" \
+    HYPRLAND_INSTANCE_SIGNATURE=fake-session \
+    PATH="$gm_work/bin-only-bash" "$GM" on 2>&1)"
+rc=$?
+if ((rc == 1)) && grep -q 'hyprctl is not installed' <<<"$out"; then
+    pass "on refuses without hyprctl"
+else
+    fail "missing-hyprctl guard: rc=$rc out=$out"
+fi
+
+# a corrupt stored value aborts instead of applying garbage
+printf '# comment\nanimations:enabled\tbool:maybe\n' >"$gm_state_file"
+gm_reset
+out="$("$GM" off 2>&1)"
+rc=$?
+if ((rc == 1)) && grep -q 'invalid stored value' <<<"$out" &&
+    [[ -z $(gm_eval_log) ]]; then
+    pass "off refuses a corrupt stored value"
+else
+    fail "corrupt state guard: rc=$rc out=$out eval=$(gm_eval_log)"
+fi
+rm -f "$gm_state_file"
 
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))

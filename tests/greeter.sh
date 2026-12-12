@@ -67,5 +67,41 @@ LUA
     fi
 fi
 
+# autostart must wait for the greeter: while the marker is up, no entry may
+# start; removing the marker releases the queue. (The old verbatim greps for
+# this wiring were removed by 054; this is the behavior check.)
+AUTOSTART="$ROOT/modules/autostart/home/.local/bin/autostart.sh"
+autostart_home="$work/autostart-home"
+mkdir -p "$autostart_home/.local/state/dotfiles" "$work/config/hypr"
+cp "$ROOT/modules/greeter/home/.config/hypr/greeter.lua" "$work/config/hypr/greeter.lua"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/uwsm.args"\n' "$work" >"$work/bin/uwsm"
+printf '#!/bin/sh\nexit 0\n' >"$work/bin/waybar"
+chmod +x "$work/bin/uwsm" "$work/bin/waybar"
+printf '1\twaybar\tuwsm app -- waybar\n' >"$autostart_home/.local/state/dotfiles/autostart.tsv"
+
+rm -f "$work/uwsm.args"
+: >"$marker"
+timeout 15 env HOME="$autostart_home" XDG_STATE_HOME="$autostart_home/.local/state" \
+    "$AUTOSTART" run >"$work/autostart.out" 2>&1 &
+autostart_pid=$!
+sleep 1
+if [[ ! -e $work/uwsm.args ]] && kill -0 "$autostart_pid" 2>/dev/null; then
+    pass "autostart waits while the greeter marker is up"
+else
+    fail "autostart started entries behind the greeter marker"
+fi
+rm -f "$marker"
+released=""
+for _ in {1..50}; do
+    [[ -e $work/uwsm.args ]] && { released=1; break; }
+    sleep 0.1
+done
+if [[ -n $released ]] && grep -q 'waybar' "$work/uwsm.args"; then
+    pass "removing the marker releases autostart"
+else
+    fail "autostart stayed blocked after unlock: $(cat "$work/uwsm.args" 2>/dev/null)"
+fi
+wait "$autostart_pid" 2>/dev/null
+
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))
