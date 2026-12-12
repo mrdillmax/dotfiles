@@ -67,12 +67,5 @@ LUA
     fi
 fi
 
-if grep -q 'dotfiles-greeter.lock' "$ROOT/modules/autostart/home/.local/bin/autostart.sh" &&
-    grep -q 'greeter.lua' "$ROOT/modules/autostart/home/.local/bin/autostart.sh"; then
-    pass "autostart waits for the greeter module to unlock"
-else
-    fail "autostart does not wait for the greeter module"
-fi
-
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))

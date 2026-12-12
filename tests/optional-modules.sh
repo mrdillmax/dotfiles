@@ -61,13 +61,7 @@ if luac -p "$osd/home/.config/hypr/osd.lua" 2>/dev/null; then
 else
     fail "osd.lua does not compile"
 fi
-for key in XF86AudioRaiseVolume XF86AudioMute XF86MonBrightnessUp; do
-    if grep -q "$key" "$osd/home/.config/hypr/osd.lua"; then
-        pass "osd binds $key"
-    else
-        fail "osd does not bind $key"
-    fi
-done
+# The binds osd registers are asserted at runtime by lua-binds.sh.
 unit="$osd/home/.config/systemd/user/swayosd-server.service"
 if grep -q 'ExecStart=/usr/bin/swayosd-server' "$unit" &&
     grep -q 'After=graphical-session.target' "$unit" &&
@@ -129,12 +123,12 @@ if [[ -x $recorder/home/.local/bin/record.sh ]] &&
 else
     fail "recorder module is incomplete"
 fi
-if luac -p "$recorder/home/.config/hypr/recorder.lua" 2>/dev/null &&
-    grep -q 'ALT + R' "$recorder/home/.config/hypr/recorder.lua"; then
-    pass "recorder.lua binds SUPER+ALT+R"
+if luac -p "$recorder/home/.config/hypr/recorder.lua" 2>/dev/null; then
+    pass "recorder.lua compiles"
 else
-    fail "recorder.lua is missing its bind"
+    fail "recorder.lua does not compile"
 fi
+# lua-binds.sh asserts the SUPER+ALT+R bind at runtime.
 if awk -F'\t' '$1 == "wf-recorder" && $4 == "no" {found=1} END{exit !found}' "$ROOT/packages/catalog.tsv"; then
     pass "wf-recorder is an opt-in catalog row"
 else
@@ -147,13 +141,12 @@ if [[ -r $emoji/module.conf ]] && grep -qx 'OPTIONAL=1' "$emoji/module.conf"; th
 else
     fail "emoji module missing or required"
 fi
-if luac -p "$emoji/home/.config/hypr/emoji.lua" 2>/dev/null &&
-    grep -q 'rofimoji --action type' "$emoji/home/.config/hypr/emoji.lua" &&
-    grep -q 'period' "$emoji/home/.config/hypr/emoji.lua"; then
-    pass "emoji.lua binds the picker"
+if luac -p "$emoji/home/.config/hypr/emoji.lua" 2>/dev/null; then
+    pass "emoji.lua compiles"
 else
-    fail "emoji.lua is missing its bind"
+    fail "emoji.lua does not compile"
 fi
+# lua-binds.sh asserts the picker bind and its rofimoji command at runtime.
 if awk -F'\t' '$1 == "rofimoji" && $4 == "no" {found=1} END{exit !found}' "$ROOT/packages/catalog.tsv"; then
     pass "rofimoji is an opt-in catalog row"
 else
@@ -183,17 +176,13 @@ if [[ -x $hyprfloat/home/.local/bin/hypr-float.sh ]] &&
 else
     fail "hypr-float module is incomplete"
 fi
-if luac -p "$hyprfloat/home/.config/hypr/hypr-float.lua" 2>/dev/null &&
-    grep -q 'hypr-float-all' "$hyprfloat/home/.config/hypr/hypr-float.lua"; then
-    pass "hypr-float.lua compiles and registers its named rule"
+if luac -p "$hyprfloat/home/.config/hypr/hypr-float.lua" 2>/dev/null; then
+    pass "hypr-float.lua compiles"
 else
-    fail "hypr-float.lua is missing or malformed"
+    fail "hypr-float.lua does not compile"
 fi
-if grep -q 'hypr-float.lua' "$ROOT/modules/hypr/home/.config/hypr/hyprland.lua"; then
-    pass "hyprland.lua loads hypr-float.lua"
-else
-    fail "hyprland.lua does not load hypr-float.lua"
-fi
+# lua-binds.sh asserts the hypr-float-all rule; hypr-float.sh asserts
+# hyprland.lua loads the file before the window rules.
 if grep -Eq '\| .*hypr-float.* \| .*\(optional\)' "$ROOT/docs/modules.md"; then
     pass "docs/modules.md marks hypr-float optional"
 else

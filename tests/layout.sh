@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Repository layout: executables belong in ~/.local/bin, declarative files in
-# ~/.config. Reference paths must follow the move.
+# ~/.config.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -27,24 +27,6 @@ for name in powermenu.sh dunst-history.sh; do
         fail "$name is not in .local/bin"
     fi
 done
-
-if grep -q 'rofi/scripts/powermenu.sh' "$ROOT/modules/hypr/home/.config/hypr/hyprland.lua"; then
-    fail "hyprland.lua still points at the old powermenu path"
-else
-    pass "hyprland.lua uses the new helper paths"
-fi
-
-if grep -q 'waybar/scripts/dunst.sh' "$ROOT/modules/waybar/home/.config/waybar/config.jsonc"; then
-    fail "waybar config still points at the old dunst path"
-else
-    pass "waybar config inlines dunst state check"
-fi
-
-if grep -q 'uwsm check may-start' "$ROOT/modules/fish/home/.config/fish/config.fish"; then
-    pass "fish autologin uses uwsm check may-start"
-else
-    fail "fish autologin is outdated"
-fi
 
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))

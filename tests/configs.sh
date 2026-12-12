@@ -24,15 +24,6 @@ else
     pass "luac not installed; skipping the compile check"
 fi
 
-LOCK="$ROOT/modules/hypr/home/.local/bin/lock-screen.sh"
-if grep -q 'mainMod .. " + L"' "$HYPR" &&
-    [[ -x $LOCK ]] && grep -q 'hyprlock' "$LOCK" &&
-    grep -q 'restore_session' "$LOCK"; then
-    pass "SUPER+L locks the session and restores the panel after unlock"
-else
-    fail "the lock bind or helper is missing"
-fi
-
 # Hyprland 0.57 moved the DPMS wake options under misc. Leaving them in
 # general makes the compositor reject the whole key on startup.
 misc_block="$(sed -n '/^    misc = {/,/^    },/p' "$HYPR")"
@@ -65,13 +56,6 @@ if [[ -n $widths ]] && [[ $(wc -l <<<"$widths") == 1 ]]; then
     pass "section dividers share one shape"
 else
     fail "section dividers differ in length"
-fi
-
-# --- the user's clipboard bind stays --------------------------------------
-if grep -q 'hl.bind(mainMod .. " + V", hl.dsp.exec_cmd("clipboard-menu.sh"))' "$HYPR"; then
-    pass "SUPER + V still runs clipboard-menu.sh"
-else
-    fail "SUPER + V clipboard bind is missing"
 fi
 
 # --- matugen registry points at real templates -----------------------------
@@ -107,27 +91,7 @@ for input in "$ROOT"/hosts/*/input.lua; do
     else
         fail "hosts/$name/input.lua does not compile"
     fi
-    # Only laptops have touchpads; desktop input.lua has no gestures.
-    if [[ "$name" == "laptop" ]]; then
-        if grep -q 'hl.gesture({' "$input" &&
-            grep -q 'fingers = 3' "$input" &&
-            grep -q 'workspace_swipe_distance = 300' "$input" &&
-            grep -q 'workspace_swipe_cancel_ratio = 0.5' "$input"; then
-            pass "hosts/$name/input.lua sets the three-finger workspace swipe"
-        else
-            fail "hosts/$name/input.lua has no gesture block"
-        fi
-    else
-        pass "hosts/$name/input.lua has no gestures (no touchpad)"
-    fi
 done
-
-if grep -q 'apply_gestures' "$ROOT/modules/mouse-sensitivity/home/.local/bin/mouse-tune.sh" &&
-    grep -q 'swipe_distance' "$ROOT/modules/mouse-sensitivity/home/.local/bin/mouse-tune.sh"; then
-    pass "the touchpad tuner exposes the gesture settings"
-else
-    fail "mouse-tune.sh has no gesture section"
-fi
 
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))

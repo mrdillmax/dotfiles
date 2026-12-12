@@ -25,7 +25,7 @@ local binds, cmds = {}, {}
 hl = {
     bind = function(key) binds[#binds + 1] = key end,
     exec_cmd = function(cmd) cmds[#cmds + 1] = cmd end,
-    dsp = { exec_cmd = function(cmd) return cmd end },
+    dsp = { exec_cmd = function(cmd) cmds[#cmds + 1] = cmd return cmd end },
     window_rule = function(t)
         print("RULE\t" .. tostring(t.name))
         return {}
@@ -80,9 +80,12 @@ reject() {
 }
 
 check "emoji.lua" "$ROOT/modules/emoji/home/.config/hypr/emoji.lua" $'BIND\tSUPER + period'
+check "emoji.lua command" "$ROOT/modules/emoji/home/.config/hypr/emoji.lua" $'CMD\trofimoji --action type'
 check "recorder.lua" "$ROOT/modules/recorder/home/.config/hypr/recorder.lua" $'BIND\tSUPER + ALT + R'
 check "hypr-float.lua" "$ROOT/modules/hypr-float/home/.config/hypr/hypr-float.lua" $'RULE\thypr-float-all'
 check "osd.lua" "$ROOT/modules/osd/home/.config/hypr/osd.lua" $'BIND\tXF86AudioRaiseVolume'
+check "osd.lua mute" "$ROOT/modules/osd/home/.config/hypr/osd.lua" $'BIND\tXF86AudioMute'
+check "osd.lua brightness" "$ROOT/modules/osd/home/.config/hypr/osd.lua" $'BIND\tXF86MonBrightnessUp'
 # Starting hyprsunset here raced nightlight.sh restore and could leave two
 # daemons on the same IPC socket; the helper owns the daemon lifecycle.
 reject "nightlight.lua daemon" "$ROOT/modules/nightlight/home/.config/hypr/nightlight.lua" $'CMD\thyprsunset'
@@ -91,6 +94,7 @@ check "nightlight.lua watch" "$ROOT/modules/nightlight/home/.config/hypr/nightli
 check "input.lua" "$ROOT/hosts/laptop/input.lua" $'GESTURE\t3\thorizontal\tworkspace'
 check "input.lua window move" "$ROOT/hosts/laptop/input.lua" $'GESTURE\t4\thorizontal\ttable'
 check "input.lua distance" "$ROOT/hosts/laptop/input.lua" $'CONFIG\tworkspace_swipe_distance\t300'
+check "input.lua cancel ratio" "$ROOT/hosts/laptop/input.lua" $'CONFIG\tworkspace_swipe_cancel_ratio\t0.5'
 
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))

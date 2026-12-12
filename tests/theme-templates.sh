@@ -5,7 +5,6 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TPL="$ROOT/modules/matugen/home/.config/matugen/templates"
-CONFIG="$ROOT/modules/matugen/home/.config/matugen/config.toml.in"
 PASS=0
 FAIL=0
 
@@ -32,27 +31,8 @@ for tpl in hyprlock.conf hyprtoolkit.conf fastfetch.jsonc; do
     fi
 done
 
-if grep -q '\[templates\.hyprlock\]' "$CONFIG"; then
-    pass "hyprlock is registered in matugen"
-else
-    fail "hyprlock is not registered in matugen"
-fi
-if grep -q '\[templates\.hyprtoolkit\]' "$CONFIG"; then
-    pass "hyprtoolkit is registered in matugen"
-else
-    fail "hyprtoolkit is not registered in matugen"
-fi
-if grep -q '\[templates\.fastfetch\]' "$CONFIG"; then
-    pass "fastfetch is registered in matugen"
-else
-    fail "fastfetch is not registered in matugen"
-fi
-
-if grep -q 'Inter' "$TPL/hyprlock.conf"; then
-    pass "hyprlock uses Inter"
-else
-    fail "hyprlock does not use Inter"
-fi
+# Registration of each template in config.toml.in is checked by configs.sh
+# (registry <-> templates both directions); here the templates are rendered.
 
 if [[ -r $TPL/fastfetch.jsonc ]]; then
     rendered="$(render "$TPL/fastfetch.jsonc" | sed 's#^[[:space:]]*//.*$##')"

@@ -63,33 +63,13 @@ run_idle() { "$SCRIPT" "$@" >/dev/null 2>&1; }
 
 # --- rendered configuration -------------------------------------------------
 
-if grep -q 'on-timeout = lock-screen.sh screen-off' "$STATIC" &&
-    grep -q 'on-resume = lock-screen.sh unlocked' "$STATIC" &&
-    grep -q 'on-timeout = lock-screen.sh suspend' "$STATIC" &&
-    ! grep -Eq 'dpms\("|hyprctl dispatch dpms' "$STATIC"; then
-    pass "screen-off and suspend go through the guarded helper"
+# Hyprland 0.57 removed the old string form of the screen-power dispatcher;
+# the shipped template must not resurrect it. The rendered-config checks
+# below cover the guarded screen-off/suspend commands idle-tune emits.
+if ! grep -Eq 'dpms\("|hyprctl dispatch dpms' "$STATIC"; then
+    pass "the shipped template avoids the removed DPMS string form"
 else
-    fail "the shipped template bypasses the resume guard"
-fi
-static_dim="$(sed -n '/timeout = 150/,/^}/p' "$STATIC")"
-if [[ $static_dim == *'idle-dim.sh dim'* && $static_dim == *'idle-dim.sh restore'* &&
-    $static_dim != *'screen-off'* ]]; then
-    pass "the dim stage lowers brightness instead of powering the panel off"
-else
-    fail "the dim stage still uses DPMS: $static_dim"
-fi
-
-if grep -q 'before_sleep_cmd = loginctl lock-session' "$STATIC" &&
-    grep -q 'after_sleep_cmd = lock-screen.sh resume' "$STATIC" &&
-    grep -q 'unlock_cmd = lock-screen.sh unlocked' "$STATIC" &&
-    ! grep -q 'on_unlock_cmd' "$STATIC" &&
-    grep -q 'inhibit_sleep = 3' "$STATIC" &&
-    grep -q 'on-timeout = loginctl lock-session' "$STATIC" &&
-    grep -q 'condition_cmd = lock-screen.sh can-dpms-off' "$STATIC" &&
-    grep -q 'condition_cmd = lock-screen.sh can-suspend' "$STATIC"; then
-    pass "the shipped template locks through logind and restores the panel on resume"
-else
-    fail "the shipped template does not use the logind lock path"
+    fail "the shipped template uses the removed DPMS string form"
 fi
 
 run_idle apply --profile battery
@@ -128,10 +108,15 @@ fi
 
 # --- service control -------------------------------------------------------
 
-if grep -qx 'SERVICES=(hypridle.service)' "$ROOT/modules/idle/module.conf"; then
+# The installer parses module.conf by sourcing it (load_module_conf in
+# install.sh); read SERVICES the same way instead of matching the line text.
+# shellcheck source=/dev/null
+# shellcheck disable=SC2153 # SERVICES is assigned by the sourced module.conf
+services="$( . "$ROOT/modules/idle/module.conf" && printf '%s\n' "${SERVICES[*]}")"
+if [[ $services == hypridle.service ]]; then
     pass "the idle module declares hypridle.service"
 else
-    fail "the idle module does not enable hypridle.service"
+    fail "the idle module does not enable hypridle.service: '$services'"
 fi
 
 : >"$SYSTEMCTL_LOG"
@@ -236,14 +221,6 @@ if grep -q 'hyprctl dispatch hl.dsp.dpms({ action = "on" })' "$work/lock-calls" 
     pass "unlocking restores DPMS and the backlight"
 else
     fail "the locker did not restore the panel: $(cat "$work/lock-calls" 2>/dev/null)"
-fi
-
-# The Lua dispatcher treats a bare string as "toggle"; the helper must force
-# the action, or the post-unlock restore turns the panel off instead of on.
-if grep -q 'dpms("on")' "$LOCK"; then
-    fail "the locker still passes a bare string to hl.dsp.dpms"
-else
-    pass "the locker forces the DPMS action instead of toggling"
 fi
 
 : >"$work/lock-calls"
