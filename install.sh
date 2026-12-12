@@ -6,7 +6,9 @@
 #   * --dry-run prints actions without touching anything
 #   * /etc files are installed only after an explicit confirmation, one at a time
 #   * grub/mkinitcpio/autologin always need an explicit confirmation
-#   * no service is restarted and no bootloader/initramfs is regenerated
+#   * services are enabled or restarted only after an explicit confirmation
+#   * GRUB and the initramfs are regenerated only when their files were
+#     confirmed
 set -euo pipefail
 # Without this, a failing command that is not tested by an if/while quietly
 # ends the installer: the user sees the banner and the prompt, no reason.
@@ -25,7 +27,7 @@ export DOTFILES_DIR
 DRY_RUN=0
 ASSUME_YES=0
 VERBOSE=0
-# Internal state read by the lib functions; the CLI no longer exposes these.
+# Internal state read by the lib functions; the CLI sets none of these.
 DO_SYSTEM=0
 FORCE=0
 REMOVE_PACKAGES=0

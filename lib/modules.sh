@@ -5,9 +5,9 @@
 _DOTFILES_MODULES_LIB=1
 
 # Fill MODULES with the modules to install. An explicit MODULES_ARG narrows
-# the list to the requested names; without it every module is included. OPTIONAL no longer
-# excludes a module — the control center toggles features instead (task 105) —
-# and the workspace variants install unconditionally: which one runs is
+# the list to the requested names; without it every module is included.
+# OPTIONAL=1 marks a feature the control center can toggle; it never excludes
+# a module. The workspace variants install unconditionally: which one runs is
 # decided at runtime by the plugin symlink, not at install time.
 select_modules() {
     MODULES=()

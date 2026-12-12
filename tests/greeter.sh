@@ -68,8 +68,7 @@ LUA
 fi
 
 # autostart must wait for the greeter: while the marker is up, no entry may
-# start; removing the marker releases the queue. (The old verbatim greps for
-# this wiring were removed by 054; this is the behavior check.)
+# start; removing the marker releases the queue.
 AUTOSTART="$ROOT/modules/autostart/home/.local/bin/autostart.sh"
 autostart_home="$work/autostart-home"
 mkdir -p "$autostart_home/.local/state/dotfiles" "$work/config/hypr"

@@ -1,6 +1,7 @@
 # shellcheck shell=bash
-# Opt-in installation of /etc files. Never runs grub-mkconfig, mkinitcpio or
-# restarts services; it only writes files after an explicit confirmation.
+# Opt-in installation of /etc files. Every file is confirmed individually;
+# the run then enables the selected services and regenerates GRUB and the
+# initramfs when their files were installed.
 [[ -n ${_DOTFILES_SYSTEM:-} ]] && return 0
 _DOTFILES_SYSTEM=1
 
@@ -210,6 +211,9 @@ render_system_placeholders() {
     printf '%s\n' "$tmp"
 }
 
+# Build the merged pacman.conf: turn Color, ILoveCandy and ParallelDownloads
+# on inside [options] (adding them when missing) and make sure [multilib] is
+# enabled with its Include line. Everything else passes through untouched.
 pacman_proposal() {
     local target="$1" nproc="$2"
     awk -v n="$nproc" '

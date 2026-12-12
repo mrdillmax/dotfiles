@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Optional modules install like every other module; the OPTIONAL=1 marker
-# documents the features the control center can toggle (task 105).
+# documents the features the control center can toggle.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

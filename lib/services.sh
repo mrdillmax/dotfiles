@@ -13,7 +13,8 @@ user_unit_exists() {
 }
 
 # Interactive runs offer a checklist. A non-interactive run enables only the
-# modules named on the command line, so --all never starts new daemons.
+# services of the modules named in MODULES_ARG; without it, selection is
+# skipped and no daemon starts.
 enable_services() {
     local name conf service line labels=() picked=() explicit=0
 

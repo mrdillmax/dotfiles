@@ -1,3 +1,2 @@
-# CPU frequency governor. Installed only with: ./install.sh (menu: System
-# configuration -> cpupower)
+# CPU frequency governor, installed as /etc/default/cpupower.
 governor='performance'

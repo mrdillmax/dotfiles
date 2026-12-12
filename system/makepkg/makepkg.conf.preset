@@ -1,3 +1,4 @@
-# Documentation-only preset. install.sh merges this single line after showing
-# a diff and creating a backup. @NPROC@ is replaced with nproc.
+# Documents what merge_makepkg_conf in lib/system.sh writes into
+# /etc/makepkg.conf: the MAKEFLAGS line. The installer never reads this file;
+# @NPROC@ stands for nproc.
 MAKEFLAGS="-j@NPROC@"

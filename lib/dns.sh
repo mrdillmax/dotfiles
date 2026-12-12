@@ -1,5 +1,6 @@
 # shellcheck shell=bash
-# Read-only DNS chain checks shared by --system, --dns-check and tests.
+# Read-only DNS chain checks shared by the system stage, scripts/dns-check.sh
+# and the tests.
 #
 # The expected chain is:
 #   /etc/resolv.conf -> 127.0.0.1:53 (Pi-hole) -> 127.0.0.1:5335 (unbound)

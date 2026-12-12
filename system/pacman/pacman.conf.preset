@@ -1,5 +1,6 @@
-# Documentation-only preset. install.sh merges exactly these settings into
-# /etc/pacman.conf after showing a diff and creating a backup.
+# Documents what merge_pacman_conf in lib/system.sh writes into
+# /etc/pacman.conf: Color, ILoveCandy, ParallelDownloads and the [multilib]
+# section. The installer never reads this file; @NPROC@ stands for nproc.
 Color
 ILoveCandy
 ParallelDownloads = @NPROC@

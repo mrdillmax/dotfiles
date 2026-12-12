@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# select_modules installs every module: OPTIONAL=1 no longer excludes one,
+# select_modules installs every module: OPTIONAL=1 does not exclude one,
 # the workspace variants install unconditionally, and only hardware that
 # cannot run a module skips it (lid on desktop, battery without BAT*).
 set -uo pipefail
@@ -84,7 +84,7 @@ run_select laptop
 expect_has lid yes "lid installs on a laptop"
 expect_has ram-cache yes "ram-cache installs on a laptop too"
 
-# --- --modules narrows the list ----------------------------------------------------
+# --- MODULES_ARG narrows the list ---------------------------------------------------
 run_select laptop 'alpha,beta'
 if [[ ${MODULES[*]:-} == "alpha beta" ]]; then
     pass "--modules installs exactly the requested modules"

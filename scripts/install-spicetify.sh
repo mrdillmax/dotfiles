@@ -126,8 +126,6 @@ verify_archive() {
         else
             # Manifest lines are "<sha256>  <filename>"; match the filename
             # field exactly so a longer name sharing our prefix cannot win.
-            # Manifest lines are "<sha256>  <filename>"; match the filename
-            # field exactly so a longer name sharing our prefix cannot win.
             expected="$(awk -v n="$name" '$2 == n { print $1; exit }' "$sumfile")"
         fi
         rm -f -- "$sumfile"
