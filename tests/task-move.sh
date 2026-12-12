@@ -258,6 +258,132 @@ else
 fi
 teardown
 
+# --- blank lines inside a meta value are kept as-is -----------------------------
+# Regression for the silent loss (task 124): a blank line inside a meta value
+# used to end the continuation parse and every line after it was dropped
+# without error. Agents hand-edit task files, so paragraph breaks inside
+# values are real; the merge must re-emit them as-is.
+setup
+printf '# Task Blank\nBody line.\n\n---\ndate: 2020-01-01\nnotes: first\n  para\n\n  second paragraph\n' \
+    > "$PERSONAL/todo/005-blank.md"
+if move unverified --title "Task Blank" --commit deadbee \
+        --files "b.sh" --check "c" --notes "n"; then
+    pass "move with a blank line inside notes exits 0"
+else
+    fail "move with a blank line inside notes exited non-zero"
+fi
+blank="$PERSONAL/unverified/005-blank.md"
+if grep -qxF 'Body line.' "$blank" \
+    && grep -qxF '  para' "$blank" \
+    && grep -qxF '  second paragraph' "$blank"; then
+    pass "every line of a value with a blank line survives"
+else
+    fail "lines after a blank line inside a value were dropped"
+fi
+para_line="$(grep -n -x '  para' "$blank" | cut -d: -f1)"
+next1="$(sed -n "$((para_line + 1))p" "$blank")"
+next2="$(sed -n "$((para_line + 2))p" "$blank")"
+next3="$(sed -n "$((para_line + 3))p" "$blank")"
+if [[ -z $next1 ]] && [[ $next2 == "  second paragraph" ]] \
+    && [[ $next3 == "  n" ]]; then
+    pass "the blank line stays inside the value and the note appends after it"
+else
+    fail "order around the blank line broke: [${next1}|${next2}|${next3}]"
+fi
+teardown
+
+# --- regression from a copy of 115: a long value with paragraph breaks ---------
+# Mirrors the structure of the real task file that triggered the fix: a notes
+# value with two blank-line paragraph breaks and a long indented block after
+# them. The structure is mirrored, the personal text is not copied (personal/
+# is git-ignored and the suite must run on a fresh clone).
+setup
+cat > "$PERSONAL/todo/005-mirror.md" <<'EOF'
+# Task Mirror
+Body line of the mirror fixture.
+
+- [ ] sub one
+
+---
+date: 2020-01-01
+notes: Split out of another task. The first paragraph spans
+  two indented lines and ends here.
+
+  FINDINGS (2026-12-11, mechanism research, pre-implementation):
+
+  - DEAD END, verified against the source of both versions:
+    the theme variable is NOT a list. The value is appended to
+    the plugin names as ONE element and passed verbatim, so a
+    comma-separated list would find nothing and fall through
+    to the default palette. It would also break the currently
+    working path of the other version, so do not try it.
+    The nested continuation line at four spaces stays part of
+    this bullet.
+  - Per-process overrides that DO exist: the environment
+    variable and the command-line argument. Both are
+    per-process only; no global per-version routing mechanism
+    was found, and that is the open design question here.
+  - Sandbox gotcha: the stub home has no plugin configs, so
+    live-config checks are not evidence of a gap. Verify
+    mechanism claims against the source or the live session,
+    not against sandbox runs.
+EOF
+cp "$PERSONAL/todo/005-mirror.md" "$TMP/mirror.orig"
+if move unverified --title "Task Mirror" --commit beef000 \
+        --files "m.sh" --check "run the mirror" --notes "appended note"; then
+    pass "move of a value with paragraph breaks exits 0"
+else
+    fail "move of a value with paragraph breaks exited non-zero"
+fi
+mirror="$PERSONAL/unverified/005-mirror.md"
+missing=0
+while IFS= read -r line; do
+    [[ -z $line || $line == "date: 2020-01-01" ]] && continue
+    grep -qxF -- "$line" "$mirror" || missing=$((missing + 1))
+done < "$TMP/mirror.orig"
+if (( missing == 0 )); then
+    pass "no line of the original value is dropped"
+else
+    fail "$missing lines of the original value were dropped"
+fi
+metablank="$(sed -n '/^---$/,$p' "$mirror" | grep -c '^$')"
+if [[ $metablank == 2 ]]; then
+    pass "the paragraph breaks inside the value are kept"
+else
+    fail "paragraph breaks inside the value changed: $metablank blank lines in the meta block"
+fi
+last_line="$(grep -n -x '    not against sandbox runs.' "$mirror" | cut -d: -f1)"
+new_line="$(grep -n -x '  appended note' "$mirror" | cut -d: -f1)"
+if [[ -n $last_line ]] && [[ -n $new_line ]] && (( new_line > last_line )); then
+    pass "the appended note continues the value after its last line"
+else
+    fail "the appended note is not after the last value line"
+fi
+if grep -qxF -- '- [ ] sub one' "$mirror"; then
+    pass "the body of the mirrored task is kept"
+else
+    fail "the body was lost"
+fi
+teardown
+
+# --- blank lines survive in keys other than notes -------------------------------
+setup
+printf '# Task Epsilon\n\n---\ndate: 2020-01-01\ncheck:\n  1. first item\n\n  2. second item\n' \
+    > "$PERSONAL/unverified/005-epsilon.md"
+if move blocked --title "Task Epsilon"; then
+    pass "move that keeps a multi-line check exits 0"
+else
+    fail "move that keeps a multi-line check exited non-zero"
+fi
+epsilon="$PERSONAL/blocked/005-epsilon.md"
+if grep -qxF '  1. first item' "$epsilon" \
+    && grep -qxF '  2. second item' "$epsilon"; then
+    pass "a blank line inside a kept value does not drop its continuations"
+else
+    fail "continuations after a blank line inside a kept value were dropped"
+fi
+teardown
+
 # --- refuses: the same title in the target and another folder -------------------
 setup
 cp "$PERSONAL/unverified/003-gamma.md" "$PERSONAL/todo/097-gamma-copy.md"

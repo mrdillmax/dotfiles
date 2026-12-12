@@ -26,8 +26,10 @@ META_KEYS='date|commit|files|check|done|notes'
 bad=0
 
 # A "---" line whose first non-empty line is a meta key opens a meta block;
-# everything after it must then be meta keys or indented continuations to the
-# end of the file. Text after a meta block (hand-appended, or a second block)
+# everything after it must then be blank lines, meta keys or indented
+# continuations to the end of the file. Blank lines are valid anywhere in
+# the block; task-move.sh re-emits the ones that follow a key line as-is
+# (task 124). Text after a meta block (hand-appended, or a second block)
 # makes task-move.sh miss it and append a duplicate, so it is a violation.
 meta_violation() { # $1=path; prints the violation, empty when the file is fine
     awk -v keys="$META_KEYS" '

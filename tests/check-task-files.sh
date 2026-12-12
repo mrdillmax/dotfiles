@@ -113,6 +113,28 @@ else
 fi
 teardown
 
+# --- blank lines inside a meta value are valid ----------------------------------
+# task-move.sh keeps blank lines inside a value as-is (task 124); the
+# validator must accept the same shape, so the two readers agree.
+setup
+cat > "$PERSONAL/unverified/006-zeta.md" <<'EOF'
+# Task Zeta
+Body.
+
+---
+date: 2020-01-01
+notes: first paragraph
+
+  second paragraph after the blank line
+EOF
+check
+if ((RC == 0)); then
+    pass "blank line inside a meta value accepted"
+else
+    fail "blank line inside a meta value rejected (rc=$RC, out=$OUT)"
+fi
+teardown
+
 # --- meta keys out of the canonical order ------------------------------------------
 setup
 cat > "$PERSONAL/doing/005-epsilon.md" <<'EOF'

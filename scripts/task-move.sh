@@ -125,8 +125,11 @@ dest="$PERSONAL/$target/$(basename "$src")"
 # docs/agents/task-files.md (date, commit, files, check, done, notes), set
 # keys take the new value, notes appends. A file without a meta block gets
 # one. The meta block is the trailing "---" whose following lines are all
-# meta keys or indented continuations (a "---" rule inside the body does not
-# count); everything else in the file is body and stays untouched.
+# blank, meta keys or indented continuations (a "---" rule inside the body
+# does not count), and it runs to the end of the file; everything else is
+# body and stays untouched. A value spans from its key line to the next key
+# line and includes blank lines: agents hand-edit task files, so paragraph
+# breaks inside a value are real and are re-emitted as-is (task 124).
 meta_entry() { # $1=key $2=value (value may span lines)
     local key="$1" value="$2" rest
     printf '%s: %s\n' "$key" "${value%%$'\n'*}"
@@ -204,7 +207,11 @@ awk -v sets="$sets_file" -v mstart="$meta_start" -v keys="$META_KEYS" '
                 key = substr(line, 1, index(line, ":") - 1)
                 have[key] = line
                 cur = key
-            } else if (cur != "" && line ~ /^[[:space:]]/) {
+            } else if (cur != "" && (line ~ /^[[:space:]]/ || line ~ /^[[:space:]]*$/)) {
+                # A continuation or a blank line belongs to the value of the
+                # key line above it. Blank lines only stay inside a value
+                # (task 124): a blank line before the first key line belongs
+                # to no value and is not re-emitted.
                 have[cur] = have[cur] "\n" line
             } else {
                 cur = ""
