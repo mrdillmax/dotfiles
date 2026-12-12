@@ -5,6 +5,7 @@
 #   * forbidden secret paths (pihole.toml, personal/, keys, rclone.conf, ...)
 #   * high-confidence secret patterns in the staged content
 #   * shellcheck errors in staged shell scripts (*.sh or a shell shebang)
+#   * staged text files without a final newline (the tests/style.sh rule)
 #   * generated matugen output (templates are the source of truth)
 #
 # Warns (asks for confirmation):
@@ -68,6 +69,23 @@ done
 if ! scan_staged_secrets "$REPO_ROOT"; then
     block "secret patterns found in the staged content (see matches above)"
 fi
+
+# ------------------------------------------------------- final newline ----
+# The tests/style.sh rule, applied to the staged blob instead of the working
+# tree: a file fixed on disk but not staged yet must still be blocked. The
+# blob goes through a temp file because a pipe would lose the trailing-byte
+# check (grep -q under pipefail dies with SIGPIPE) and command substitution
+# strips trailing newlines. grep -I skips binary files and an empty blob has
+# no last line, matching tests/style.sh.
+for path in "${staged[@]}"; do
+    blob="$(mktemp)"
+    if git -C "$REPO_ROOT" show ":$path" >"$blob" 2>/dev/null \
+            && grep -qI . "$blob" \
+            && [[ -n $(tail -c1 "$blob") ]]; then
+        block "missing final newline: $path"
+    fi
+    rm -f "$blob"
+done
 
 # ----------------------------------------------------------- shellcheck ----
 # A staged file is a shell script when its name ends in .sh or when the FIRST
