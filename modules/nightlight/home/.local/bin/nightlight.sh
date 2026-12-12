@@ -118,7 +118,7 @@ daemon_running() { pgrep -x hyprsunset >/dev/null 2>&1; }
 ensure_daemon() {
     daemon_running && return 0
     have hyprsunset ||
-        die "hyprsunset is not installed; install it with: ./install.sh --modules nightlight"
+        die "hyprsunset is not installed; install it from the installer menu (1. Packages)"
     mkdir -p "$STATE_DIR" 2>/dev/null || true
     local log="$STATE_DIR/hyprsunset.log" detail=""
     # setsid detaches the daemon from the menu that launched it; nohup is the

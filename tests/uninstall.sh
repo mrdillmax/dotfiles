@@ -83,7 +83,7 @@ else
     fail "edited copy was lost"
 fi
 if [[ -f $work/system.conf && $(cat "$work/system.conf") == "system file" ]]; then
-    pass "a system row is skipped without --system"
+    pass "a system row is skipped without DO_SYSTEM"
 else
     fail "system file was touched"
 fi
@@ -114,7 +114,7 @@ else
     fail "dry-run removed a link"
 fi
 
-# --force restores an edited copy instead of keeping it.
+# FORCE=1 restores an edited copy instead of keeping it.
 printf 'edited by user\n' >"$REAL_HOME/.config/edited.conf"
 printf 'copy\t%s\t%s\t%s\t%s\n' "$REAL_HOME/.config/edited.conf" \
     "$DOTFILES_DIR/modules/demo/home/.config/repo.conf" \
@@ -122,9 +122,9 @@ printf 'copy\t%s\t%s\t%s\t%s\n' "$REAL_HOME/.config/edited.conf" \
     "$work/original-edited" >"$STATE_FILE"
 ASSUME_YES=1 DRY_RUN=0 DO_SYSTEM=0 FORCE=1 uninstall_run "" >/dev/null 2>&1
 if [[ $(cat "$REAL_HOME/.config/edited.conf") == "original edited" ]]; then
-    pass "--force restores an edited copy's original"
+    pass "FORCE=1 restores an edited copy's original"
 else
-    fail "--force edited copy: $(cat "$REAL_HOME/.config/edited.conf")"
+    fail "FORCE=1 edited copy: $(cat "$REAL_HOME/.config/edited.conf")"
 fi
 
 # Module filtering leaves the other module's files alone.
@@ -151,7 +151,7 @@ printf 'system\t%s\t%s\t%s\t%s\n' "$work/system.conf" \
     "$(sha256sum "$work/system.conf" | cut -d' ' -f1)" "$work/original-system" >"$STATE_FILE"
 UNINSTALL_EUID=0 ASSUME_YES=1 DRY_RUN=0 DO_SYSTEM=1 FORCE=0 uninstall_run "" >/dev/null 2>&1
 if [[ $(cat "$work/system.conf") == "original system" ]]; then
-    pass "--system restores a system row"
+    pass "DO_SYSTEM=1 restores a system row"
 else
     fail "system row restore: $(cat "$work/system.conf")"
 fi

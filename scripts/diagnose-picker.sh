@@ -76,7 +76,5 @@ select_apps
 printf 'selected packages: %d\n' "${#SELECTED_APPLICATIONS[@]}"
 printf '%s\n' "${SELECTED_APPLICATIONS[@]:-<none>}"
 
-printf '\nmenu would run:\n'
-list="$(printf '%s,' "${SELECTED_APPLICATIONS[@]:-}")"
-list="${list%,}"
-printf '  ./install.sh --only-packages --packages %q\n' "$list"
+printf '\nmenu would continue with:\n'
+printf '  install_packages, then finish_install (in-process)\n'

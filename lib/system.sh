@@ -156,7 +156,7 @@ resolve_iface() {
     fi
 
     if [[ -z $iface ]]; then
-        warn "cannot determine the network interface; pass --iface IFACE or edit the file manually"
+        warn "cannot determine the network interface; set IFACE_ARG or edit the file manually"
         return 1
     fi
 
@@ -189,7 +189,7 @@ resolve_autologin_user() {
     fi
 
     if [[ -z $user ]]; then
-        warn "cannot determine the autologin user; pass --autologin-user USER"
+        warn "cannot determine the autologin user; set AUTOLOGIN_USER_ARG"
         return 1
     fi
     if ! valid_login_name "$user"; then

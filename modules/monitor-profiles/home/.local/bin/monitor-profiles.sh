@@ -45,8 +45,8 @@ Layouts:
 Environment:
   MONITOR_PROFILES_DEBOUNCE   quiet window in seconds (default: 0.5)
 
-The preference is installed by `./install.sh --dock-layout LAYOUT` and is
-stored in the repository at hosts/<host>/monitor-profiles.conf.
+The preference is stored in ~/.config/hypr/monitor-profiles.conf; `set-layout`
+writes it, and the repository copy lives at hosts/<host>/monitor-profiles.conf.
 
 NOT VERIFIED ON REAL DOCK HARDWARE.
 EOF

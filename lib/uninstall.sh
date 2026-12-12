@@ -14,7 +14,7 @@ uninstall_remove_packages() {
     local sudo_bin="${SUDO_BIN:-sudo}"
     declare -A keep=()
 
-    [[ -n $modules_csv ]] || { warn "package removal requires --modules"; return 1; }
+    [[ -n $modules_csv ]] || { warn "package removal requires a module list"; return 1; }
     IFS=, read -r -a selected <<<"$modules_csv"
 
     for conf in "$DOTFILES_DIR"/modules/*/module.conf; do
@@ -120,7 +120,7 @@ uninstall_run() {
 
         if [[ $kind == system ]]; then
             if ((!DO_SYSTEM)); then
-                warn "skipping $path: add --system to remove system files"
+                warn "skipping $path: system files are left in place"
                 skipped=$((skipped + 1))
                 continue
             fi
@@ -156,7 +156,7 @@ uninstall_run() {
                 fi
                 if [[ $digest != - ]]; then
                     if [[ "$(file_digest "$path")" != "$digest" ]] && ((!FORCE)); then
-                        warn "keeping $path: edited since install (use --force to remove)"
+                        warn "keeping $path: edited since install"
                         kept=$((kept + 1))
                         continue
                     fi
@@ -164,7 +164,7 @@ uninstall_run() {
                     # A row from before v2 has no digest. A plain copy can be
                     # checked against its source; a rendered copy cannot.
                     if [[ ! -f $source ]] || ! cmp -s -- "$source" "$path"; then
-                        warn "keeping $path: no recorded digest (use --force to remove)"
+                        warn "keeping $path: no recorded digest"
                         kept=$((kept + 1))
                         continue
                     fi

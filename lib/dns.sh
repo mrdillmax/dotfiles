@@ -143,6 +143,6 @@ DNS safety net:
 
     sudo cp -a /etc/resolv.conf.before-dotfiles /etc/resolv.conf
 
-  Then fix the chain and re-run: sudo ./install.sh --system
+  Then fix the chain and re-run the DNS entry in the installer menu.
 EOF
 }

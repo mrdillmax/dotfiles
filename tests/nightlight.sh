@@ -96,8 +96,8 @@ printf '#!/bin/sh\nexit 0\n' >"$work/iso-bin/hyprctl"
 chmod +x "$work/iso-bin/pgrep" "$work/iso-bin/hyprctl"
 if out="$(STATE_DIR="$work/missing-state" PATH="$work/iso-bin" "$HELPER" on 2>&1)"; then
     fail "on succeeded without hyprsunset"
-elif [[ $out == *'hyprsunset is not installed'* && $out == *'--modules nightlight'* ]]; then
-    pass "a missing hyprsunset is reported with the install command"
+elif [[ $out == *'hyprsunset is not installed'* && $out == *'1. Packages'* ]]; then
+    pass "a missing hyprsunset is reported with the install hint"
 else
     fail "missing daemon message: $out"
 fi

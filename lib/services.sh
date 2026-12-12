@@ -47,7 +47,7 @@ enable_services() {
             info "skipping service selection (non-interactive)"
             return 0
         fi
-        info "enabling services for the modules named on the command line"
+        info "enabling services for the modules named in MODULES_ARG"
         for line in "${labels[@]}"; do
             picked+=("${line#*: }")
         done

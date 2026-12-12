@@ -191,7 +191,7 @@ restore_run() {
 
     if ((${#system_rows[@]})); then
         if ((!DO_SYSTEM)); then
-            warn "skipping ${#system_rows[@]} system file(s); add --system to restore them"
+            warn "skipping ${#system_rows[@]} system file(s); restore them from the backup manually if needed"
             rows=("${home_rows[@]}")
         elif ((EUID != 0)) && ((!DRY_RUN)); then
             warn "skipping system files: run this restore with sudo to write under /etc"
@@ -254,7 +254,7 @@ restore_run() {
     else
         ok "restored $restored file(s) from $date"
         info "pre-restore backup: $BACKUP_DIR"
-        info "no service was restarted; run ./install.sh --doctor to verify"
+        info "no service was restarted; run scripts/doctor.sh to verify"
     fi
 }
 

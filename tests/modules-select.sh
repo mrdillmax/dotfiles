@@ -87,9 +87,9 @@ expect_has ram-cache yes "ram-cache installs on a laptop too"
 # --- MODULES_ARG narrows the list ---------------------------------------------------
 run_select laptop 'alpha,beta'
 if [[ ${MODULES[*]:-} == "alpha beta" ]]; then
-    pass "--modules installs exactly the requested modules"
+    pass "MODULES_ARG installs exactly the requested modules"
 else
-    fail "--modules selection: ${MODULES[*]:-}"
+    fail "MODULES_ARG selection: ${MODULES[*]:-}"
 fi
 
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"

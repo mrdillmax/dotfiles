@@ -56,7 +56,7 @@ else
 fi
 
 if uninstall_remove_packages "" >/dev/null 2>&1; then
-    fail "package removal without --modules was allowed"
+    fail "package removal without a module list was allowed"
 else
     pass "package removal requires an explicit module"
 fi

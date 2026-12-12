@@ -300,7 +300,7 @@ install_kernel() {
 
     if (( ASSUME_YES )) || [[ ! -t 0 ]]; then
         info "kernel selection needs an interactive terminal; nothing installed"
-        printf '  run: ./install.sh --kernel\n'
+        printf '  run: the installer Kernel menu (Install a kernel)\n'
         return 0
     fi
 

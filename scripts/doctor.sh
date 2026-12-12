@@ -487,7 +487,7 @@ load_cursor_conf
 if cursor_theme_exists "$CURSOR_THEME"; then
     ok "cursor theme installed: $CURSOR_THEME"
 else
-    warn "cursor theme not installed: $CURSOR_THEME (run ./install.sh --cursor)"
+    warn "cursor theme not installed: $CURSOR_THEME (menu: 2. Configuration files)"
 fi
 if [[ -f $REAL_HOME/.config/gtk-3.0/settings.ini ]]; then
     gtk_cursor="$(sed -n 's/^gtk-cursor-theme-name=//p' "$REAL_HOME/.config/gtk-3.0/settings.ini" | head -n1)"
@@ -511,9 +511,9 @@ else
     wallpaper_image="$(awk -F'"' '/^[[:space:]]*image[[:space:]]*=/{print $2; exit}' \
         "$REAL_HOME/.config/hypr/colors.lua" 2>/dev/null || true)"
     if [[ -n $wallpaper_image && -f $wallpaper_image ]]; then
-        note "wallpaper comes from colors.lua; run ./install.sh --wallpaper to record it"
+        note "wallpaper comes from colors.lua; record it from the control center"
     else
-        warn "no wallpaper path recorded (run ./install.sh --wallpaper PATH)"
+        warn "no wallpaper path recorded (set one from the control center)"
     fi
 fi
 

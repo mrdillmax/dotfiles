@@ -40,7 +40,7 @@ theme_wallpaper_path() {
 generate_theme() {
     local wallpaper
     if ! wallpaper="$(theme_wallpaper_path)"; then
-        die "no wallpaper found; run ./install.sh --wallpaper PATH first"
+        die "no wallpaper found; set one from the control center first"
     fi
 
     local -a source_args

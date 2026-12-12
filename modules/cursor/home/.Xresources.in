@@ -1,4 +1,4 @@
 ! Cursor for X11 and Qt applications.
-! Rendered from hosts/<host>/cursor.conf by ./install.sh --cursor.
+! Rendered from hosts/<host>/cursor.conf when the cursor module is installed.
 Xcursor.theme: @CURSOR_THEME@
 Xcursor.size: @CURSOR_SIZE@
