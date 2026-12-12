@@ -16,7 +16,8 @@ request of the original author.
 
 | Path | Source | Copyright |
 |------|--------|-----------|
-| Several files in `modules/matugen/home/.config/matugen/templates/` | [InioX/matugen-themes](https://github.com/InioX/matugen-themes) | Copyright (c) 2011-2025 The Bootstrap Authors |
+| `modules/matugen/home/.config/matugen/templates/`: btop.theme, firefox-colors.css, kde_scheme.colors, micro.micro, obsidian.css, qt_palette.conf, rofi.rasi, spicetify.ini, telegram.tdesktop-palette, waybar.css | [InioX/matugen-themes](https://github.com/InioX/matugen-themes) @ 81dbb64 | Copyright (c) 2011-2025 The Bootstrap Authors |
+| `modules/apps/home/.config/mozilla/firefox/@FIREFOX_PROFILE_DIR@/chrome/websites/`: bitwarden.css, github.css, youtube.css | [InioX/matugen-themes](https://github.com/InioX/matugen-themes) @ 81dbb64 | Copyright (c) 2011-2025 The Bootstrap Authors |
 | `modules/matugen/home/.config/matugen/templates/midnight.css` | [refact0r/midnight-discord](https://github.com/refact0r/midnight-discord) | Copyright (c) 2025 refact0r |
 | `modules/matugen/home/.config/matugen/templates/system24.css` | [refact0r/system24](https://github.com/refact0r/system24) | Copyright (c) 2025 refact0r |
 | `modules/apps/home/.config/spicetify/Themes/Sleek/user.css` | [spicetify/spicetify-themes](https://github.com/spicetify/spicetify-themes) | Copyright (c) 2019 morpheusthewhite |
@@ -45,13 +46,17 @@ SOFTWARE.
 
 - `modules/kitty/home/.config/kitty/kitty.conf` is adapted from the kitty
   example configuration: [kovidgoyal/kitty](https://github.com/kovidgoyal/kitty),
-  GPL-3.0. The full license is in the upstream repository.
+  GPL-3.0. Upstream commit: unknown — kitty ships no standalone example
+  config; the defaults are embedded in its sources. The full license is in
+  the upstream repository.
 
 ## Apache-2.0
 
 - `modules/apps/home/.config/btop/btop.conf.in` is adapted from the btop
   default configuration: [aristocratos/btop](https://github.com/aristocratos/btop),
-  Apache-2.0. The full license is in the upstream repository.
+  Apache-2.0. The file declares btop v.1.4.7; upstream commit: unknown —
+  btop ships no standalone config file (the defaults live in
+  src/btop_config.cpp). The full license is in the upstream repository.
 
 ## BSD-3-Clause
 
