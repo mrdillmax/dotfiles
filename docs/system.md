@@ -1,55 +1,76 @@
 # Opt-in system configuration
 
-These files are installed **only** with:
-
-```bash
-sudo ./install.sh --system
-```
-
-Each file is shown and confirmed individually. Every replaced file is backed
-up under `~/.dotfiles-backup/<timestamp>/` and listed in a manifest.
+System-wide files live under /etc and change the whole machine, not just your
+user. This repository installs them **only** when you ask for them: menu →
+**3. System configuration** in `./install.sh`. The stage runs with sudo, and
+you confirm every file individually.
 
 ## How it works
 
-Selected services are enabled with `systemctl enable --now`
-(`irqbalance` and `ananicy-cpp` are preselected). When GRUB or mkinitcpio
-files are installed, `grub-mkconfig` and `mkinitcpio -P` are run.
-Failures warn but do not abort.
+The menu offers the whole list (**Everything**) or a single component. Then:
 
-The GRUB, mkinitcpio and `modprobe/nvidia.conf` files are installed only
-when the GPU profile is `nvidia` or `hybrid`. Other profiles skip them.
+- The installer shows each file and its destination; you confirm them one at
+  a time.
+- The installer backs up every replaced file under
+  `~/.dotfiles-backup/<timestamp>/` and records it in a manifest, so
+  **Maintenance** → **Restore** can put it back.
+- The installer validates DNS files before they replace the live file; if
+  validation fails, it puts the previous file back.
+- After the files are installed, the installer applies them: it reloads
+  systemd, starts zram if you installed it, enables cpupower if you chose
+  it, restarts the DNS services if you changed DNS, and applies the firewall
+  policy with the services component. Installing the GRUB or mkinitcpio
+  files regenerates the boot configuration (`grub-mkconfig`,
+  `mkinitcpio -P`). On failure, the installer warns but does not abort.
 
-The getty autologin drop-in uses `--autologin-user`, `SUDO_USER` or the
-invoking login. It always requires separate confirmation.
+The GRUB, mkinitcpio and modprobe files are offered only when the GPU profile
+is `nvidia` or `hybrid`; other profiles skip them.
+
+The getty autologin drop-in logs your user in on tty1 automatically. The
+installer asks which user, confirms separately, and offers to make fish the
+login shell so the desktop starts from tty1.
 
 ## Components
 
+The menu offers these components:
+
 | Component | What it does |
-|-----------|-------------|
-| **DNS** | Pi-hole (ad-blocking DNS) + unbound (DNS-over-TLS resolver) |
+|-----------|--------------|
+| **DNS** | Pi-hole (ad-blocking DNS) + unbound (local recursive resolver), wired through NetworkManager and resolv.conf (the file that lists the DNS servers) |
 | **zram** | Compressed swap device in RAM |
-| **cpupower** | CPU frequency scaling governor (ondemand/performance) |
-| **Services** | irqbalance (IRQ distribution), ananicy-cpp (priority auto-tuning) |
-| **Pacman** | [multilib] repository + pacman hooks (snapper, reflector) |
-| **GRUB** | Bootloader config (NVIDIA/hybrid only) |
-| **mkinitcpio** | Initramfs hooks (NVIDIA/hybrid only) |
-| **Autologin** | Getty autologin drop-in |
-| **UFW** | Firewall with minimal policy |
+| **cpupower** | CPU frequency scaling governor |
+| **System services** | Pick daemons to enable and start; apply a minimal UFW firewall policy (deny incoming, allow outgoing); optionally enable getty autologin; enable the Syncthing user service when Syncthing is installed |
+| **pacman and makepkg** | Merge sensible defaults into pacman.conf and makepkg.conf: parallel downloads, build jobs |
+| **GRUB and mkinitcpio** | Boot files: NVIDIA kernel flags and modprobe rules (nvidia and hybrid profiles only) |
+
+The services step shows the full list; irqbalance (hardware interrupts) and
+ananicy-cpp (process priorities) are preselected, the rest is opt-in.
+
+The DNS component configures a Pi-hole you installed yourself: Pi-hole is
+not in the package catalog, so install it first (see the Pi-hole
+documentation), then run the DNS component.
+
+**Everything** also installs ram-cache: page-cache and swap tuning
+(`vm.swappiness = 1`, `vm.vfs_cache_pressure = 10`) for machines with a lot
+of RAM. It has no dedicated menu entry.
 
 ## Safety
 
-- No service is restarted except those explicitly listed above
-- No bootloader is regenerated except grub-mkconfig / mkinitcpio -P
-- Every file is backed up before replacement
-- You can review each file before it is installed
-- Run `./install.sh --doctor` for a read-only check
+- You review each file before it is installed.
+- Every replaced file is backed up before it changes.
+- Only the services you select are enabled and started.
+- The boot configuration is regenerated only when you install the GRUB or
+  mkinitcpio files.
+- Menu → **Maintenance** → **Doctor** runs a read-only health check.
 
 ## After installation
 
-Check the status of key services:
+Check what you installed:
 
 ```bash
-systemctl status irqbalance ananicy-cpp power-profiles-daemon
-sudo ufw status verbose
-pihole status
+systemctl status irqbalance ananicy-cpp   # the services you enabled
+sudo ufw status verbose                   # the firewall policy
 ```
+
+For DNS, run menu → **Maintenance** → **DNS check**, or `pihole status` if
+you installed Pi-hole.

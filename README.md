@@ -1,17 +1,23 @@
 # dotfiles
 
-Arch Linux + Hyprland + uwsm dotfiles for a desktop and a laptop.
-Run `./install.sh --dry-run` before installing anything — it shows every
-action without changing files.
+A complete desktop environment for Arch Linux: Hyprland, waybar, rofi, fish,
+and the installer that sets it all up. For desktops and laptops.
 
-- **Compositor:** Hyprland (Lua config)
-- **Session:** uwsm
+**Dotfiles** are the configuration files that tell Linux programs how to look
+and behave. This repository collects them in one place; the installer links
+them into your home directory (`~`) and installs the programs they configure.
+
+- **Compositor:** Hyprland — the program that draws windows and handles input.
+  Windows tile automatically: they fill the screen in a layout you move
+  between with the keyboard.
+- **Session:** uwsm — starts the desktop and passes it the right environment
 - **Shell:** fish, **Terminal:** kitty
 - **Bar / launcher / notifications:** waybar, rofi, dunst
 - **Browser:** Firefox
-- **Theme:** Inter + JetBrainsMono Nerd Font, matugen colour generation
-- **Packages:** 280+ across 21 categories (pacman + AUR helper)
-- **Checks:** shell test suite under `tests/`
+- **Theme:** Inter + JetBrainsMono Nerd Font; colours are generated from your
+  wallpaper with matugen
+- **Packages:** 270+ in 21 categories, chosen during installation
+  (`packages/catalog.tsv`)
 
 [README українською](README.uk.md) · [Arch install guide](docs/arch-install.md)
 
@@ -19,162 +25,156 @@ action without changing files.
 
 ## What you get
 
-A complete desktop environment: tiling compositor, custom bar, rofi launcher
-with a control center, fish shell with tide prompt, kitty terminal, Firefox
-with Ukrainian locale, btop system monitor, clipboard manager (cliphist),
-screenshot tool (grim + swappy), dunst notifications, and optional Pi-hole
-DNS, Syncthing, UFW firewall, and game tools (Steam, MangoHud, gamescope).
+A desktop you can drive from the keyboard:
+
+- Tiling windows with workspaces (virtual desktops) and split layouts. Apps
+  that don't tile well get a float mode: the window leaves the layout and
+  moves freely.
+- A waybar bar with workspaces, media controls, network, battery, and system
+  status.
+- rofi menus: an app launcher, a command runner, and a control center for the
+  settings in this repository.
+- fish shell with the tide prompt theme, kitty terminal, Firefox, dolphin
+  file manager, btop system monitor.
+- Clipboard history (cliphist), screenshots (grim + swappy), a colour picker,
+  a calculator, and a screen recorder.
+- Optional extras: Pi-hole DNS, Syncthing, a UFW firewall, and game tools
+  (Steam, MangoHud, gamescope).
+
+## Before you begin
+
+You need:
+
+- A computer running Arch Linux, or a fresh machine — see the
+  [Arch install guide](docs/arch-install.md) to start from nothing.
+- An internet connection: the installer downloads packages.
+
+Everything after that runs from the installer's menu — you don't need to know
+bash.
 
 ## Quick start
+
+On a fresh machine, clone the repository and run the bootstrap script. It
+installs the tools the installer needs and then opens the installer menu:
 
 ```bash
 git clone https://github.com/<user>/dotfiles ~/Projects/dotfiles
 cd ~/Projects/dotfiles
-
-./install.sh --dry-run          # inspect everything first
-./install.sh                    # interactive menu
-./install.sh --monitors         # detect monitor layout
-fish -c 'fisher update'         # install tide prompt plugins
-./install.sh --wallpaper ~/path/to/wall.jpg
-./install.sh --theme            # generate colours from wallpaper
+./bootstrap.sh
 ```
 
-On a fresh machine run `./bootstrap.sh` first (installs base-devel, git, jq,
-gum, and an AUR helper). Every menu action maps to a flag — the menu is just
-a wrapper around `./install.sh`.
+On an existing system, open the menu directly. Start with a dry run — it
+prints every action without changing anything:
+
+```bash
+./install.sh --dry-run
+./install.sh
+```
+
+In the menu, choose **First-time setup**. It walks through four confirmed
+steps: packages, configuration files, system settings, kernel. The installer
+backs up every replaced file under `~/.dotfiles-backup/` before it changes.
+
+When the setup finishes, reboot and log in as your user. If you accepted the
+fish login shell during setup, the Hyprland desktop starts automatically.
+
+Then set up the fish prompt:
+
+```bash
+fish -c 'fisher update'
+```
 
 ## Daily use
 
-| Action | Key | Tool |
-|--------|-----|------|
-| Launcher | `SUPER + R` | rofi |
-| Control Center | `SUPER + SHIFT + R` | install.sh menu |
-| Terminal | `SUPER + T` | kitty |
-| Files | `SUPER + E` | dolphin |
-| Clipboard history | `SUPER + V` | cliphist menu |
-| Screenshot (area) | `SUPER + S` | grimblast → clipboard |
-| Screenshot + edit | `SUPER + SHIFT + S` | swappy |
-| Lock screen | `SUPER + L` | lock-screen.sh |
-| Power menu | `SUPER + Escape` | rofi |
-| Colour picker | `SUPER + P` | hyprpicker |
-| Calculator | `SUPER + C` | qalculate-gtk |
-| Window close | `SUPER + Q` | hyprctl kill |
-| Toggle float | `SUPER + Z` | — |
-| Cursor zoom | `SUPER + SHIFT + Z` | — |
-| Zoom in / out | `SUPER + SHIFT + scroll` | — |
-| Split layout | `SUPER + J` | toggplitsplit |
-| Workspace 1-10 | `SUPER + 1…0` | — |
-| Move window to ws | `SUPER + SHIFT + 1…0` | — |
-| Focus direction | `SUPER + arrow` | — |
-| Switch workspace | `SUPER + mouse scroll` | — |
-| Drag / resize | `SUPER + mouse drag / right` | — |
+The **Super** key (⊞, the Windows key) is the main modifier. The full list of
+keybindings is in the cheatsheet: **Super + Shift + K**. The most used:
 
-Brightness (scroll or keys) and volume (keys) are handled by the `osd` module.
-Brightness clamps at 5 % and 100 %.
+| Action | Keys |
+|--------|------|
+| Launch an application | Super + R |
+| Control center | Super + Space |
+| Terminal | Super + T |
+| Files | Super + E |
+| Close window | Super + Q |
+| Clipboard history | Super + V |
+| Screenshot area | Super + S |
+| Screenshot and edit | Super + Shift + S |
+| Lock screen | Super + L |
+| Power menu | Super + Escape |
+| Workspace 1–10 | Super + 1…0 |
+| Move window to workspace | Super + Shift + 1…0 |
+| Focus window by direction | Super + arrow |
+| Move / resize window | Super + left-drag / right-drag |
+| Volume and brightness | dedicated media keys |
 
-## Settings
+## Change things later
 
-### GPU profile
+Everything runs from the menu (`./install.sh`). The main entries:
 
-Six profiles: `nvidia`, `amd`, `intel`, `hybrid`, `vm`, `software`.
-Each sets the right `LIBVA_DRIVER_NAME` and vendor variables. Set it in the
-menu under **Profile** or with `--gpu`. NVIDIA hosts also offer driver-stack
-selection (open, 580xx-dkms, legacy).
-
-### Wallpaper & theme
-
-```bash
-./install.sh --wallpaper ~/path/to/image.jpg
-./install.sh --theme          # matugen colour generation
-./install.sh --theme-menu     # pick wallpaper, mode, scheme
-```
-
-Colours are generated from the current wallpaper and applied to GTK, Qt,
-waybar, rofi, dunst, and hyprlock templates. Generated files live in
-`~/.config/matugen/` and are never committed.
-
-### Mouse & touchpad
-
-```bash
-./install.sh --mouse
-```
-
-Interactive tuner: sensitivity, acceleration profile, natural scroll,
-tap-to-click, per-device overrides, three- and four-finger workspace
-gestures. Settings are saved to `hosts/<host>/input.lua`.
-
-### Kernel
-
-```bash
-./install.sh --kernel
-```
-
-Detects CPU x86-64 level (v1–v4) and offers matching kernels:
-`linux-lts` (fallback), `linux`, `linux-zen`, `xanmod` (desktop).
-Above-CPU level requires `I UNDERSTAND`.
-
-### System (/etc)
-
-```bash
-sudo ./install.sh --system
-```
-
-One file at a time, confirmed individually. Options: DNS (Pi-hole + unbound),
-zram, cpupower, irqbalance/ananicy-cpp, GRUB, mkinitcpio, getty autologin,
-UFW firewall. Each file is backed up before replacing.
-
-### Package management
-
-```bash
-./install.sh --only-packages --category Games    # install a category
-```
-
-The package catalog lives in `packages/catalog.tsv`. `--all` installs
-default=yes rows across all categories.
+- **Profile** — host (desktop or laptop) and GPU profile (nvidia, amd, intel,
+  hybrid, vm, software).
+- **Settings** — monitors, mouse and touchpad, cursor, wallpaper and theme,
+  autostart, idle behavior, lid switch (laptop only), game mode, monitor
+  profiles, keybind cheatsheet.
+- **1. Packages** — choose categories and applications.
+- **2. Configuration files** — link the dotfiles again after you change them
+  in the repository.
+- **3. System configuration** — optional system-wide files under /etc (DNS,
+  zram, services, firewall). Needs sudo; every file is confirmed
+  individually. See [docs/system.md](docs/system.md).
+- **4. Kernel** — detect your CPU level and install a matching kernel.
+- **Maintenance** — health check (doctor), DNS check, restore a backup,
+  remove installed modules, uninstall everything, sync live changes back to
+  the repository, install the git pre-commit hook.
 
 ## FAQ
 
-**Q: Can I use this on a laptop?**
-A: Yes. The `laptop` host enables battery warnings, lid handling, and
-power-profiles-daemon integration. Select it in the menu or with
-`--host laptop`.
+**Can I use this on a laptop?**
 
-**Q: Does it work without internet?**
-A: The installer needs pacman + AUR access for packages. Config files
-are committed and don't require network. After install, most features
-work offline.
+Yes. Choose the `laptop` host under **Profile** in the menu. It adds lid
+handling and battery warnings.
 
-**Q: How do I switch back to the default shell?**
-A: Run `chsh -s /bin/bash` (or `/bin/zsh`). The fish config is only
-in `~/.config/fish/` and `~/.local/share/fish/`.
+**Does it work without internet?**
 
-**Q: Is this safe to run with sudo?**
-A: System files are installed one at a time with confirmation. Every
-replaced file is backed up under `~/.dotfiles-backup/<timestamp>/`.
-No service is restarted and no bootloader is regenerated.
+The installer needs pacman and AUR access to install packages. AUR (the Arch
+User Repository) is a community package collection. The configuration files
+themselves live in this repository. Most features work offline afterwards.
+
+**How do I switch back to another shell?**
+
+Run `chsh -s /bin/bash` (or `/bin/zsh`). The fish configuration lives only in
+`~/.config/fish/` and `~/.local/share/fish/`.
+
+**Is it safe to run with sudo?**
+
+Only the /etc files need sudo (menu → **3. System configuration**). The
+installer shows each file and asks you to confirm it one at a time, and it
+backs up every replaced file under `~/.dotfiles-backup/<timestamp>/`. It
+enables and starts only the services you select, and regenerates the boot
+configuration (GRUB, initramfs) only when you install those files.
 
 ## Repository structure
 
 ```
-install.sh          Interactive installer (menu + flags)
-bootstrap.sh        Fresh machine prerequisites → install.sh
-lib/                Shared functions: common, tui, menu, packages, …
-modules/<name>/     Each module: module.conf + home/… config files
-hosts/<host>/       Host-specific: monitors, input, env overrides
-profiles/gpu/       GPU profile templates (nvidia, amd, …)
-system/             Opt-in /etc files (--system)
-packages/catalog.tsv  280+ packages, 21 categories
-migrations/         Version-upgrade scripts (NNN-name.sh)
-tests/              Shell test suite
-assets/             Cursor themes, artwork
+install.sh            installer: interactive menu, plus --dry-run
+bootstrap.sh          fresh-machine prerequisites, then the installer
+lib/                  shared installer functions
+modules/<name>/       one module each: module.conf + home/ config files
+hosts/<host>/         per-host: monitors, input, appearance, environment
+profiles/gpu/         GPU profile templates (nvidia, amd, …)
+system/               opt-in /etc files (menu → System configuration)
+packages/catalog.tsv  the package catalog
+scripts/              maintenance scripts: doctor, sync, dns-check, …
+migrations/           version-upgrade scripts
+tests/                shell test suite
+assets/               cursor themes, artwork
 ```
 
 ## Links
 
-- [Arch install guide](docs/arch-install.md)
-- [Module reference](docs/modules.md)
-- [System config](docs/system.md)
+- [Arch install guide](docs/arch-install.md) — from a blank disk to this desktop
+- [Module reference](docs/modules.md) — what each module contains
+- [System configuration](docs/system.md) — the optional /etc files
 - [Third-party licenses](THIRD_PARTY.md)
-- [Bug report / discussion](https://github.com/<user>/dotfiles)
 
 MIT License. See [LICENSE](LICENSE).

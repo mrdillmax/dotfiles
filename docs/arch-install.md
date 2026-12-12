@@ -1,151 +1,152 @@
 # Arch Linux install guide
 
-This guide installs Arch Linux and then applies these dotfiles. It assumes
-a UEFI system with GRUB; the dotfiles themselves are bootloader-neutral.
+This guide takes you from a blank disk to the desktop this repository
+provides: first Arch Linux, then the dotfiles, installed through the
+installer's menu. It assumes a UEFI system with GRUB; the dotfiles themselves
+are bootloader-neutral.
 
-The repository never edits live files on its own. Every step is explicit;
-the installer backs up anything it replaces.
+## Before you begin
+
+You need:
+
+- A computer you can wipe — the installation erases the disk you choose.
+- A USB drive big enough for the Arch installation image (a few gigabytes).
+- An internet connection; wired is simplest.
+- Enough free disk space for Arch Linux and its packages — several tens of
+  gigabytes.
+- The official [Arch installation guide](https://wiki.archlinux.org/title/Installation_guide)
+  open in another window or on another device. It walks you through every
+  step; this guide only adds the choices this repository recommends.
 
 ## 1. Install Arch Linux
 
-Boot the Arch ISO and follow the [official installation guide](https://wiki.archlinux.org/title/Installation_guide). Recommended settings:
+Boot the computer from the Arch USB stick and follow the official
+installation guide. When it asks, choose:
 
-- UEFI boot, GPT, btrfs or ext4 root partition
-- A swap file or zram (this repo ships an optional zram preset)
+- UEFI boot with a GPT partition table
+- btrfs or ext4 for the root partition
+- A swap file, or zram — this repository ships an optional zram preset
+  (see [system.md](system.md))
 - Locale `en_US.UTF-8`, optionally `uk_UA.UTF-8`
-- A regular user in the `wheel` group
-- `NetworkManager` for networking
-- GRUB as bootloader, `linux-lts` as fallback kernel
+- A regular user in the `wheel` group (administrative rights)
+- NetworkManager for networking — the installer configures it for DNS
+- GRUB as the bootloader, `linux-lts` as the fallback kernel
 
-After the first boot, log in as your user and update the system:
+GRUB is the bootloader: the program that starts Linux. `linux-lts` is a
+conservative kernel that works on any 64-bit Intel or AMD processor.
+
+After the first boot, log in as your user and update the system. This also
+installs git, which the next step needs:
 
 ```bash
 sudo pacman -Syu --needed git base-devel
 ```
 
-## 2. Install an AUR helper
+`pacman` is Arch's package manager; `-Syu` updates every installed package.
+`base-devel` is the group of tools for building software from source.
 
-The installer supports `yay` and `paru`. Choose one:
+## 2. Get the repository and run the bootstrap
 
-```bash
-# Option A: yay
-git clone https://aur.archlinux.org/yay.git /tmp/yay
-cd /tmp/yay && makepkg -si
-
-# Option B: paru
-git clone https://aur.archlinux.org/paru.git /tmp/paru
-cd /tmp/paru && makepkg -si
-```
-
-## 3. Clone and inspect
+Clone the repository and start the bootstrap script:
 
 ```bash
-git clone <your-repo-url> ~/Projects/dotfiles
+git clone https://github.com/<user>/dotfiles ~/Projects/dotfiles
 cd ~/Projects/dotfiles
-./install.sh --dry-run
+./bootstrap.sh
 ```
 
-The first screen shows the detected host (desktop / laptop), GPU profile,
-monitor count and CPU level. You can change any of them before proceeding.
-Every action returns to the menu, and the top entry toggles `--dry-run`
-for the whole session.
+Replace `<user>` with the GitHub account that owns the repository.
 
-## 4. Run the installer
+The bootstrap script installs the tools the installer needs (base-devel, git,
+curl, jq, gum, and networkmanager), builds `yay-bin` (the AUR package that
+provides the `yay` command) if you don't have an AUR helper yet, and then
+opens the installer menu. It asks before it installs packages or builds the
+AUR helper. An AUR helper installs packages from the Arch User Repository
+(AUR), the community package collection.
+
+## 3. First-time setup
+
+The bootstrap opens the installer menu; on an existing system, run
+`./install.sh`. Choose **First-time setup**. It runs four steps and confirms
+each one separately:
+
+1. **Packages** — choose categories and applications from the catalog
+   (270+ packages in 21 categories). Before this step, the setup enables the
+   [multilib] repository if it isn't enabled yet; it holds the 32-bit packages
+   that games and some apps need.
+2. **Configuration files** — link the dotfiles into your home directory and
+   enable the user services they need.
+3. **System configuration** — optional system-wide files under /etc: DNS
+   (Pi-hole + unbound), zram, services, firewall. Needs your sudo password.
+   You can skip it now and run it later. See [system.md](system.md).
+4. **Kernel** — detect your CPU's x86-64 level and install a matching kernel.
+   `linux-lts` stays installed as a fallback.
+
+The installer backs up every file it replaces under `~/.dotfiles-backup/`
+before it changes.
+
+## 4. Start the desktop
+
+Reboot, or log out and log back in, then log in as your user. If you accepted
+"Make fish the login shell" during setup, the Hyprland desktop starts
+automatically.
+
+If the desktop doesn't start, run:
 
 ```bash
-./install.sh
+uwsm start hyprland-uwsm.desktop
 ```
 
-The menu walks you through:
+## 5. Finish the setup
 
-1. **Profile** — confirm host (`desktop` / `laptop`) and GPU profile
-2. **Modules** — select which config modules to install (all selected by default)
-3. **Packages** — choose categories and individual packages
-4. **System** — opt-in /etc files (requires sudo): DNS, zram, services, etc.
-5. **Kernel** — detect CPU level and install a matching kernel
+1. Detect your monitors: menu → **Settings** → **Monitors**. The installer
+   saves the layout to `hosts/<host>/monitors.conf.sh` in the repository and
+   applies it to `~/.config/hypr/monitors.lua`.
+2. Install the fish prompt plugins:
 
-Each step is confirmed individually. Files are backed up before replacement.
+   ```bash
+   fish -c 'fisher update'
+   ```
 
-If you prefer non-interactive mode:
+3. Set the wallpaper and colours: menu → **Settings** → **Wallpaper and
+   theme**. **Set wallpaper** stores the image; **Regenerate colours** builds
+   a colour scheme from it with matugen and applies it across the desktop.
 
-```bash
-./install.sh --all --gpu nvidia --host desktop --yes
-```
+## Verify
 
-## 5. Configure monitors
-
-```bash
-./install.sh --monitors
-```
-
-This detects your connected displays and writes the layout to
-`hosts/<host>/monitors.lua`. The file is rendered into
-`~/.config/hypr/monitors.lua` on install.
-
-## 6. Finish fish setup
-
-```bash
-fish -c 'fisher update'
-```
-
-This installs the tide prompt plugins. You may need to restart your
-terminal for the changes to take effect.
-
-## 7. Set wallpaper and theme
-
-```bash
-./install.sh --wallpaper ~/Pictures/wallpaper.jpg
-./install.sh --theme
-```
-
-This generates colours from the wallpaper using matugen and applies
-them to GTK, Qt, waybar, rofi, dunst, and hyprlock.
-
-## 8. Optional: system configuration
-
-```bash
-sudo ./install.sh --system
-```
-
-This installs /etc files one at a time, each confirmed separately:
-
-- **DNS** — Pi-hole + unbound (ad-blocking DNS)
-- **zram** — compressed swap device
-- **Services** — irqbalance, ananicy-cpp, cpupower
-- **GRUB / mkinitcpio** — boot configuration (NVIDIA/hybrid only)
-- **Autologin** — getty autologin drop-in
-- **UFW** — firewall with a minimal policy
-
-Without `--system`, no /etc files are touched.
-
-## Verification
-
-```bash
-./install.sh --doctor    # read-only health check
-./install.sh --dns-check # DNS chain check
-```
+Menu → **Maintenance** → **Doctor** runs a read-only health check. If you
+configured DNS, **Maintenance** → **DNS check** verifies the resolver chain:
+resolv.conf (the file that lists your DNS servers) → Pi-hole → unbound. From
+a terminal, the same checks are `./scripts/doctor.sh` and
+`./scripts/dns-check.sh`.
 
 ## Troubleshooting
 
-**Waybar doesn't start:** check that the `waybar` module is installed
-and that `~/.config/waybar/config.jsonc` exists. Run `waybar` directly
-to see error output.
+**The desktop doesn't start after login.** Run `uwsm start
+hyprland-uwsm.desktop`. Then check that fish is your login shell: `echo
+$SHELL` should print `/usr/bin/fish`.
 
-**No sound:** ensure `pipewire-pulse` and `pavucontrol` are installed,
-then run `pavucontrol` to set the default device.
+**Waybar doesn't start.** Check that the waybar module is installed and that
+`~/.config/waybar/config.jsonc` exists. Run `waybar` in a terminal to see the
+error output.
 
-**GPU profile wrong:** run `./install.sh` and reselect the profile in
-the menu. The installer updates `~/.config/uwsm/env` and
-`~/.config/uwsm/env-hyprland`.
+**No sound.** Check that `pipewire-pulse` and `pavucontrol` are installed
+(menu → **1. Packages** → Audio), then run `pavucontrol` and set the default
+device.
 
-**Packages missing:** run `./install.sh --only-packages` and select
-the needed category. Or check `packages/catalog.tsv` for the package
-name.
+**The GPU profile is wrong.** Choose **Profile** in the menu and select it
+again. The installer rewrites `~/.config/uwsm/env` and
+`~/.config/uwsm/env-hyprland`, which carry the GPU variables.
+
+**Packages are missing.** Choose **1. Packages** in the menu and select the
+category. The full list is in `packages/catalog.tsv`.
 
 ## Uninstall
 
-```bash
-./install.sh --uninstall              # remove all installed files
-./install.sh --uninstall --modules hypr  # remove specific module
-sudo ./install.sh --uninstall --system # remove /etc files
-```
+Menu → **Maintenance**:
+
+- **Remove modules** — uninstall chosen modules, optionally with their
+  packages.
+- **Uninstall all** — remove every installed file and restore the originals.
+- **Restore** — put a single backed-up file back without uninstalling
+  anything.
