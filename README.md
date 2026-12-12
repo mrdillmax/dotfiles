@@ -58,7 +58,7 @@ On a fresh machine, clone the repository and run the bootstrap script. It
 installs the tools the installer needs and then opens the installer menu:
 
 ```bash
-git clone https://github.com/<user>/dotfiles ~/Projects/dotfiles
+git clone https://github.com/mrdillmax/dotfiles ~/Projects/dotfiles
 cd ~/Projects/dotfiles
 ./bootstrap.sh
 ```
