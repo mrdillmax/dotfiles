@@ -1,6 +1,11 @@
 -- Per-host input overrides for laptops, loaded from hyprland.lua.
 -- The mouse tuner (mouse-tune.sh) can add touchpad settings here.
 
+-- Gesture commands. This file is a dofile'd chunk, so hyprland.lua's
+-- terminal local is not visible here; the value is repeated and
+-- tests/configs.sh fails when the two copies drift apart.
+local terminal = "kitty"
+
 hl.config({
     input = {
         sensitivity = 0.0,
@@ -87,15 +92,5 @@ hl.gesture({
     direction = "up",
     action = function()
         hl.exec_cmd(terminal)
-    end,
-})
-
--- Four-finger tap opens rofi (application launcher).
-hl.gesture({
-    fingers = 4,
-    direction = "tap",
-    tap_count = 1,
-    action = function()
-        hl.exec_cmd(dmenu)
     end,
 })

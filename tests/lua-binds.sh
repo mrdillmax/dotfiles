@@ -39,6 +39,13 @@ hl = {
         local action = t.action
         if type(action) == "table" then action = "table" end
         print("GESTURE\t" .. tostring(t.fingers) .. "\t" .. tostring(t.direction) .. "\t" .. tostring(action))
+        -- Function actions run when the gesture fires; call them here so the
+        -- command they exec_cmd shows up in the output (a nil command never
+        -- reaches the CMD line and fails the matching check).
+        if type(t.action) == "function" then
+            local ok, err = pcall(t.action)
+            if not ok then print("GESTURE_ERR\t" .. tostring(err)) end
+        end
     end,
 }
 local ok, err = pcall(dofile, file)
@@ -75,7 +82,7 @@ reject() {
     if [[ $out == *"$unwanted"* ]]; then
         fail "$name still registers: $unwanted"
     else
-        pass "$name leaves the daemon to the helper"
+        pass "$name does not register: $unwanted"
     fi
 }
 
@@ -95,6 +102,11 @@ check "input.lua" "$ROOT/hosts/laptop/input.lua" $'GESTURE\t3\thorizontal\tworks
 check "input.lua window move" "$ROOT/hosts/laptop/input.lua" $'GESTURE\t4\thorizontal\ttable'
 check "input.lua distance" "$ROOT/hosts/laptop/input.lua" $'CONFIG\tworkspace_swipe_distance\t300'
 check "input.lua cancel ratio" "$ROOT/hosts/laptop/input.lua" $'CONFIG\tworkspace_swipe_cancel_ratio\t0.5'
+check "input.lua terminal gesture" "$ROOT/hosts/laptop/input.lua" $'GESTURE\t4\tup\tfunction'
+check "input.lua terminal command" "$ROOT/hosts/laptop/input.lua" $'CMD\tkitty'
+# Hyprland gestures have no "tap" direction (TrackpadGestures.cpp
+# dirForString); hl.gesture rejects it at config load.
+reject "input.lua tap gesture" "$ROOT/hosts/laptop/input.lua" $'GESTURE\t4\ttap'
 
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))

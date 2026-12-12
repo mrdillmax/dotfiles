@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Config integrity: the Hyprland config compiles, every window rule explains
-# itself, section dividers share one shape, and the matugen registry only
-# points at templates that exist.
+# itself, section dividers share one shape, the matugen registry only points
+# at templates that exist, and input.lua gesture commands match hyprland.lua.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -92,6 +92,18 @@ for input in "$ROOT"/hosts/*/input.lua; do
         fail "hosts/$name/input.lua does not compile"
     fi
 done
+
+# --- gesture commands match hyprland.lua ------------------------------------
+# input.lua runs via dofile, so it cannot see hyprland.lua's locals and
+# repeats the terminal value for the 4-finger-up gesture; the copies must
+# not drift apart.
+main_val="$(sed -nE 's/^[[:space:]]*local terminal[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' "$HYPR" | head -1)"
+input_val="$(sed -nE 's/^[[:space:]]*local terminal[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' "$ROOT/hosts/laptop/input.lua" | head -1)"
+if [[ -n $main_val && $main_val == "$input_val" ]]; then
+    pass "input.lua terminal matches hyprland.lua"
+else
+    fail "input.lua terminal drifted: hyprland.lua=$main_val input.lua=$input_val"
+fi
 
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))
