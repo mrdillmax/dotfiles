@@ -209,9 +209,17 @@ pick_icon() {
     printf '%s\n' "${labels[$index]}"
 }
 
+# ask_text [--password] prompt. --password masks the input (rofi shows '*'),
+# used for the Wi-Fi key; plain text everywhere else.
 ask_text() {
-    local prompt="$1"
+    local hidden=0 prompt
+    if [[ ${1:-} == --password ]]; then
+        hidden=1
+        shift
+    fi
+    prompt="$1"
     local -a args=(-dmenu -i -p "" -l 0 -no-fixed-num-lines)
+    ((hidden)) && args+=(-password)
     if [[ -r $THEME ]]; then
         args+=(-theme "$THEME")
     fi
@@ -1325,7 +1333,7 @@ bluetooth_hardware_present() {
 }
 
 wifi_connect() {
-    local ssid
+    local ssid security password
     local -a networks=()
 
     if ! have nmcli; then
@@ -1339,7 +1347,19 @@ wifi_connect() {
     ((${#networks[@]})) || { notify "No Wi-Fi networks found"; return 0; }
     ssid="$(printf '%s\n' "${networks[@]}" | rofi_pick "Wi-Fi network")" || return 1
     [[ -n $ssid ]] || return 1
-    run_terminal --hold "nmcli device wifi connect $(printf '%q' "$ssid") --ask"
+    # `nmcli --ask` needs a terminal, so the connect runs here and reports
+    # through a notification instead. The cached scan (no rescan) answers the
+    # security question: open networks connect as-is, secured ones take the
+    # password from a masked rofi prompt.
+    security="$(nmcli -t -f SSID,SECURITY device wifi list 2>/dev/null |
+        awk -F: -v ssid="$ssid" '$1 == ssid { print $2; exit }')"
+    if [[ -n $security ]]; then
+        password="$(ask_text --password "Wi-Fi password for $ssid")" || return 1
+        [[ -n $password ]] || return 1
+        run_and_notify "Wi-Fi connected" nmcli device wifi connect "$ssid" password "$password"
+    else
+        run_and_notify "Wi-Fi connected" nmcli device wifi connect "$ssid"
+    fi
 }
 
 network_status_notify() {
@@ -1401,7 +1421,7 @@ bluetooth_connect() {
     choice="$(printf '%s\n' "${devices[@]}" | rofi_pick "Bluetooth device")" || return 1
     [[ -n $choice ]] || return 1
     mac="${choice%% *}"
-    run_terminal --hold "bluetoothctl connect $(printf '%q' "$mac")"
+    run_and_notify "Bluetooth connected" bluetoothctl connect "$mac"
 }
 
 bluetooth_powered() {

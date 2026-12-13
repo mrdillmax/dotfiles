@@ -996,5 +996,133 @@ else
     fail "cold ddc: rows=$(cat "$stub/cfg-cold-rows" 2>/dev/null) calls=$(cat "$stub/ddc-cold-calls" 2>/dev/null) notify=$(cat "$stub/cfg-cold-notify" 2>/dev/null)"
 fi
 
+# --- Wi-Fi/Bluetooth connect notifies instead of a terminal (task 072) -------
+
+# The connect rows used to open a held terminal (`nmcli ... --ask`,
+# `bluetoothctl connect`). They run in-process now: the picker stays SSID-only,
+# a cached scan answers the security question, a secured network takes the
+# password from a masked rofi prompt, and run_and_notify reports the result.
+
+# shellcheck disable=SC2016 # the stub expands %s and $* at its own runtime
+printf '#!/bin/sh
+printf "%%s\\n" "$*" >>"%s/wc-calls"
+case "$*" in
+    *"wifi list --rescan yes"*) printf "HomeNet\\nOfficeNet\\n" ;;
+    *"SSID,SECURITY"*) printf "HomeNet:WPA2\\nOfficeNet:\\n" ;;
+    *"wifi connect"*)
+        [ -n "${WC_CONNECT_FAIL:-}" ] && { echo "Error: Connection activation failed: No valid secrets" >&2; exit 1; }
+        exit 0 ;;
+esac
+' "$stub" >"$stub/nmcli"
+chmod +x "$stub/nmcli"
+
+rm -f "$stub/wc-calls" "$stub/wc-notes" "$stub/wc-terminal" "$stub/wc-ask"
+(
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/wc-notes"; }
+    # shellcheck disable=SC2329
+    rofi_pick() { printf '%s\n' "HomeNet"; }
+    # shellcheck disable=SC2329
+    ask_text() { printf '%s\n' "$*" >"$stub/wc-ask"; printf '%s\n' "s3cret"; }
+    # shellcheck disable=SC2329 # the real helper would spawn rofi
+    rofi_loading_start() { :; }
+    # shellcheck disable=SC2329
+    rofi_loading_stop() { :; }
+    # shellcheck disable=SC2329 # a call here means the terminal regression is back
+    run_terminal() { printf '%s\n' "$*" >"$stub/wc-terminal"; }
+    wifi_connect
+)
+if grep -qxF 'device wifi connect HomeNet password s3cret' "$stub/wc-calls" &&
+    grep -qxF -- '--password Wi-Fi password for HomeNet' "$stub/wc-ask" &&
+    [[ ! -e $stub/wc-terminal ]] &&
+    grep -q 'Wi-Fi connected' "$stub/wc-notes"; then
+    pass "a secured Wi-Fi connect asks for the password via rofi and notifies"
+else
+    fail "secured Wi-Fi connect: calls=$(cat "$stub/wc-calls" 2>/dev/null) ask=$(cat "$stub/wc-ask" 2>/dev/null) notes=$(cat "$stub/wc-notes" 2>/dev/null)"
+fi
+
+rm -f "$stub/wc-calls" "$stub/wc-notes" "$stub/wc-ask"
+(
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/wc-notes"; }
+    # shellcheck disable=SC2329
+    rofi_pick() { printf '%s\n' "OfficeNet"; }
+    # shellcheck disable=SC2329 # an open network must not reach the prompt
+    ask_text() { printf 'asked\n' >"$stub/wc-ask"; }
+    # shellcheck disable=SC2329 # the real helper would spawn rofi
+    rofi_loading_start() { :; }
+    # shellcheck disable=SC2329
+    rofi_loading_stop() { :; }
+    # shellcheck disable=SC2329
+    run_terminal() { printf '%s\n' "$*" >"$stub/wc-terminal"; }
+    wifi_connect
+)
+if grep -qxF 'device wifi connect OfficeNet' "$stub/wc-calls" &&
+    ! grep -q 'password' "$stub/wc-calls" &&
+    [[ ! -e $stub/wc-ask ]] &&
+    grep -q 'Wi-Fi connected' "$stub/wc-notes"; then
+    pass "an open Wi-Fi connect skips the password prompt"
+else
+    fail "open Wi-Fi connect: calls=$(cat "$stub/wc-calls" 2>/dev/null) ask=$(cat "$stub/wc-ask" 2>/dev/null)"
+fi
+
+rm -f "$stub/wc-calls" "$stub/wc-notes"
+(
+    # shellcheck disable=SC2030 # WC_CONNECT_FAIL is scoped to this subshell
+    export WC_CONNECT_FAIL=1
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/wc-notes"; }
+    # shellcheck disable=SC2329
+    rofi_pick() { printf '%s\n' "HomeNet"; }
+    # shellcheck disable=SC2329
+    ask_text() { printf '%s\n' "s3cret"; }
+    # shellcheck disable=SC2329 # the real helper would spawn rofi
+    rofi_loading_start() { :; }
+    # shellcheck disable=SC2329
+    rofi_loading_stop() { :; }
+    # shellcheck disable=SC2329
+    run_terminal() { printf '%s\n' "$*" >"$stub/wc-terminal"; }
+    wifi_connect
+)
+if grep -q 'Wi-Fi connected failed' "$stub/wc-notes" &&
+    grep -q 'No valid secrets' "$stub/wc-notes"; then
+    pass "a failed Wi-Fi connect notifies with nmcli's reason"
+else
+    fail "failed Wi-Fi connect: notes=$(cat "$stub/wc-notes" 2>/dev/null)"
+fi
+
+# shellcheck disable=SC2016 # the stub expands %s and $* at its own runtime
+printf '#!/bin/sh
+printf "%%s\\n" "$*" >>"%s/bc-calls"
+case "$*" in
+    *"scan on"*) exit 0 ;;
+    devices) printf "Device AA:BB:CC:DD:EE:FF Headphones\\n" ;;
+    connect*) exit 0 ;;
+esac
+' "$stub" >"$stub/bluetoothctl"
+chmod +x "$stub/bluetoothctl"
+
+rm -f "$stub/bc-calls" "$stub/bc-notes" "$stub/bc-terminal"
+(
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/bc-notes"; }
+    # shellcheck disable=SC2329
+    rofi_pick() { printf '%s\n' "AA:BB:CC:DD:EE:FF Headphones"; }
+    # shellcheck disable=SC2329 # the real helper would spawn rofi
+    rofi_loading_start() { :; }
+    # shellcheck disable=SC2329
+    rofi_loading_stop() { :; }
+    # shellcheck disable=SC2329 # a call here means the terminal regression is back
+    run_terminal() { printf '%s\n' "$*" >"$stub/bc-terminal"; }
+    bluetooth_connect
+)
+if grep -qxF 'connect AA:BB:CC:DD:EE:FF' "$stub/bc-calls" &&
+    [[ ! -e $stub/bc-terminal ]] &&
+    grep -q 'Bluetooth connected' "$stub/bc-notes"; then
+    pass "a Bluetooth connect runs without a terminal and notifies"
+else
+    fail "Bluetooth connect: calls=$(cat "$stub/bc-calls" 2>/dev/null) notes=$(cat "$stub/bc-notes" 2>/dev/null)"
+fi
+
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))
