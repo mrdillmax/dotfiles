@@ -250,6 +250,20 @@ tooltip label {
   background-color: @overlay;
 }
 
+/* Start-menu button of the float taskbar (hypr-float module, 083); the
+ * module only exists while float mode runs, the main bar never sees it. */
+#custom-start {
+  background-color: @background;
+  color: @foreground;
+  padding: 6px 10px;
+  border-radius: 10px;
+  margin-right: 6px;
+  font-size: 1.2em;
+}
+#custom-start:hover {
+  background-color: @overlay;
+}
+
 #temperature.critical {
   color: @red;
 }

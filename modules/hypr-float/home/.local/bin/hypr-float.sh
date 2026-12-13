@@ -22,6 +22,11 @@
 # `on` starts it (pidfile in the state dir, idempotent), `off` stops it.
 # It is optional — a missing binary only warns, float mode still works.
 #
+# The taskbar companion (083) follows the mode the same way: `on` starts a
+# second waybar instance with the float taskbar config (a bottom bar with the
+# start menu and the window list), `off` stops it. Like the titlebar it is
+# optional — a missing binary or config file only warns.
+#
 # Usage:
 #   hypr-float.sh on|off|toggle|status [--dry-run]
 set -uo pipefail
@@ -36,6 +41,15 @@ STATE_FILE="$STATE_DIR/hypr-float.conf"
 TITLEBAR_BIN="hypr-float-titlebar.py"
 TITLEBAR_PIDFILE="$STATE_DIR/hypr-float-titlebar.pid"
 TITLEBAR_LOG="$STATE_DIR/hypr-float-titlebar.log"
+
+# Taskbar companion (083): a second waybar instance with its own config
+# fragment (stowed by this module into ~/.config/waybar/). The config and
+# style paths are overridable for the tests, like STATE_DIR.
+TASKBAR_BIN="waybar"
+TASKBAR_CONFIG="${TASKBAR_CONFIG:-$REAL_HOME/.config/waybar/float.jsonc}"
+TASKBAR_STYLE="${TASKBAR_STYLE:-$REAL_HOME/.config/waybar/style.css}"
+TASKBAR_PIDFILE="$STATE_DIR/hypr-float-taskbar.pid"
+TASKBAR_LOG="$STATE_DIR/hypr-float-taskbar.log"
 
 # Options captured once on the first enable (same keys as gamemode.sh).
 # 0.57 reports gaps_in/gaps_out as CCssGapData; raw_to_lua handles the type.
@@ -297,6 +311,7 @@ enable_float() {
         info '[dry-run] hyprctl repl <convert existing tiled windows>'
         info '[dry-run] would record the floated window addresses'
         info '[dry-run] would start the titlebar'
+        info '[dry-run] would start the float taskbar'
         ok "float mode would be enabled ($applied options changed)"
         return 0
     fi
@@ -328,6 +343,7 @@ enable_float() {
 
     ok "float mode enabled ($applied options changed, $converted windows converted)"
     start_titlebar
+    start_taskbar
 }
 
 disable_float() {
@@ -392,6 +408,7 @@ EOF
 
     if ((DRY_RUN)); then
         info '[dry-run] would stop the titlebar'
+        info '[dry-run] would stop the float taskbar'
         info '[dry-run] hyprctl eval <disable hypr-float-all rule>'
         if [[ -n $retile_lua ]]; then
             info "[dry-run] hyprctl repl <re-tile ${#floated[@]} windows>"
@@ -404,9 +421,10 @@ EOF
         return 0
     fi
 
-    # Stop the bar before the rule goes off, so it cannot track the
+    # Stop the bars before the rule goes off, so they cannot track the
     # re-tiling in progress.
     stop_titlebar
+    stop_taskbar
 
     # Turn the rule off before re-tiling so its effects cannot interfere.
     apply_lua 'if HYPR_FLOAT_RULE then HYPR_FLOAT_RULE:set_enabled(false) end' || return 1
@@ -451,18 +469,21 @@ show_status() {
     fi
 }
 
-# --- titlebar companion (082) ------------------------------------------------
+# --- companion bars: titlebar (082) and taskbar (083) ------------------------
 # The pidfile doubles as the "already running" check, so re-enabling float
 # mode (the resync path after a config reload) never stacks two bars.
 
-titlebar_pid() {
+# <pidfile> -> the pid it holds, when that process is still alive.
+companion_pid() {
     local pid
-    [[ -r $TITLEBAR_PIDFILE ]] || return 1
-    pid="$(<"$TITLEBAR_PIDFILE")"
+    [[ -r $1 ]] || return 1
+    pid="$(<"$1")"
     [[ $pid =~ ^[0-9]+$ ]] || return 1
     kill -0 "$pid" 2>/dev/null || return 1
     printf '%s' "$pid"
 }
+
+titlebar_pid() { companion_pid "$TITLEBAR_PIDFILE"; }
 
 start_titlebar() {
     local bin
@@ -485,6 +506,39 @@ stop_titlebar() {
         info "titlebar stopped (pid $pid)"
     fi
     rm -f -- "$TITLEBAR_PIDFILE"
+}
+
+taskbar_pid() { companion_pid "$TASKBAR_PIDFILE"; }
+
+start_taskbar() {
+    local bin
+    bin="$(command -v "$TASKBAR_BIN")" || {
+        warn "$TASKBAR_BIN not found; continuing without the float taskbar"
+        return 0
+    }
+    if [[ ! -r $TASKBAR_CONFIG || ! -r $TASKBAR_STYLE ]]; then
+        warn "float taskbar files missing ($TASKBAR_CONFIG, $TASKBAR_STYLE); continuing without it"
+        return 0
+    fi
+    taskbar_pid >/dev/null && return 0
+    rm -f -- "$TASKBAR_PIDFILE"
+    mkdir -p -- "$STATE_DIR"
+    # Launched directly, not through `uwsm app`: the pidfile must hold the
+    # bar's own pid so `off` can kill it (uwsm app returns through a scope
+    # wrapper). waybar is a Wayland client, so it dies with the session.
+    nohup "$bin" -c "$TASKBAR_CONFIG" -s "$TASKBAR_STYLE" \
+        >>"$TASKBAR_LOG" 2>&1 &
+    printf '%s\n' "$!" >"$TASKBAR_PIDFILE"
+    info "float taskbar started (pid $!)"
+}
+
+stop_taskbar() {
+    local pid
+    if pid="$(taskbar_pid)"; then
+        kill "$pid" 2>/dev/null || true
+        info "float taskbar stopped (pid $pid)"
+    fi
+    rm -f -- "$TASKBAR_PIDFILE"
 }
 
 case "$COMMAND" in

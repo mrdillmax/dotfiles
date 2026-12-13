@@ -26,6 +26,7 @@ CONFIGS=(
     modules/hypr/home/.config/hypr/hyprland.lua
     modules/waybar/home/.config/waybar/config.jsonc
     modules/waybar/home/.config/waybar/style.css
+    modules/hypr-float/home/.config/waybar/float.jsonc
     modules/rofi/home/.config/rofi/config.rasi
     modules/rofi/home/.config/rofi/launcher.rasi
     modules/rofi/home/.config/rofi/powermenu.rasi

@@ -1,0 +1,68 @@
+// Float taskbar — the bottom bar of the hypr-float module (task 083).
+//
+// hypr-float.sh starts this as a second waybar instance with `on` and stops
+// it with `off`; the main bar keeps running. A start-menu button (the SUPER + R
+// launcher) plus the workspace chips with every open window as an icon+title
+// button: left click focuses the window, right click opens the action menu
+// (minimize / maximize-restore / close) through hypr-float-window.sh. The
+// workspaces module tracks Hyprland over its event socket, so the list follows
+// opens, closes, title and focus changes without polling. Minimized windows
+// live on special:minimized, which the module hides by default, so they leave
+// the taskbar until SUPER+X restores them.
+//
+// Styled by the main waybar style.css (shared; the float bar runs with -s
+// style.css, so matugen colors and the SIGUSR2 reload apply to both bars).
+
+{
+  "position": "bottom",
+  "margin-left": 0,
+  "margin-right": 0,
+  "height": 44,
+
+  // Left: the start menu, then the window list.
+  "modules-left": [
+    "custom/start",
+    "hyprland/workspaces"
+  ],
+
+  // Start menu: the same app launcher as SUPER + R (rofi drun mode). The
+  // Windows logo is a Nerd Font glyph (FA5 f17a) — the text font carries no
+  // icons; the window buttons' icons are breeze-dark theme images instead.
+  "custom/start": {
+    "format": "\uf17a",
+    "tooltip": true,
+    "tooltip-format": "Start menu (rofi)",
+    "on-click": "rofi -show drun"
+  },
+
+  // Window list: one chip per workspace, every window an icon+title button.
+  // {windows} stays empty in taskbar mode (waybar only computes it when the
+  // taskbar is disabled), so {name} is the whole chip label.
+  "hyprland/workspaces": {
+    "format": "{name} {windows}",
+    "workspace-taskbar": {
+      "enable": true,
+      // Icon plus the window title on every button; {title} also makes the
+      // module follow title changes.
+      "format": "{icon} {title}",
+      // The focused window's button gets the .active class for styling.
+      "update-active-window": true,
+      // A taskbar shows every window: no cap and no dedup (waybar only
+      // deduplicates when max-icons is set).
+      "max-icons": 0,
+      // Same icon theme as the top bar and the rofi launcher.
+      "icon-theme": "breeze-dark",
+      // Portal dialogs, the share picker and Xwayland drag proxies (empty
+      // class) are helpers, not windows to manage. The ignore list matches
+      // the whole class or title (regex_match), so the empty class needs ^$.
+      "ignore-list": [
+        "xdg-desktop-portal-gtk",
+        "hyprland-share-picker",
+        "^$"
+      ],
+      // Left click focuses, right click opens the action menu. The helper
+      // addresses the clicked window by address, never by focus.
+      "on-click-window": "hypr-float-window.sh {address} {button}"
+    }
+  }
+}

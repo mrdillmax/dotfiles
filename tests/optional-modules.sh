@@ -186,6 +186,12 @@ if [[ -x $hyprfloat/home/.local/bin/hypr-float-titlebar.py ]]; then
 else
     fail "hypr-float titlebar helper is missing or not executable"
 fi
+if [[ -x $hyprfloat/home/.local/bin/hypr-float-window.sh ]] &&
+    [[ -r $hyprfloat/home/.config/waybar/float.jsonc ]]; then
+    pass "hypr-float taskbar helper and config are present"
+else
+    fail "hypr-float taskbar helper or config is missing"
+fi
 if command -v python3 >/dev/null 2>&1; then
     if python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' \
         "$hyprfloat/home/.local/bin/hypr-float-titlebar.py" 2>/dev/null; then
