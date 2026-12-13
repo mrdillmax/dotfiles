@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Config integrity: the Hyprland config compiles, every window rule explains
 # itself, section dividers share one shape, the matugen registry only points
-# at templates that exist, and input.lua gesture commands match hyprland.lua.
+# at templates that exist, every rofi theme styles the box rofi -e paints, and
+# input.lua gesture commands match hyprland.lua.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -119,6 +120,35 @@ if [[ -n $main_val && $main_val == "$input_val" ]]; then
     pass "input.lua terminal matches hyprland.lua"
 else
     fail "input.lua terminal drifted: hyprland.lua=$main_val input.lua=$input_val"
+fi
+
+# --- every rofi theme styles the error-message box -------------------------
+# rofi 2.x fills any box without a background-color opaque white: widget_draw
+# sets the source to 1,1,1 and only overrides it when the property resolves,
+# and -theme drops the default theme's global `background-color: transparent`.
+# A theme missing the rule therefore renders `rofi -e` dialogs as a white pill
+# with washed-out text.
+themes=()
+while IFS= read -r theme; do
+    themes+=("$theme")
+done < <(find "$ROOT"/modules/*/home/.config/rofi -maxdepth 1 -name '*.rasi' | sort)
+if ((${#themes[@]} == 0)); then
+    fail "no rofi theme found under modules/*/home/.config/rofi"
+else
+    unstyled=()
+    for theme in "${themes[@]}"; do
+        # config.rasi only points at a theme, it styles nothing itself.
+        [[ $(basename "$theme") == config.rasi ]] && continue
+        block="$(sed -n '/^error-message[[:space:]]*{/,/^}/p' "$theme")"
+        if [[ $block != *"background-color:"* ]]; then
+            unstyled+=("$(basename "$theme")")
+        fi
+    done
+    if ((${#unstyled[@]} == 0)); then
+        pass "every rofi theme styles error-message"
+    else
+        fail "themes without an error-message background: ${unstyled[*]}"
+    fi
 fi
 
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"

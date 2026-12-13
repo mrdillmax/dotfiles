@@ -139,3 +139,14 @@ textbox {
     highlight:                  none;
     markup:                     true;
 }
+
+/* rofi -e renders here; a box without background-color paints opaque white
+ * (see the invariant in tests/configs.sh). */
+error-message {
+    padding:                    12px;
+    border:                     0px solid;
+    border-radius:              0px;
+    border-color:               @outline;
+    background-color:           @surface;
+    text-color:                 @on-surface;
+}
