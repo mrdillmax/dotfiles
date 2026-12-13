@@ -1347,6 +1347,13 @@ wifi_connect() {
     ((${#networks[@]})) || { notify "No Wi-Fi networks found"; return 0; }
     ssid="$(printf '%s\n' "${networks[@]}" | rofi_pick "Wi-Fi network")" || return 1
     [[ -n $ssid ]] || return 1
+    # A saved profile carries its own secrets, so nmcli activates it without
+    # a prompt — the question is only for a first-time connection, which is
+    # what `--ask` did too (it asked just when secrets were missing).
+    if grep -Fxq -- "$ssid" < <(nmcli -t -f NAME connection show 2>/dev/null); then
+        run_and_notify "Wi-Fi connected" nmcli device wifi connect "$ssid"
+        return 0
+    fi
     # `nmcli --ask` needs a terminal, so the connect runs here and reports
     # through a notification instead. The cached scan (no rescan) answers the
     # security question: open networks connect as-is, secured ones take the
@@ -1375,31 +1382,67 @@ network_status_notify() {
     fi
 }
 
+wifi_radio_on() {
+    have nmcli || return 1
+    # `nmcli radio wifi` prints "enabled" or "disabled" (man nmcli, radio).
+    [[ $(nmcli radio wifi 2>/dev/null) == enabled ]]
+}
+
+wifi_radio_label() {
+    if wifi_radio_on; then
+        printf 'Disable Wi-Fi'
+    else
+        printf 'Enable Wi-Fi'
+    fi
+}
+
+wifi_radio_toggle() {
+    if ! have nmcli; then
+        notify "NetworkManager (nmcli) is not installed"
+        return 0
+    fi
+    if wifi_radio_on; then
+        if nmcli radio wifi off >/dev/null 2>&1; then
+            notify "Wi-Fi off"
+        else
+            notify "Wi-Fi could not be turned off"
+        fi
+    else
+        if nmcli radio wifi on >/dev/null 2>&1; then
+            notify "Wi-Fi on"
+        else
+            notify "Wi-Fi could not be turned on"
+        fi
+    fi
+}
+
 wifi_page() {
     if ! wifi_hardware_present; then
         network_status_notify
         return 0
     fi
-    local choice connection
+    local choice
     while :; do
         choice="$(pick_icon "Wi-Fi" \
             $'|Connect' \
-            $'|Disconnect' \
+            $'|'"$(wifi_radio_label)" \
             $'|Status')" || return 0
         case "$choice" in
             "Connect") wifi_connect || continue; exit 0 ;;
-            "Disconnect")
-                connection="$(nmcli -t -f NAME connection show --active 2>/dev/null | head -1)"
-                if [[ -z $connection ]]; then
-                    notify "No active connection"
-                elif nmcli connection down "$connection" >/dev/null 2>&1; then
-                    notify "Wi-Fi disconnected"
+            "Disable Wi-Fi"|"Enable Wi-Fi") wifi_radio_toggle; exit 0 ;;
+            "Status")
+                # The old flow held a terminal on `nmcli device status`; the
+                # terse rows render read-only in rofi instead.
+                local -a status_rows=()
+                mapfile -t status_rows < <(nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device status 2>/dev/null |
+                    sed 's/:/ · /g')
+                if ((${#status_rows[@]})); then
+                    show_info "Wi-Fi status" "${status_rows[@]}"
                 else
-                    notify "Wi-Fi could not be disconnected"
+                    notify "No device status from NetworkManager"
                 fi
                 exit 0
                 ;;
-            "Status") run_terminal --hold "nmcli device status"; exit 0 ;;
             "") return 0 ;;
         esac
     done
@@ -1468,7 +1511,21 @@ bluetooth_page() {
         case "$choice" in
             "Bluetooth: on"|"Bluetooth: off") bluetooth_toggle; exit 0 ;;
             "Connect device") bluetooth_connect || continue; exit 0 ;;
-            "Status") run_terminal --hold "bluetoothctl show"; exit 0 ;;
+            "Status")
+                # The old flow held a terminal on `bluetoothctl show`; the
+                # useful controller fields render read-only in rofi instead.
+                # timeout bounds a bluetoothd that is not serving D-Bus.
+                local -a bt_rows=()
+                mapfile -t bt_rows < <(timeout 5 bluetoothctl show 2>/dev/null |
+                    grep -E '^[[:space:]]*(Name|Alias|Powered|Discoverable|Pairable):' |
+                    sed 's/^[[:space:]]*//')
+                if ((${#bt_rows[@]})); then
+                    show_info "Bluetooth status" "${bt_rows[@]}"
+                else
+                    notify "Bluetooth status unavailable"
+                fi
+                exit 0
+                ;;
             "") return 0 ;;
         esac
     done

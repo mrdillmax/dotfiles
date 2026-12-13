@@ -199,28 +199,59 @@ else
     fail "Bluetooth page rows: $(cat "$stub/bt-page" 2>/dev/null)"
 fi
 
-printf '#!/bin/sh\ncase "$*" in\n  *"connection show --active"*) echo Home ;;\n  *"connection down"*) printf "%%s\\n" "$*" >>"%s/nm-down" ;;\nesac\n' \
-    "$stub" >"$stub/nmcli"
+# The Disconnect row became a stateful radio toggle: the row label follows
+# `nmcli radio wifi` and the toggle flips the radio without a terminal.
+# shellcheck disable=SC2016 # the stub expands $* and the state var at run time
+printf '#!/bin/sh
+printf "%%s\\n" "$*" >>"%s/wifi-radio-calls"
+case "$*" in
+    "radio wifi") echo "${WIFI_RADIO_STATE:-enabled}" ;;
+    "radio wifi off"|"radio wifi on") exit 0 ;;
+esac
+' "$stub" >"$stub/nmcli"
 chmod +x "$stub/nmcli"
+rm -f "$stub/wifi-radio-calls" "$stub/wifi-rows" "$stub/wifi-notes" "$stub/wifi-terminal"
 (
     # shellcheck disable=SC2329
     wifi_hardware_present() { return 0; }
     # shellcheck disable=SC2329
-    pick_icon() { printf '%s\n' "Disconnect"; }
-    # shellcheck disable=SC2329
-    run_terminal() { printf '%s\n' "$*" >"$stub/wifi-terminal"; }
+    pick_icon() { printf '%s\n' "$@" >"$stub/wifi-rows"; printf '%s\n' "Disable Wi-Fi"; }
     # shellcheck disable=SC2329
     notify() { printf '%s\n' "$*" >>"$stub/wifi-notes"; }
     # shellcheck disable=SC2329
-    rofi_pick() { printf '%s\n' "Disconnect" >"$stub/wifi-rofi"; return 0; }
+    run_terminal() { printf '%s\n' "$*" >"$stub/wifi-terminal"; }
     wifi_page
 )
-if [[ ! -e $stub/wifi-terminal ]] &&
-    grep -q 'Wi-Fi disconnected' "$stub/wifi-notes" &&
-    grep -q 'connection down Home' "$stub/nm-down"; then
-    pass "Wi-Fi disconnect acts in place without opening a terminal"
+if grep -q 'Disable Wi-Fi' "$stub/wifi-rows" &&
+    grep -qxF 'radio wifi off' "$stub/wifi-radio-calls" &&
+    grep -q 'Wi-Fi off' "$stub/wifi-notes" &&
+    [[ ! -e $stub/wifi-terminal ]]; then
+    pass "the Wi-Fi row toggles the radio off and labels itself from the radio state"
 else
-    fail "Wi-Fi disconnect still used a terminal or failed"
+    fail "Wi-Fi radio toggle: rows=$(cat "$stub/wifi-rows" 2>/dev/null) calls=$(cat "$stub/wifi-radio-calls" 2>/dev/null) notes=$(cat "$stub/wifi-notes" 2>/dev/null)"
+fi
+
+rm -f "$stub/wifi-radio-calls" "$stub/wifi-rows" "$stub/wifi-notes" "$stub/wifi-terminal"
+(
+    # shellcheck disable=SC2030 # scoped to this subshell
+    export WIFI_RADIO_STATE=disabled
+    # shellcheck disable=SC2329
+    wifi_hardware_present() { return 0; }
+    # shellcheck disable=SC2329
+    pick_icon() { printf '%s\n' "$@" >"$stub/wifi-rows"; printf '%s\n' "Enable Wi-Fi"; }
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/wifi-notes"; }
+    # shellcheck disable=SC2329
+    run_terminal() { printf '%s\n' "$*" >"$stub/wifi-terminal"; }
+    wifi_page
+)
+if grep -q 'Enable Wi-Fi' "$stub/wifi-rows" &&
+    grep -qxF 'radio wifi on' "$stub/wifi-radio-calls" &&
+    grep -q 'Wi-Fi on' "$stub/wifi-notes" &&
+    [[ ! -e $stub/wifi-terminal ]]; then
+    pass "the Wi-Fi row toggles the radio on when it is off"
+else
+    fail "Wi-Fi radio toggle (off state): rows=$(cat "$stub/wifi-rows" 2>/dev/null) calls=$(cat "$stub/wifi-radio-calls" 2>/dev/null) notes=$(cat "$stub/wifi-notes" 2>/dev/null)"
 fi
 
 # shellcheck disable=SC2016 # the stub expands $1 at its own runtime
@@ -1009,6 +1040,7 @@ printf "%%s\\n" "$*" >>"%s/wc-calls"
 case "$*" in
     *"wifi list --rescan yes"*) printf "HomeNet\\nOfficeNet\\n" ;;
     *"SSID,SECURITY"*) printf "HomeNet:WPA2\\nOfficeNet:\\n" ;;
+    *"connection show"*) echo "${PROFILES:-}" ;;
     *"wifi connect"*)
         [ -n "${WC_CONNECT_FAIL:-}" ] && { echo "Error: Connection activation failed: No valid secrets" >&2; exit 1; }
         exit 0 ;;
@@ -1091,6 +1123,36 @@ else
     fail "failed Wi-Fi connect: notes=$(cat "$stub/wc-notes" 2>/dev/null)"
 fi
 
+# A network connected before has a saved profile carrying its secrets: the
+# connect must not ask for the password again (the old --ask asked only when
+# secrets were missing).
+rm -f "$stub/wc-calls" "$stub/wc-notes" "$stub/wc-ask"
+(
+    # shellcheck disable=SC2030 # PROFILES is scoped to this subshell
+    export PROFILES=HomeNet
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/wc-notes"; }
+    # shellcheck disable=SC2329
+    rofi_pick() { printf '%s\n' "HomeNet"; }
+    # shellcheck disable=SC2329 # a saved profile must not reach the prompt
+    ask_text() { printf 'asked\n' >"$stub/wc-ask"; }
+    # shellcheck disable=SC2329 # the real helper would spawn rofi
+    rofi_loading_start() { :; }
+    # shellcheck disable=SC2329
+    rofi_loading_stop() { :; }
+    # shellcheck disable=SC2329
+    run_terminal() { printf '%s\n' "$*" >"$stub/wc-terminal"; }
+    wifi_connect
+)
+if grep -qxF 'device wifi connect HomeNet' "$stub/wc-calls" &&
+    ! grep -q 'password' "$stub/wc-calls" &&
+    [[ ! -e $stub/wc-ask ]] &&
+    grep -q 'Wi-Fi connected' "$stub/wc-notes"; then
+    pass "a saved Wi-Fi profile connects without asking for the password"
+else
+    fail "saved Wi-Fi profile: calls=$(cat "$stub/wc-calls" 2>/dev/null) ask=$(cat "$stub/wc-ask" 2>/dev/null) notes=$(cat "$stub/wc-notes" 2>/dev/null)"
+fi
+
 # shellcheck disable=SC2016 # the stub expands %s and $* at its own runtime
 printf '#!/bin/sh
 printf "%%s\\n" "$*" >>"%s/bc-calls"
@@ -1122,6 +1184,65 @@ if grep -qxF 'connect AA:BB:CC:DD:EE:FF' "$stub/bc-calls" &&
     pass "a Bluetooth connect runs without a terminal and notifies"
 else
     fail "Bluetooth connect: calls=$(cat "$stub/bc-calls" 2>/dev/null) notes=$(cat "$stub/bc-notes" 2>/dev/null)"
+fi
+
+# The Status rows used to hold a terminal on `nmcli device status` /
+# `bluetoothctl show`; they render read-only in rofi now.
+
+printf '#!/bin/sh
+case "$*" in
+    *"device status"*) printf "wlan0:wifi:connected:HomeNet\\nlo:loopback:unmanaged:--\\n" ;;
+    *) exit 0 ;;
+esac
+' >"$stub/nmcli"
+chmod +x "$stub/nmcli"
+rm -f "$stub/wifi-status-rows" "$stub/wifi-status-notify" "$stub/wc-terminal"
+(
+    # shellcheck disable=SC2329
+    wifi_hardware_present() { return 0; }
+    # shellcheck disable=SC2329
+    pick_icon() { printf '%s\n' "Status"; }
+    # shellcheck disable=SC2329 # captures the rendered rows
+    show_info() { printf '%s\n' "$*" >"$stub/wifi-status-rows"; }
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/wifi-status-notify"; }
+    # shellcheck disable=SC2329 # a call here means the terminal regression is back
+    run_terminal() { printf '%s\n' "$*" >"$stub/wc-terminal"; }
+    wifi_page
+)
+if grep -q 'wlan0 · wifi · connected · HomeNet' "$stub/wifi-status-rows" &&
+    [[ ! -e $stub/wc-terminal ]]; then
+    pass "the Wi-Fi Status row renders device rows in rofi"
+else
+    fail "Wi-Fi status: rows=$(cat "$stub/wifi-status-rows" 2>/dev/null) terminal=$(cat "$stub/wc-terminal" 2>/dev/null)"
+fi
+
+printf '#!/bin/sh
+case "$*" in
+    show) printf "Controller 00:11:22:33:44:55 (public)\\n\\tName: testbox\\n\\tAlias: testbox\\n\\tPowered: yes\\n\\tDiscoverable: no\\n\\tPairable: yes\\n\\tClass: 0x00000000 (00:00:00)\\n" ;;
+    *) exit 0 ;;
+esac
+' >"$stub/bluetoothctl"
+chmod +x "$stub/bluetoothctl"
+rm -f "$stub/bt-status-rows" "$stub/bt-status-notify" "$stub/bc-terminal"
+(
+    # shellcheck disable=SC2329
+    pick_icon() { printf '%s\n' "Status"; }
+    # shellcheck disable=SC2329 # captures the rendered rows
+    show_info() { printf '%s\n' "$*" >"$stub/bt-status-rows"; }
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/bt-status-notify"; }
+    # shellcheck disable=SC2329 # a call here means the terminal regression is back
+    run_terminal() { printf '%s\n' "$*" >"$stub/bc-terminal"; }
+    bluetooth_page
+)
+if grep -q 'Powered: yes' "$stub/bt-status-rows" &&
+    grep -q 'Name: testbox' "$stub/bt-status-rows" &&
+    ! grep -q 'Class:' "$stub/bt-status-rows" &&
+    [[ ! -e $stub/bc-terminal ]]; then
+    pass "the Bluetooth Status row renders controller fields in rofi"
+else
+    fail "Bluetooth status: rows=$(cat "$stub/bt-status-rows" 2>/dev/null) terminal=$(cat "$stub/bc-terminal" 2>/dev/null)"
 fi
 
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
