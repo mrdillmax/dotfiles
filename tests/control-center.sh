@@ -1245,5 +1245,95 @@ else
     fail "Bluetooth status: rows=$(cat "$stub/bt-status-rows" 2>/dev/null) terminal=$(cat "$stub/bc-terminal" 2>/dev/null)"
 fi
 
+# The float-mode row follows the gamemode pattern: gated on the helper, the
+# label follows the state file hypr-float.sh keeps, the row calls toggle.
+# shellcheck disable=SC2016 # the stub expands $* and the path at its runtime
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/float-calls"\n' "$stub" >"$stub/hypr-float.sh"
+chmod +x "$stub/hypr-float.sh"
+mkdir -p "$stub/float-state" "$stub/float-empty-bin"
+
+rm -f "$stub/float-calls" "$stub/float-rows" "$stub/float-notes" "$stub/float-picked"
+(
+    # shellcheck disable=SC2034 # read by float_label
+    STATE_DIR="$stub/float-state"
+    # shellcheck disable=SC2329
+    pick_icon() { printf '%s\n' "$@" >"$stub/float-rows"; return 1; }
+    # shellcheck disable=SC2329
+    pgrep() { return 1; }
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/float-notes"; }
+    menu_page
+) >/dev/null
+if grep -q 'Enable float mode' "$stub/float-rows" &&
+    ! grep -q 'Disable float mode' "$stub/float-rows"; then
+    pass "the Menu page offers float mode while it is off"
+else
+    fail "float mode row (off state): $(cat "$stub/float-rows" 2>/dev/null)"
+fi
+
+touch "$stub/float-state/hypr-float.conf"
+rm -f "$stub/float-rows"
+(
+    # shellcheck disable=SC2034 # read by float_label
+    STATE_DIR="$stub/float-state"
+    # shellcheck disable=SC2329
+    pick_icon() { printf '%s\n' "$@" >"$stub/float-rows"; return 1; }
+    # shellcheck disable=SC2329
+    pgrep() { return 1; }
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/float-notes"; }
+    menu_page
+) >/dev/null
+if grep -q 'Disable float mode' "$stub/float-rows" &&
+    ! grep -q 'Enable float mode' "$stub/float-rows"; then
+    pass "the float mode label flips while the mode is on"
+else
+    fail "float mode label (on state): $(cat "$stub/float-rows" 2>/dev/null)"
+fi
+rm -f "$stub/float-state/hypr-float.conf"
+
+# Without the helper the row must vanish; the empty PATH also keeps the host's
+# ~/.local/bin (which carries the real helper) out of the picture.
+rm -f "$stub/float-rows"
+(
+    # shellcheck disable=SC2123 # deliberately a one-directory PATH
+    PATH="$stub/float-empty-bin"
+    # shellcheck disable=SC2034 # read by float_label
+    STATE_DIR="$stub/float-state"
+    # shellcheck disable=SC2329
+    pick_icon() { printf '%s\n' "$@" >"$stub/float-rows"; return 1; }
+    # shellcheck disable=SC2329
+    pgrep() { return 1; }
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/float-notes"; }
+    menu_page
+) >/dev/null
+if [[ -e $stub/float-rows ]] && ! grep -q 'float mode' "$stub/float-rows"; then
+    pass "the float mode row hides without hypr-float.sh"
+else
+    fail "float mode row without the helper: $(cat "$stub/float-rows" 2>/dev/null)"
+fi
+
+rm -f "$stub/float-calls" "$stub/float-notes" "$stub/float-picked"
+(
+    # shellcheck disable=SC2034 # read by float_label
+    STATE_DIR="$stub/float-state"
+    # shellcheck disable=SC2329
+    pick_icon() {
+        [[ -e $stub/float-picked ]] && return 1
+        : >"$stub/float-picked"
+        printf '%s\n' "Enable float mode"
+    }
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/float-notes"; }
+    menu_page
+) >/dev/null
+if grep -qxF 'toggle' "$stub/float-calls" &&
+    grep -q 'Float mode toggled' "$stub/float-notes"; then
+    pass "the float mode row calls hypr-float.sh toggle and notifies"
+else
+    fail "float mode toggle: calls=$(cat "$stub/float-calls" 2>/dev/null) notes=$(cat "$stub/float-notes" 2>/dev/null)"
+fi
+
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))

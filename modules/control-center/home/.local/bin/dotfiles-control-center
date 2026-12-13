@@ -806,6 +806,16 @@ gamemode_label() {
     fi
 }
 
+# The state file exists only while float mode is on: hypr-float.sh writes it
+# on enable and removes it on disable, exactly like gamemode.conf.
+float_label() {
+    if [[ -r $STATE_DIR/hypr-float.conf ]]; then
+        printf 'Disable float mode'
+    else
+        printf 'Enable float mode'
+    fi
+}
+
 notifications_toggle() {
     if ! have dunstctl; then
         notify "dunst is not installed"
@@ -852,6 +862,7 @@ menu_page() {
             specs+=($'|Lid status')
         fi
         have gamemode.sh && specs+=($'|'"$(gamemode_label)")
+        have hypr-float.sh && specs+=($'\uf2d2|'"$(float_label)")
 
         choice="$(pick_icon "Menu" "${specs[@]}")" || return 0
         case "$choice" in
@@ -875,6 +886,7 @@ menu_page() {
                 ;;
             "Lid status") run_terminal --hold "lid-handler.sh status"; exit 0 ;;
             "Enable game mode"|"Disable game mode") run_and_notify "Game mode toggled" gamemode.sh toggle; exit 0 ;;
+            "Enable float mode"|"Disable float mode") run_and_notify "Float mode toggled" hypr-float.sh toggle; exit 0 ;;
             "") return 0 ;;
         esac
     done
