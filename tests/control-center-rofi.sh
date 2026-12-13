@@ -189,6 +189,22 @@ else
     fail "message did not use rofi -e: ${log:-empty}"
 fi
 
+# A multi-line message must not go through -e: rofi sizes an error dialog to
+# its text and never scrolls, so a 40-row list runs off the screen. Those go
+# through dmenu, which caps the list and scrolls.
+reset_rofi_log
+(
+    message $'first line\nsecond line'
+)
+log="$(cat "$ROFI_STUB_LOG" 2>/dev/null)"
+rows="$(cat "$ROFI_STUB_LOG.1" 2>/dev/null)"
+if [[ -n $log ]] && [[ $log != *" -e "* ]] && grep -q -- '-dmenu' <<<"$log" &&
+    [[ $rows == $'first line\nsecond line' ]]; then
+    pass "message feeds multi-line output to dmenu"
+else
+    fail "multi-line message did not reach dmenu (log=${log:-empty}, rows=${rows:-none})"
+fi
+
 # The main menu routes an index into the page functions: selecting
 # Configuration must open the Configuration menu (the December 2026 failure).
 reset_rofi_log

@@ -263,9 +263,16 @@ aur_helper() {
 # keyserver under --noconfirm. Some kernel build keys are not served there.
 AUR_GPG_FLAGS=(--gpgflags "--keyserver hkps://keyserver.ubuntu.com --keyserver hkps://pgp.surf.nl")
 
+# Show a message. One line goes to rofi -e, a compact pill. Multi-line
+# output goes through the dmenu path: -e sizes the window to the text and
+# never scrolls, so a long list (free or broken binds) runs off the screen.
 message() {
     local text="$1"
     if have rofi; then
+        if [[ $text == *$'\n'* ]]; then
+            rofi_pick "" <<<"$text" >/dev/null
+            return
+        fi
         local -a args=(-e "$text")
         if [[ -r $THEME ]]; then
             args=(-theme "$THEME" "${args[@]}")
