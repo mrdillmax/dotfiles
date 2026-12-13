@@ -17,6 +17,138 @@ obsidian_vault() {
     printf 'Obsidian\n'
 }
 
+# The files stow must not link, as path tails: a package-relative file is
+# skipped when it ends in one of these or when a directory above it does
+# (stow prunes an ignored directory with its whole subtree). Generated
+# content cannot be stowed: .in templates are rendered, and the @FOO@
+# placeholder paths resolve to values only this host knows. One array feeds
+# the stow --ignore arguments, the conflict prepass and the recording pass,
+# so the render/link split cannot drift.
+STOW_IGNORE_TAILS=(
+    '.in'
+    '@FIREFOX_PROFILE_DIR@'
+    '@OBSIDIAN_VAULT@'
+)
+
+# True when stow must skip rel: the file itself or a directory above it ends
+# in an ignore tail. This mirrors stow --ignore, which matches every path and
+# directory node it walks against qr{($regex)\z} (verified in the stow 2.4.1
+# source and by hand).
+stow_ignored() {
+    local rel="$1" tail prefix="" part
+    local -a parts=()
+    IFS=/ read -r -a parts <<<"$rel"
+    for part in "${parts[@]}"; do
+        prefix="${prefix:+$prefix/}$part"
+        for tail in "${STOW_IGNORE_TAILS[@]}"; do
+            [[ $prefix == *"$tail" ]] && return 0
+        done
+    done
+    return 1
+}
+
+# The stow --ignore regex for an ignore tail. stow end-anchors it itself, so
+# only the regex characters need escaping: a bare dot would match any
+# character, and an unescaped @FOO@ interpolates as an empty Perl array plus
+# a literal @ and would match any path ending in @.
+stow_ignore_regex() {
+    local tail="$1"
+    tail="${tail//./\\.}"
+    printf '%s' "${tail//@/\\@}"
+}
+
+# Link a module's plain files with stow: one package per module (the tree
+# modules/<name>/home, package name "home"), target $REAL_HOME, relative
+# symlinks. Three phases:
+#   1. prepass: back up and clear every conflict stow would abort on — stow
+#      aborts ALL operations on any conflict ("All operations aborted.",
+#      rc=1, target untouched, verified), so they are removed first, exactly
+#      what link_path does per file;
+#   2. stow --no-folding: --no-folding is mandatory — default stow folds a
+#      whole subtree into one directory symlink when the target dir is
+#      absent, and a rendered copy_file would then write into the repo
+#      through it;
+#   3. recording: append the same STATE_FILE rows link_path wrote, so
+#      uninstall and restore need no changes.
+# --dry-run stops after the prepass: it already enumerates every planned link
+# and backup, and stow -n would report conflicts the prepass clears, which
+# misleads. Never --adopt: it would move existing target files into the repo.
+stow_module_files() {
+    local name="$1" root="$2"
+    local src rel dst original tail dst_target src_target
+    local -a plan_src=() plan_dst=() plan_orig=()
+
+    # A real run needs stow before the prepass clears anything out of $HOME;
+    # the dry-run never calls stow and works without it.
+    if (( !DRY_RUN )); then
+        command -v stow >/dev/null 2>&1 ||
+            die "stow is required to link module files; install it (sudo pacman -S stow) or re-run ./bootstrap.sh"
+    fi
+
+    while IFS= read -r src; do
+        rel="${src#"$root"/}"
+        stow_ignored "$rel" && continue
+        dst="$REAL_HOME/$rel"
+        original="-"
+
+        dst_target=""
+        src_target=""
+        if [[ -L $dst ]]; then
+            dst_target="$(readlink -f -- "$dst" 2>/dev/null || true)"
+        fi
+        if [[ -n $dst_target ]]; then
+            src_target="$(readlink -f -- "$src" 2>/dev/null || true)"
+        fi
+        if [[ -n $dst_target && $dst_target == "$src_target" ]]; then
+            # Already a link to this file. stow only owns its own relative
+            # links: an absolute one is "not owned by stow" and aborts the
+            # whole run (verified), so the absolute links the old link_path
+            # created are removed here and stow recreates them as relative.
+            if [[ $(readlink -- "$dst") == /* ]]; then
+                run rm -f -- "$dst"
+            else
+                log "already linked: $dst"
+                continue
+            fi
+        elif [[ -e $dst || -L $dst ]]; then
+            # Plain file, foreign symlink, or real directory where the file
+            # belongs: back up, then clear the conflict for stow.
+            LAST_BACKUP=""
+            backup_path "$dst"
+            original="$LAST_BACKUP"
+            run rm -rf -- "$dst"
+        fi
+
+        plan_src+=("$src")
+        plan_dst+=("$dst")
+        plan_orig+=("$original")
+
+        if (( DRY_RUN )); then
+            log "${C_DIM}[dry-run]${C_RESET} symlink $dst -> $src"
+        fi
+    done < <(find "$root" -type f | sort)
+
+    (( DRY_RUN )) && return 0
+
+    local -a ignore_args=()
+    for tail in "${STOW_IGNORE_TAILS[@]}"; do
+        ignore_args+=(--ignore "$(stow_ignore_regex "$tail")")
+    done
+
+    local stow_out=""
+    if ! stow_out="$(stow --no-folding "${ignore_args[@]}" \
+        -d "$DOTFILES_DIR/modules/$name" -t "$REAL_HOME" home 2>&1)"; then
+        [[ -n $stow_out ]] && err "$stow_out"
+        die "stow failed for module $name"
+    fi
+
+    local i
+    for ((i = 0; i < ${#plan_src[@]}; i++)); do
+        record_managed "link" "${plan_dst[$i]}" "${plan_src[$i]}" - "${plan_orig[$i]}"
+        ok "linked ${plan_dst[$i]} -> ${plan_src[$i]}"
+    done
+}
+
 install_module_files() {
     local name="$1"
     local root="$DOTFILES_DIR/modules/$name/home"
@@ -38,8 +170,16 @@ install_module_files() {
 
     [[ -d $root ]] || return 0
 
+    # Plain files: stow links them into $HOME with the same backup, state and
+    # dry-run model link_path provides per file.
+    stow_module_files "$name" "$root"
+
+    # Generated content stow cannot express: templates are rendered, and the
+    # @FOO@ placeholder paths resolve on this host only. They keep the old
+    # per-file handling.
     while IFS= read -r src; do
         rel="${src#"$root"/}"
+        stow_ignored "$rel" || continue
         local templated=0
         if [[ $rel == *@FIREFOX_PROFILE_DIR@* ]]; then
             if ! firefox_profile="$(firefox_profile_dir)"; then

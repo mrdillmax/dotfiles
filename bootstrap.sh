@@ -32,7 +32,7 @@ SKIP_AUR=0
 INSTALLER_ARGS=()
 AUR_TMP=""
 
-BASE_PACKAGES=(base-devel git curl jq gum networkmanager)
+BASE_PACKAGES=(base-devel git curl jq gum networkmanager stow)
 
 usage() {
     cat <<'EOF'
@@ -48,7 +48,7 @@ Usage: ./bootstrap.sh [options] [-- installer options]
 Everything after `--` is passed to install.sh, for example:
   ./bootstrap.sh --yes -- --host laptop --gpu intel
 
-Bootstrap installs base-devel, git, curl, jq, gum and networkmanager. When neither paru nor
+Bootstrap installs base-devel, git, curl, jq, gum, networkmanager and stow. When neither paru nor
 yay exists, it builds yay-bin from the AUR as your user. Use --no-aur to skip
 that step.
 EOF

@@ -58,7 +58,7 @@ cd ~/Projects/dotfiles
 Replace `<user>` with the GitHub account that owns the repository.
 
 The bootstrap script installs the tools the installer needs (base-devel, git,
-curl, jq, gum, and networkmanager), builds `yay-bin` (the AUR package that
+curl, jq, gum, networkmanager, and stow), builds `yay-bin` (the AUR package that
 provides the `yay` command) if you don't have an AUR helper yet, and then
 opens the installer menu. It asks before it installs packages or builds the
 AUR helper. An AUR helper installs packages from the Arch User Repository

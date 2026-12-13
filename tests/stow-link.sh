@@ -1,0 +1,380 @@
+#!/usr/bin/env bash
+# stow linking: install_module_files links plain module files with stow —
+# conflicts are backed up and cleared, STATE_FILE keeps the link_path rows,
+# --dry-run changes nothing, and templates plus placeholder paths stay on the
+# render/copy/link_path path.
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PASS=0
+FAIL=0
+pass() { PASS=$((PASS + 1)); printf 'PASS %s\n' "$*"; }
+fail() { FAIL=$((FAIL + 1)); printf 'FAIL %s\n' "$*"; }
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+# --- a fake repo with one demo module ---------------------------------------
+mkdir -p "$work/repo/modules/demo/home/.config/demo/weird.in" \
+    "$work/repo/modules/demo/home/.config/firefox/@FIREFOX_PROFILE_DIR@"
+mkdir -p "$work/repo/modules/empty"
+{
+    printf 'DESCRIPTION="demo"\n'
+    printf 'PACKAGES=()\nSERVICES=()\nREQUIRES=()\n'
+} >"$work/repo/modules/demo/module.conf"
+printf 'DESCRIPTION="empty"\n' >"$work/repo/modules/empty/module.conf"
+printf 'repo plain\n' >"$work/repo/modules/demo/home/.config/demo/plain.conf"
+mkdir -p "$work/repo/modules/demo/home/.config/demo/newdir"
+printf 'repo nested\n' >"$work/repo/modules/demo/home/.config/demo/newdir/nested.conf"
+printf 'repo user\n' >"$work/repo/modules/demo/home/.config/demo/user.conf"
+printf 'repo linked\n' >"$work/repo/modules/demo/home/.config/demo/linked.conf"
+printf 'repo rendered\n@UI_FONT@\n' >"$work/repo/modules/demo/home/.config/demo/tmpl.conf.in"
+printf 'inner\n' >"$work/repo/modules/demo/home/.config/demo/weird.in/inner.conf"
+printf 'profile chrome\n' >"$work/repo/modules/demo/home/.config/firefox/@FIREFOX_PROFILE_DIR@/user.js"
+
+# --- temporary HOME and state ------------------------------------------------
+export REAL_HOME="$work/home"
+export HOME="$REAL_HOME" # stow reads ~/.stow-global-ignore from here
+export STATE_DIR="$work/state"
+export STATE_FILE="$STATE_DIR/managed.tsv"
+export BACKUP_DIR="$work/backup"
+export DOTFILES_DIR="$work/repo"
+export VERBOSE=0 ASSUME_YES=1 UI_FONT="TestFont" DRY_RUN=0
+export CURSOR_THEME="" CURSOR_SIZE="" CONTROL_CENTER_BIND="" UI_SIZE=""
+export MONO_FONT="" MONO_SIZE="" ICON_THEME="" GTK_THEME="" QT_UI_FONT5=""
+export QT_UI_FONT6="" QT_MONO_FONT5="" QT_MONO_FONT6="" TERMINAL_APP=""
+export TERMINAL_SERVICE=""
+mkdir -p "$REAL_HOME/.config/demo" "$STATE_DIR" "$BACKUP_DIR"
+printf 'target\tbackup\n' >"$BACKUP_DIR/manifest.tsv"
+# Conflicts stow would abort on: a plain user file and a foreign symlink.
+printf 'user content\n' >"$REAL_HOME/.config/demo/user.conf"
+printf 'external content\n' >"$work/external"
+ln -s "$work/external" "$REAL_HOME/.config/demo/linked.conf"
+# A directory named *.in: stow prunes it with its subtree, so the file inside
+# must not be treated as stow-managed (the prepass would clear its target).
+mkdir -p "$REAL_HOME/.config/demo/weird.in"
+printf 'keep me\n' >"$REAL_HOME/.config/demo/weird.in/inner.conf"
+repo_before="$(find "$work/repo/modules/demo/home" -type f | sort)"
+
+# shellcheck source=/dev/null
+source "$ROOT/lib/common.sh"
+# shellcheck source=/dev/null
+source "$ROOT/lib/install.sh"
+# install_module_files reads module.conf through install.sh's loader.
+# shellcheck disable=SC2034 # the lib functions read these after sourcing
+load_module_conf() {
+    DESCRIPTION=""
+    PACKAGES=()
+    SERVICES=()
+    REQUIRES=()
+    SYMLINKS=()
+    # shellcheck source=/dev/null
+    source "$1"
+}
+# The demo module ships a Firefox placeholder file; the profile lookup probes
+# the live system, so pin it.
+firefox_profile_dir() { printf 'test-profile\n'; }
+
+# stow is a hard runtime dependency but is not installed in every test
+# environment. The real tool runs when it is on PATH; otherwise a minimal
+# stand-in covers the behaviour the installer depends on (see the stub header).
+if command -v stow >/dev/null 2>&1; then
+    STOW_MODE="real"
+else
+    STOW_MODE="stub"
+    mkdir -p "$work/bin"
+    cat >"$work/bin/stow" <<'STUB'
+#!/usr/bin/env perl
+# Minimal stand-in for GNU stow for the test suite. The installer invokes
+#   stow --no-folding --ignore RE... -d DIR -t TARGET home
+# and depends on the 2.4.1 behaviour verified in task 074: links are
+# relative, --ignore is end-anchored (stow wraps it as qr{($regex)\z}), an
+# ignored directory node prunes its whole subtree, and any conflict aborts
+# every operation (rc=1, target untouched). The real stow is used when it is
+# on PATH; this stub only replaces it where it cannot be installed.
+use strict;
+use warnings;
+use Cwd qw(abs_path);
+use File::Path qw(make_path);
+use File::Spec;
+use File::Find;
+use Getopt::Long qw(GetOptionsFromArray);
+
+my ($dir, $target, @ignores, $no_folding);
+GetOptionsFromArray(\@ARGV,
+    'ignore=s' => \@ignores,
+    'dir=s'    => \$dir,
+    'target=s' => \$target,
+    'no-folding' => \$no_folding,
+) or exit 2;
+my ($pkg) = @ARGV;
+defined $dir && defined $target && defined $pkg && $no_folding or exit 2;
+
+my $pkgdir = File::Spec->catdir($dir, $pkg);
+-d $pkgdir or do { print STDERR "stub stow: no package $pkgdir\n"; exit 1 };
+
+# Plan phase: collect the linkable files and every conflict, changing nothing.
+my (@plan, @conflicts);
+find({
+    no_chdir => 1,
+    wanted   => sub {
+        return unless -f $_;
+        my $rel = File::Spec->abs2rel($_, $pkgdir);
+        # A file is skipped when it or an ancestor directory node matches an
+        # ignore regex (stow tests every node it walks, end-anchored).
+        my $prefix = '';
+        for my $part (File::Spec->splitdir($rel)) {
+            $prefix = $prefix eq '' ? $part : "$prefix/$part";
+            for my $re (@ignores) {
+                return if $prefix =~ /($re)\z/;
+            }
+        }
+        my $src = File::Spec->catfile($pkgdir, $rel);
+        my $dst = File::Spec->catfile($target, $rel);
+        if (-l $dst) {
+            # stow only owns its own relative links; an absolute one is a
+            # conflict even when it points at the same file (verified).
+            my $raw = readlink $dst;
+            if (substr($raw, 0, 1) ne '/' && abs_path($dst) eq abs_path($src)) {
+                return;    # already points at this file
+            }
+            push @conflicts, "existing target is not owned by stow: $rel";
+        }
+        elsif (-e $dst) {
+            push @conflicts, "cannot stow $rel over existing target $rel";
+        }
+        else {
+            push @plan, [$src, $dst];
+        }
+    },
+}, $pkgdir);
+
+if (@conflicts) {
+    print STDERR "WARNING! stowing $pkg would cause conflicts:\n";
+    print STDERR "  * $_\n" for @conflicts;
+    print STDERR "All operations aborted.\n";
+    exit 1;
+}
+
+# Execute phase.
+for my $pair (@plan) {
+    my ($src, $dst) = @$pair;
+    my (undef, $dst_dir) = File::Spec->splitpath($dst);
+    # make_path dies when a component exists as a file (the conflict the
+    # prepass cannot clear); real stow would have aborted in its plan phase.
+    eval { make_path($dst_dir) };
+    if ($@ || !-d $dst_dir) {
+        print STDERR "stub stow: cannot create $dst_dir\nAll operations aborted.\n";
+        exit 1;
+    }
+    symlink(File::Spec->abs2rel($src, $dst_dir), $dst) or do {
+        print STDERR "stub stow: cannot link $dst\n";
+        exit 1;
+    };
+}
+exit 0;
+STUB
+    chmod +x "$work/bin/stow"
+    PATH="$work/bin:$PATH"
+    export PATH
+fi
+printf 'note: exercising the %s stow\n' "$STOW_MODE"
+
+# --- the ignore predicate ----------------------------------------------------
+if stow_ignored "a.in" &&
+    stow_ignored "dir.in/b" &&
+    stow_ignored "x/@FIREFOX_PROFILE_DIR@/user.js" &&
+    ! stow_ignored "plain.conf" &&
+    ! stow_ignored "x/y.inbackup" &&
+    ! stow_ignored "x/@FIREFOX_PROFILE_DIR@y/z"; then
+    pass "stow_ignored mirrors the stow ignore tails, subtree pruning included"
+else
+    fail "stow_ignored diverges from the stow --ignore semantics"
+fi
+
+# --- first run: links, backups, state, templates ------------------------------
+out="$(install_module_files demo 2>&1)"
+rc=$?
+
+if [[ "$(find "$work/repo/modules/demo/home" -type f | sort)" == "$repo_before" ]]; then
+    pass "the install writes nothing into the repo (--no-folding holds)"
+else
+    fail "the repo tree changed: $(diff <(echo "$repo_before") <(find "$work/repo/modules/demo/home" -type f | sort) | tr '\n' ' ')"
+fi
+
+# --no-folding reproduces the per-file model: a target directory that does
+# not exist yet is created as a real directory, never folded into a symlink
+# to the repo (a rendered copy_file would then write into the repo).
+if [[ -d $REAL_HOME/.config/demo/newdir && ! -L $REAL_HOME/.config/demo/newdir ]] &&
+    [[ -L $REAL_HOME/.config/demo/newdir/nested.conf ]]; then
+    pass "a new target directory is created real, not folded into a symlink"
+else
+    fail "newdir: $(ls -ld "$REAL_HOME/.config/demo/newdir" 2>&1)"
+fi
+
+resolved=""
+if [[ -L $REAL_HOME/.config/demo/plain.conf ]]; then
+    resolved="$(readlink -f "$REAL_HOME/.config/demo/plain.conf")"
+fi
+if [[ -L $REAL_HOME/.config/demo/plain.conf ]] &&
+    [[ "$(readlink "$REAL_HOME/.config/demo/plain.conf")" != /* ]] &&
+    [[ $resolved == "$work/repo/modules/demo/home/.config/demo/plain.conf" ]]; then
+    pass "a plain module file is stow-linked with a relative symlink"
+else
+    fail "plain.conf: $(ls -l "$REAL_HOME/.config/demo/plain.conf" 2>&1) / rc=$rc"
+fi
+
+resolved=""
+if [[ -L $REAL_HOME/.config/demo/user.conf ]]; then
+    resolved="$(readlink -f "$REAL_HOME/.config/demo/user.conf")"
+fi
+if [[ -L $REAL_HOME/.config/demo/user.conf ]] &&
+    [[ $resolved == "$work/repo/modules/demo/home/.config/demo/user.conf" ]]; then
+    pass "a conflicting user file is replaced by the link"
+else
+    fail "user.conf conflict not cleared: $(ls -l "$REAL_HOME/.config/demo/user.conf" 2>&1)"
+fi
+
+original="$(awk -F'\t' -v p="$REAL_HOME/.config/demo/user.conf" \
+    '$2 == p {print $5}' "$STATE_FILE" | tail -1)"
+if [[ -f $original ]] && [[ "$(cat "$original")" == "user content" ]]; then
+    pass "the conflicting file is backed up and the state points at the backup"
+else
+    fail "backup/original for user.conf: ${original:-none}"
+fi
+
+resolved=""
+if [[ -L $REAL_HOME/.config/demo/linked.conf ]]; then
+    resolved="$(readlink -f "$REAL_HOME/.config/demo/linked.conf")"
+fi
+if [[ -L $REAL_HOME/.config/demo/linked.conf ]] &&
+    [[ $resolved == "$work/repo/modules/demo/home/.config/demo/linked.conf" ]]; then
+    pass "a foreign symlink is replaced by the link"
+else
+    fail "linked.conf: $(ls -l "$REAL_HOME/.config/demo/linked.conf" 2>&1)"
+fi
+
+row="$(awk -F'\t' -v p="$REAL_HOME/.config/demo/plain.conf" \
+    '$2 == p {print $1"|"$3"|"$4"|"$5}' "$STATE_FILE" | tail -1)"
+if [[ $row == "link|$work/repo/modules/demo/home/.config/demo/plain.conf|-|-" ]]; then
+    pass "the link row keeps the STATE_FILE v2 shape link_path wrote"
+else
+    fail "state row for plain.conf: ${row:-none}"
+fi
+
+if [[ -f $REAL_HOME/.config/demo/tmpl.conf && ! -L $REAL_HOME/.config/demo/tmpl.conf ]] &&
+    grep -q TestFont "$REAL_HOME/.config/demo/tmpl.conf" &&
+    grep -q 'repo rendered' "$REAL_HOME/.config/demo/tmpl.conf"; then
+    pass "a .in template is rendered into a real file, not linked"
+else
+    fail "tmpl.conf: $(ls -l "$REAL_HOME/.config/demo/tmpl.conf" 2>&1)"
+fi
+
+if [[ -L $REAL_HOME/.config/firefox/test-profile/user.js ]] &&
+    [[ ! -e $REAL_HOME/.config/firefox/@FIREFOX_PROFILE_DIR@ ]]; then
+    pass "the placeholder path is resolved and linked, the literal path is absent"
+else
+    fail "firefox placeholder: $(ls -l "$REAL_HOME/.config/firefox/" 2>&1)"
+fi
+
+resolved=""
+if [[ -L $REAL_HOME/.config/demo/weird.in/inner.conf ]]; then
+    resolved="$(readlink -f "$REAL_HOME/.config/demo/weird.in/inner.conf")"
+fi
+if [[ -L $REAL_HOME/.config/demo/weird.in/inner.conf ]] &&
+    [[ $resolved == "$work/repo/modules/demo/home/.config/demo/weird.in/inner.conf" ]]; then
+    pass "a file under an ignored directory is linked, not dropped by stow"
+else
+    fail "weird.in/inner.conf: $(ls -l "$REAL_HOME/.config/demo/weird.in/inner.conf" 2>&1)"
+fi
+
+# --- re-run: idempotent, no new state rows -------------------------------------
+rows_before="$(wc -l <"$STATE_FILE")"
+out="$(install_module_files demo 2>&1)"
+rc=$?
+rows_after="$(wc -l <"$STATE_FILE")"
+if ((rc == 0)) && grep -q 'already linked' <<<"$out" &&
+    [[ $rows_before == "$rows_after" ]]; then
+    pass "a re-run reports the links and appends no state rows"
+else
+    fail "re-run: rc=$rc rows $rows_before -> $rows_after"
+fi
+
+# --- migration: an absolute link from the link_path era is recreated relative ---
+rm -f "$REAL_HOME/.config/demo/plain.conf"
+ln -s "$work/repo/modules/demo/home/.config/demo/plain.conf" \
+    "$REAL_HOME/.config/demo/plain.conf"
+out="$(install_module_files demo 2>&1)"
+rc=$?
+resolved=""
+if [[ -L $REAL_HOME/.config/demo/plain.conf ]]; then
+    resolved="$(readlink -f "$REAL_HOME/.config/demo/plain.conf")"
+fi
+if ((rc == 0)) && [[ -L $REAL_HOME/.config/demo/plain.conf ]] &&
+    [[ "$(readlink "$REAL_HOME/.config/demo/plain.conf")" != /* ]] &&
+    [[ $resolved == "$work/repo/modules/demo/home/.config/demo/plain.conf" ]]; then
+    pass "an absolute self-link is replaced by a relative one, not aborted"
+else
+    fail "migration case: rc=$rc $(readlink "$REAL_HOME/.config/demo/plain.conf" 2>&1)"
+fi
+
+# --- dry-run: nothing changes ---------------------------------------------------
+rm -f "$REAL_HOME/.config/demo/user.conf"
+printf 'user content\n' >"$REAL_HOME/.config/demo/user.conf"
+manifest_before="$(wc -l <"$BACKUP_DIR/manifest.tsv")"
+rows_before="$(wc -l <"$STATE_FILE")"
+out="$(DRY_RUN=1 install_module_files demo 2>&1)"
+rc=$?
+if ((rc == 0)) && [[ ! -L $REAL_HOME/.config/demo/user.conf ]] &&
+    [[ "$(cat "$REAL_HOME/.config/demo/user.conf")" == "user content" ]] &&
+    [[ "$(wc -l <"$BACKUP_DIR/manifest.tsv")" == "$manifest_before" ]] &&
+    [[ "$(wc -l <"$STATE_FILE")" == "$rows_before" ]] &&
+    grep -q '\[dry-run\] symlink' <<<"$out" &&
+    grep -q '\[dry-run\] backup' <<<"$out"; then
+    pass "dry-run plans the links and backups without touching anything"
+else
+    fail "dry-run leaked changes: $(cat "$REAL_HOME/.config/demo/user.conf" 2>&1)"
+fi
+
+# --- a real run without stow dies before the prepass touches anything -----------
+# The check must precede the conflict clearing: a missing stow may not leave
+# $HOME with conflicts removed and nothing linked. An explicit PATH with only
+# bash makes the lookup fail regardless of the host's stow install.
+mkdir -p "$work/nostow"
+ln -s "$(command -v bash)" "$work/nostow/bash"
+out="$( ( PATH="$work/nostow" install_module_files demo ) 2>&1 )"
+rc=$?
+if ((rc != 0)) && grep -q 'stow is required' <<<"$out" &&
+    [[ ! -L $REAL_HOME/.config/demo/user.conf ]] &&
+    [[ "$(cat "$REAL_HOME/.config/demo/user.conf")" == "user content" ]]; then
+    pass "a missing stow aborts before the prepass clears any conflict"
+else
+    fail "missing-stow case: rc=$rc out=$out user=$(cat "$REAL_HOME/.config/demo/user.conf" 2>&1)"
+fi
+
+# --- a conflict the prepass cannot clear aborts the install -----------------------
+mkdir -p "$work/repo/modules/demo/home/.config/demo/deep"
+printf 'deep\n' >"$work/repo/modules/demo/home/.config/demo/deep/deep.conf"
+printf 'not a directory\n' >"$REAL_HOME/.config/demo/deep"
+out="$( ( install_module_files demo ) 2>&1 )"
+rc=$?
+if ((rc != 0)) && grep -q 'stow failed' <<<"$out" &&
+    [[ "$(cat "$REAL_HOME/.config/demo/deep")" == "not a directory" ]] &&
+    [[ ! -e $REAL_HOME/.config/demo/deep/deep.conf ]]; then
+    pass "an unclearable conflict aborts with a clear message, target intact"
+else
+    fail "abort case: rc=$rc out=$out"
+fi
+
+# --- a module without home/ is a no-op --------------------------------------------
+out="$(install_module_files empty 2>&1)"
+rc=$?
+if ((rc == 0)); then
+    pass "a module without home/ installs nothing"
+else
+    fail "empty module: rc=$rc out=$out"
+fi
+
+printf '\n%s (%s stow): %d passed, %d failed\n' \
+    "$(basename "$0")" "$STOW_MODE" "$PASS" "$FAIL"
+((FAIL == 0))

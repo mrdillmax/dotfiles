@@ -52,6 +52,7 @@ smartmontools	System	pkg	yes	any	any	Control and monitor S.M.A.R.T. enabled ATA 
 snap-pac	System	pkg	no	any	any	Pacman hooks that use snapper to create pre/post btrfs snapshots like openSUSE's YaST
 snapper	System	pkg	no	any	any	A tool for managing BTRFS and LVM snapshots
 socat	System	pkg	yes	any	any	Multipurpose relay
+stow	System	pkg	yes	any	any	Symlink farm manager; the installer links dotfiles with it
 sysstat	System	pkg	yes	any	any	a collection of performance monitoring tools (iostat,isag,mpstat,pidstat,sadf,sar)
 testdisk	System	pkg	no	any	any	Checks and undeletes partitions + PhotoRec, signature based recovery tool
 unrar	System	pkg	yes	any	any	The RAR uncompression program

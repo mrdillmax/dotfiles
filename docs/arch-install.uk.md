@@ -60,7 +60,7 @@ cd ~/Projects/dotfiles
 Замініть `<user>` на обліковий запис GitHub, якому належить репозиторій.
 
 Bootstrap-скрипт встановлює інструменти, потрібні інсталятору (base-devel,
-git, curl, jq, gum та networkmanager), збирає `yay-bin` (пакет AUR, що
+git, curl, jq, gum, networkmanager та stow), збирає `yay-bin` (пакет AUR, що
 надає команду `yay`), якщо в вас ще немає AUR-помічника, і далі відкриває
 меню інсталятора. Він питає підтвердження перед установкою пакетів або
 збіркою AUR-помічника. AUR-помічник встановлює пакети з Arch User Repository
