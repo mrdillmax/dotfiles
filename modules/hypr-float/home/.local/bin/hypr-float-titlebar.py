@@ -369,13 +369,28 @@ class TitlebarController:
 # --------------------------------------------------------------------------
 
 
-def run():
+def import_gtk():
+    """Import the pinned GTK3 stack and return the gi modules.
+
+    Every namespace must be pinned before any import: gi resolves an
+    unpinned namespace to the newest typelib, so an unpinned Gdk loads
+    4.0 on a host with both toolkits, and the GTK3 GtkLayerShell import
+    then dies with "'4.0' is already loaded" (seen during live
+    verification of 082).
+    """
     import gi
 
     gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
     gi.require_version("GtkLayerShell", "0.1")
     gi.require_version("Pango", "1.0")
     from gi.repository import GLib, Gdk, Gtk, GtkLayerShell, Pango
+
+    return GLib, Gdk, Gtk, GtkLayerShell, Pango
+
+
+def run():
+    GLib, Gdk, Gtk, GtkLayerShell, Pango = import_gtk()
 
     his = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE", "")
     if not his:

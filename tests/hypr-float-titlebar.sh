@@ -24,6 +24,7 @@ cat >"$work/titlebar-checks.py" <<'PY'
 import importlib.util
 import json
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -136,6 +137,35 @@ check(
     "minimize evals the guarded 081 global",
     tb.MINIMIZE_EVAL == "if HYPR_FLOAT_MINIMIZE then HYPR_FLOAT_MINIMIZE() end",
 )
+
+# --- GTK import pinning -------------------------------------------------------
+# run() imports the GTK stack only when invoked, but the version pinning
+# itself needs no display: every namespace must be pinned, or gi resolves
+# the newest typelib (Gdk 4.0 on a dual-toolkit host) and the GTK3
+# GtkLayerShell import dies with "'4.0' is already loaded" — observed
+# live during 082's verification. Run the app's real import in a fresh
+# subprocess, the way the app meets it.
+if importlib.util.find_spec("gi") is not None:
+    probe = (
+        "import importlib.util, sys\n"
+        "sys.dont_write_bytecode = True\n"
+        f"spec = importlib.util.spec_from_file_location('tb', {tb_path!r})\n"
+        "tb = importlib.util.module_from_spec(spec)\n"
+        "spec.loader.exec_module(tb)\n"
+        "GLib, Gdk, Gtk, GLS, Pango = tb.import_gtk()\n"
+        "assert Gtk.get_major_version() == 3, Gtk.get_major_version()\n"
+        "print('ok')\n"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", probe], capture_output=True, text=True, timeout=120
+    )
+    check(
+        "import_gtk pins the GTK3 stack (no unpinned Gdk)",
+        proc.returncode == 0 and "ok" in proc.stdout,
+        proc.stderr[-400:],
+    )
+else:
+    print("PASS gi is not installed; GTK import pinning skipped")
 
 # --- stubbed Hyprland sockets ---------------------------------------------------
 sockdir = work / "sock"
