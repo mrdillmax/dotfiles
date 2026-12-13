@@ -127,6 +127,7 @@ done < <(git -C "$ROOT" ls-files)
 WS_EXCLUDE=(
     modules/apps/home/.config/spicetify/Themes/Sleek/user.css
     system/pihole/pihole.toml.example
+    system/grub/themes/win-tux-dualboot-fullscreen/licenses/terminus/COPYING
 )
 found=0
 while IFS= read -r rel; do

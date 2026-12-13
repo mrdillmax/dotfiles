@@ -77,6 +77,36 @@ else
     fail "zram drop-in has no [zram0] section"
 fi
 
+# --- vendored GRUB theme --------------------------------------------------
+# Every file of the vendored theme must be mapped for the nvidia/hybrid
+# profiles (which also get the drop-in that enables it) and nowhere else.
+# The licenses/ subdirectory ships in the repo only and is never installed.
+theme="$ROOT/system/grub/themes/win-tux-dualboot-fullscreen"
+theme_files="$(find "$theme" -type f -not -path '*/licenses/*' | wc -l)"
+if (( $(grep -c '/boot/grub/themes/' <<<"$nvidia_map") == theme_files )) &&
+    grep -q "$theme/theme.txt	/boot/grub/themes/win-tux-dualboot-fullscreen/theme.txt" <<<"$nvidia_map"; then
+    pass "nvidia profile installs every vendored GRUB theme file"
+else
+    fail "nvidia profile misses a vendored GRUB theme file"
+fi
+if grep -q '/boot/grub/themes/' <<<"$amd_map"; then
+    fail "non-NVIDIA profile installs the GRUB theme"
+else
+    pass "non-NVIDIA profile skips the GRUB theme"
+fi
+hybrid_map="$(map_for hybrid)"
+if grep -q '/boot/grub/themes/win-tux-dualboot-fullscreen/theme.txt' <<<"$hybrid_map"; then
+    pass "hybrid profile installs the GRUB theme"
+else
+    fail "hybrid profile misses the GRUB theme"
+fi
+if grep -q 'GRUB_THEME="/boot/grub/themes/win-tux-dualboot-fullscreen/theme.txt"' "$grub" &&
+    [[ -f $theme/theme.txt ]]; then
+    pass "GRUB drop-in enables the vendored theme"
+else
+    fail "GRUB drop-in does not enable the vendored theme"
+fi
+
 # --- validation rejects broken files -------------------------------------
 printf 'if then\n' >"$work/bad.sh"
 if system_conf_validate "$work/bad.sh"; then

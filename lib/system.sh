@@ -53,7 +53,7 @@ system_file_map() {
             continue
         fi
         case "$rel" in
-            README.md|*/README.md|services/services.conf|pacman/pacman.conf.preset|makepkg/makepkg.conf.preset|pihole/adlists.txt|pihole/pihole.toml.example)
+            README.md|*/README.md|services/services.conf|pacman/pacman.conf.preset|makepkg/makepkg.conf.preset|pihole/adlists.txt|pihole/pihole.toml.example|grub/themes/*/licenses/*)
                 continue
                 ;;
             unbound/pi-hole.conf)            printf '%s\t%s\t%s\n' "$src" "$(dns_unbound_conf_path)" "0644" ;;
@@ -70,6 +70,13 @@ system_file_map() {
             grub/99-dotfiles.cfg)
                 if [[ ${GPU_PROFILE:-} == nvidia || ${GPU_PROFILE:-} == hybrid ]]; then
                     printf '%s\t%s\t%s\n' "$src" "/etc/default/grub.d/99-dotfiles.cfg" "0644"
+                fi
+                ;;
+            grub/themes/*)
+                # The theme is only enabled through the drop-in above, which
+                # nvidia/hybrid profiles get; other profiles skip the files.
+                if [[ ${GPU_PROFILE:-} == nvidia || ${GPU_PROFILE:-} == hybrid ]]; then
+                    printf '%s\t%s\t%s\n' "$src" "/boot/grub/themes/${rel#grub/themes/}" "0644"
                 fi
                 ;;
             mkinitcpio/99-dotfiles.conf)

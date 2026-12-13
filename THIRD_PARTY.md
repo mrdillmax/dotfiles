@@ -21,6 +21,18 @@ request of the original author.
 | `modules/matugen/home/.config/matugen/templates/midnight.css` | [refact0r/midnight-discord](https://github.com/refact0r/midnight-discord) | Copyright (c) 2025 refact0r |
 | `modules/matugen/home/.config/matugen/templates/system24.css` | [refact0r/system24](https://github.com/refact0r/system24) | Copyright (c) 2025 refact0r |
 | `modules/apps/home/.config/spicetify/Themes/Sleek/user.css` | [spicetify/spicetify-themes](https://github.com/spicetify/spicetify-themes) | Copyright (c) 2019 morpheusthewhite |
+| `system/grub/themes/win-tux-dualboot-fullscreen/`: theme.txt, background.png, icons/, converted pf2 fonts | [Harshil-Anuwadia/wintux-dualboot-grub-theme-updated](https://github.com/Harshil-Anuwadia/wintux-dualboot-grub-theme-updated) @ 525dc38 | Copyright (c) 2025 Harshil Anuwadia |
+
+The GRUB theme is the upstream build output for 1920x1080 (upstream
+`build.sh 1920x1080 1`), copied unchanged. It converts the Cousine font
+(Apache-2.0, Steve Matteson) and the Terminus (TTF) font (OFL-1.1, Dimitar
+Toshkov Zhekov and Tilman Blumenbach) and embeds the "WinTux Dualboot"
+artwork by ABOhiccups. The license texts are kept next to the theme, under
+`system/grub/themes/win-tux-dualboot-fullscreen/licenses/`: the upstream MIT
+license and asset credits in `system/grub/themes/win-tux-dualboot-fullscreen/licenses/wintux/`,
+the Cousine Apache-2.0 license in `system/grub/themes/win-tux-dualboot-fullscreen/licenses/cousine/`
+and the Terminus OFL-1.1 license in `system/grub/themes/win-tux-dualboot-fullscreen/licenses/terminus/`.
+That directory is not installed to the system.
 
 MIT License
 

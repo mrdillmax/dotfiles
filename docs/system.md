@@ -41,7 +41,7 @@ The menu offers these components:
 | **cpupower** | CPU frequency scaling governor |
 | **System services** | Pick daemons to enable and start; apply a minimal UFW firewall policy (deny incoming, allow outgoing); optionally enable getty autologin; enable the Syncthing user service when Syncthing is installed |
 | **pacman and makepkg** | Merge sensible defaults into pacman.conf and makepkg.conf: parallel downloads, build jobs |
-| **GRUB and mkinitcpio** | Boot files: NVIDIA kernel flags and modprobe rules (nvidia and hybrid profiles only) |
+| **GRUB and mkinitcpio** | Boot files: NVIDIA kernel flags, the WinTux GRUB theme and modprobe rules (nvidia and hybrid profiles only) |
 
 The services step shows the full list; irqbalance (hardware interrupts) and
 ananicy-cpp (process priorities) are preselected, the rest is opt-in.
