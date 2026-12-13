@@ -54,14 +54,6 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-## GPL-3.0
-
-- `modules/kitty/home/.config/kitty/kitty.conf` is adapted from the kitty
-  example configuration: [kovidgoyal/kitty](https://github.com/kovidgoyal/kitty),
-  GPL-3.0. Upstream commit: unknown — kitty ships no standalone example
-  config; the defaults are embedded in its sources. The full license is in
-  the upstream repository.
-
 ## Apache-2.0
 
 - `modules/apps/home/.config/btop/btop.conf.in` is adapted from the btop
