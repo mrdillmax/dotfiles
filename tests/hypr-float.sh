@@ -346,5 +346,135 @@ else
     fail "re-tile sends a bare hl.dsp call that never executes"
 fi
 
+# --- minimize/restore (hypr-float.lua, stubbed hl) ---------------------------
+# SUPER+X builds tag/move/clear_tags dispatchers; a stub hl environment logs
+# every dispatched call (the stub-hl skeleton follows tests/lua-binds.sh; the
+# dispatch() log is new here because a bare hl.dsp.* never executes in 0.57,
+# so only dispatch()-wrapped calls reach the log).
+if command -v lua >/dev/null 2>&1; then
+    # Prints the BIND/DISPATCH log of one scenario; SCENARIO picks the calls.
+    lua_harness() {
+        SCENARIO="$1" lua - "$LUAF" <<'LUA'
+local file = arg[1]
+local scenario = os.getenv("SCENARIO")
+local float_on = scenario ~= "off"
+local log, binds = {}, {}
+
+local function rec(line) log[#log + 1] = line end
+local function addr(w) return type(w) == "table" and w.address or tostring(w) end
+
+-- Two fake windows on numbered workspaces; `active` is what
+-- hl.get_active_window() reports for the current step of the scenario.
+local W1 = { address = "0x1", workspace = { id = 3, special = false } }
+local W2 = { address = "0x2", workspace = { id = 1, special = false } }
+local active = W1
+
+hl = {
+    bind = function(keys, fn)
+        rec("BIND " .. keys)
+        binds[#binds + 1] = fn
+    end,
+    window_rule = function(spec)
+        -- The file registers the rule disabled; every scenario except "off"
+        -- simulates hypr-float.sh on having enabled it.
+        local enabled = float_on
+        return {
+            is_enabled  = function() return enabled end,
+            set_enabled = function(_, v) enabled = v end,
+        }
+    end,
+    get_active_window = function() return active end,
+    get_windows = function() return { W1, W2 } end,
+    dispatch = function(d)
+        if type(d) == "table" and d.__log then rec(d.__log) end
+        return d
+    end,
+    dsp = {
+        window = {
+            tag = function(t)
+                return { __log = ("tag window=%s tag=%s"):format(addr(t.window), tostring(t.tag)) }
+            end,
+            move = function(t)
+                return { __log = ("move window=%s workspace=%s follow=%s"):format(
+                    addr(t.window), tostring(t.workspace), tostring(t.follow)) }
+            end,
+            clear_tags = function(t)
+                return { __log = ("clear_tags window=%s"):format(addr(t.window)) }
+            end,
+        },
+    },
+}
+
+local ok, err = pcall(dofile, file)
+if not ok then
+    io.stderr:write(tostring(err) .. "\n")
+    os.exit(2)
+end
+
+local toggle = binds[1]
+local step_ok, step_err = pcall(function()
+    if scenario == "minimize" then
+        toggle()
+    elseif scenario == "restore" then
+        toggle()      -- minimize W1
+        active = W2   -- focus moved on (follow = false)
+        toggle()      -- restores the most recently minimized window: W1
+    elseif scenario == "lifo" then
+        HYPR_FLOAT_MINIMIZE()  -- stack W1 directly, like the taskbar would
+        active = W2
+        HYPR_FLOAT_MINIMIZE()  -- stack W2 on top
+        toggle()               -- focused W2 is minimized: restore exactly it
+        toggle()               -- empty focus match: restore W1
+    elseif scenario == "off" or scenario == "no-window" then
+        if scenario == "no-window" then active = nil end
+        toggle()
+        HYPR_FLOAT_MINIMIZE()
+        HYPR_FLOAT_RESTORE()
+    else
+        error("unknown scenario: " .. tostring(scenario))
+    end
+end)
+if not step_ok then
+    io.stderr:write(tostring(step_err) .. "\n")
+    os.exit(3)
+end
+
+for _, line in ipairs(log) do print(line) end
+LUA
+    }
+
+    check_log() { # check_log <name> <scenario> <expected log>
+        local name="$1" scenario="$2" expected="$3" out
+        if ! out="$(lua_harness "$scenario" 2>&1)"; then
+            fail "$name: harness failed: $out"
+            return
+        fi
+        if [[ $out == "$expected" ]]; then
+            pass "$name"
+        else
+            fail "$name
+  got:  $out
+  want: $expected"
+        fi
+    }
+
+    check_log "minimize tags then moves the focused window to special:minimized" \
+        minimize $'BIND SUPER + X\ntag window=0x1 tag=minimized\nmove window=0x1 workspace=special:minimized follow=false'
+
+    check_log "the keybind restores the last minimized window to its workspace" \
+        restore $'BIND SUPER + X\ntag window=0x1 tag=minimized\nmove window=0x1 workspace=special:minimized follow=false\nmove window=0x1 workspace=3 follow=nil\nclear_tags window=0x1'
+
+    check_log "restore is LIFO and restores a focused minimized window exactly" \
+        lifo $'BIND SUPER + X\ntag window=0x1 tag=minimized\nmove window=0x1 workspace=special:minimized follow=false\ntag window=0x2 tag=minimized\nmove window=0x2 workspace=special:minimized follow=false\nmove window=0x2 workspace=1 follow=nil\nclear_tags window=0x2\nmove window=0x1 workspace=3 follow=nil\nclear_tags window=0x1'
+
+    check_log "float mode off leaves the keybind inert" \
+        off $'BIND SUPER + X'
+
+    check_log "no focused window minimizes nothing" \
+        no-window $'BIND SUPER + X'
+else
+    pass "lua is not installed; minimize/restore execution skipped"
+fi
+
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))
