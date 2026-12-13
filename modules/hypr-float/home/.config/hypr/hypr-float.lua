@@ -96,11 +96,10 @@ local function restore_last()
     return false
 end
 
--- Minimize the focused window. A window already on a special workspace
--- (cam, minimized) has no origin workspace to return to and is skipped,
--- as is a window that is already minimized.
-local function minimize_focused()
-    local w = hl.get_active_window()
+-- Minimize a window: tag it and move it to special:minimized. A window
+-- already on a special workspace (cam, minimized) has no origin workspace
+-- to return to and is skipped, as is a window that is already minimized.
+local function minimize_window(w)
     if not w or in_stack(w.address) then
         return false
     end
@@ -112,6 +111,10 @@ local function minimize_focused()
     hl.dispatch(hl.dsp.window.tag({ window = w, tag = MINIMIZE_TAG }))
     hl.dispatch(hl.dsp.window.move({ window = w, workspace = MINIMIZE_WS, follow = false }))
     return true
+end
+
+local function minimize_focused()
+    return minimize_window(hl.get_active_window())
 end
 
 -- SUPER+X: restore the focused window when it is minimized, otherwise the
@@ -141,13 +144,15 @@ local function minimize_toggle()
     minimize_focused()
 end
 
--- Globals for the titlebar/taskbar (082/083): minimize the focused window
--- and restore the most recently minimized one, independent of the toggle.
--- They stack several windows; the SUPER+X toggle alone restores before it
--- minimizes again.
-HYPR_FLOAT_MINIMIZE = function()
+-- Globals for the titlebar/taskbar (082/083): minimize the focused window,
+-- or the window a selector names (the per-window titlebar bars pass their
+-- own "address:0x..." selector), and restore the most recently minimized
+-- one, independent of the toggle. They stack several windows; the SUPER+X
+-- toggle alone restores before it minimizes again.
+HYPR_FLOAT_MINIMIZE = function(selector)
     if float_mode_on() then
-        minimize_focused()
+        local w = selector and hl.get_window(selector) or hl.get_active_window()
+        minimize_window(w)
     end
 end
 

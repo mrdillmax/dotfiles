@@ -97,8 +97,8 @@ check(
 )
 g2 = tb.bar_geometry({**base, "address": "0x1", "title": "t", "at": [0, 10], "size": [60, 400]})
 check(
-    "bar clamps at the screen top and keeps a minimum width",
-    g2 is not None and g2["y"] == 0 and g2["width"] == tb.MIN_BAR_WIDTH,
+    "bar follows the window past the screen edge and keeps a minimum width",
+    g2 is not None and g2["y"] == 10 - tb.BAR_HEIGHT and g2["width"] == tb.MIN_BAR_WIDTH,
     repr(g2),
 )
 check(
@@ -134,8 +134,13 @@ check(
     tb.lua_close("0x1a") == 'hl.dsp.window.close({ window = "address:0x1a" })',
 )
 check(
-    "minimize evals the guarded 081 global",
-    tb.MINIMIZE_EVAL == "if HYPR_FLOAT_MINIMIZE then HYPR_FLOAT_MINIMIZE() end",
+    "minimize evals the guarded 081 global with the window selector",
+    tb.lua_minimize("0x1a")
+    == 'if HYPR_FLOAT_MINIMIZE then HYPR_FLOAT_MINIMIZE("address:0x1a") end',
+)
+check(
+    "focus changes no longer trigger a refresh (bars track their own window)",
+    "activewindowv2" not in tb.EVENTS_OF_INTEREST,
 )
 
 # --- GTK import pinning -------------------------------------------------------
@@ -172,7 +177,7 @@ sockdir = work / "sock"
 cmdlog = work / "cmds"
 fixture = work / "fixture.json"
 
-WIN = {
+WIN1 = {
     "address": "0x1a",
     "mapped": True,
     "hidden": False,
@@ -183,12 +188,13 @@ WIN = {
     "size": [600, 400],
     "fullscreen": 0,
 }
+WIN2 = {**WIN1, "address": "0x2b", "title": "nvim", "at": [900, 300], "size": [800, 500]}
 EVENT_SCRIPT = [
-    "activewindowv2>>1a",
     "openwindow>>1a,1,kitty,zsh",
     "closewindow>>1a",
     "bogus-line",
     "windowtitlev2>>1a,zsh 2",
+    "changefloatingmode>>1a,1",
 ]
 
 
@@ -221,84 +227,101 @@ threading.Thread(target=serve_requests, daemon=True).start()
 threading.Thread(target=serve_events, daemon=True).start()
 
 ipc = tb.HyprlandIpc(sockdir)
-fixture.write_text(json.dumps(WIN))
-check("active_window parses the reply", ipc.active_window() == WIN)
+fixture.write_text(json.dumps([WIN1, WIN2]))
+check("clients parses the reply", ipc.clients() == [WIN1, WIN2])
 
 states = []
 ctl = tb.TitlebarController(ipc, states.append)
 ctl.refresh()
 check(
-    "refresh tracks the floating window",
-    ctl.state is not None
-    and ctl.state["address"] == "0x1a"
-    and ctl.state["title"] == "zsh"
-    and ctl.state["x"] == 100
-    and ctl.state["y"] == 200 - tb.BAR_HEIGHT
-    and ctl.state["width"] == 600
-    and not ctl.state["maximized"],
-    repr(ctl.state),
+    "refresh tracks every floating window with its own bar",
+    sorted(ctl.bars) == ["0x1a", "0x2b"]
+    and ctl.bars["0x1a"]["title"] == "zsh"
+    and ctl.bars["0x1a"]["x"] == 100
+    and ctl.bars["0x1a"]["y"] == 200 - tb.BAR_HEIGHT
+    and ctl.bars["0x2b"]["title"] == "nvim"
+    and ctl.bars["0x2b"]["width"] == 800
+    and not ctl.bars["0x1a"]["maximized"],
+    repr(ctl.bars),
 )
-check("refresh pushes the state to the view", bool(states) and states[-1] is ctl.state)
+check("refresh pushes the states to the view", bool(states) and states[-1] is ctl.bars)
 
-fixture.write_text(json.dumps({**WIN, "floating": False}))
+fixture.write_text(json.dumps([WIN1, {**WIN2, "floating": False}]))
 ctl.refresh()
-check("a tiled focus hides the bar", ctl.state is None and states[-1] is None)
+check(
+    "a tiled window loses only its bar",
+    sorted(ctl.bars) == ["0x1a"],
+    repr(sorted(ctl.bars)),
+)
 
-fixture.write_text(json.dumps({**WIN, "fullscreen": 2}))
+fixture.write_text(json.dumps([{**WIN1, "fullscreen": 2}, WIN2]))
 ctl.refresh()
-check("true fullscreen hides the bar", ctl.state is None)
+check(
+    "true fullscreen loses only that window's bar",
+    sorted(ctl.bars) == ["0x2b"],
+    repr(sorted(ctl.bars)),
+)
 
-fixture.write_text(json.dumps({**WIN, "fullscreen": 1}))
+fixture.write_text(json.dumps([WIN1, {**WIN2, "fullscreen": 1}]))
 ctl.refresh()
 check(
     "maximized stays tracked with the restore flag",
-    ctl.state is not None and ctl.state["maximized"],
+    ctl.bars["0x2b"]["maximized"],
 )
 
-fixture.write_text("{}")
+fixture.write_text(json.dumps([]))
 ctl.refresh()
-check("no focused window hides the bar", ctl.state is None)
+check("no windows leaves no bars", ctl.bars == {})
 
 # --- actions reach the socket with the exact commands --------------------------
-fixture.write_text(json.dumps(WIN))
+fixture.write_text(json.dumps([WIN1, WIN2]))
 ctl.refresh()
-ctl.drag(10, -5)
-ctl.toggle_maximize()
-ctl.close()
-ctl.minimize()
+ctl.drag("0x1a", 10, -5)
+ctl.toggle_maximize("0x2b")
+ctl.close("0x2b")
+ctl.minimize("0x1a")
 cmds = cmdlog.read_text().splitlines()
 check(
-    "drag dispatches a relative move on the address",
+    "drag dispatches a relative move on the bar's own address",
     "/dispatch " + tb.lua_move("0x1a", 10, -5) in cmds,
     repr(cmds),
 )
 check(
-    "maximize toggles fullscreen mode=maximized",
-    "/dispatch " + tb.lua_fullscreen_toggle("0x1a") in cmds,
+    "maximize toggles fullscreen mode=maximized on the bar's window",
+    "/dispatch " + tb.lua_fullscreen_toggle("0x2b") in cmds,
 )
-check("close dispatches window.close", "/dispatch " + tb.lua_close("0x1a") in cmds)
-check("minimize evals the 081 global", "/eval " + tb.MINIMIZE_EVAL in cmds)
+check(
+    "close dispatches window.close on the bar's window",
+    "/dispatch " + tb.lua_close("0x2b") in cmds,
+)
+check(
+    "minimize evals the 081 global with the bar's window",
+    "/eval " + tb.lua_minimize("0x1a") in cmds,
+)
 check(
     "drag state follows the dispatch",
-    ctl.state["x"] == 110 and ctl.state["y"] == 200 - tb.BAR_HEIGHT - 5,
-    repr(ctl.state),
+    ctl.bars["0x1a"]["x"] == 110
+    and ctl.bars["0x1a"]["y"] == 200 - tb.BAR_HEIGHT - 5,
+    repr(ctl.bars["0x1a"]),
 )
-# Mid-drag a poll reply must not overwrite the dragged state: the
-# dispatches own the position until the release re-syncs.
-fixture.write_text(json.dumps({**WIN, "at": [999, 999]}))
-ctl.dragging = True
+# Mid-drag a poll reply must not overwrite the dragged bar: the dispatches
+# own its position until the release re-syncs; the other bars keep
+# refreshing from the compositor.
+fixture.write_text(json.dumps([{**WIN1, "at": [999, 999]}, {**WIN2, "at": [10, 20]}]))
+ctl.dragging = "0x1a"
 ctl.refresh()
 check(
-    "poll refresh skipped mid-drag",
-    ctl.state["x"] == 110 and ctl.state["y"] == 200 - tb.BAR_HEIGHT - 5,
-    repr(ctl.state),
+    "poll refresh skipped mid-drag for the dragged bar only",
+    ctl.bars["0x1a"]["x"] == 110
+    and ctl.bars["0x1a"]["y"] == 200 - tb.BAR_HEIGHT - 5
+    and ctl.bars["0x2b"]["x"] == 10,
+    repr(ctl.bars),
 )
-ctl.dragging = False
+ctl.dragging = None
 ctl.refresh()
 check(
     "refresh resumes after the drag ends",
-    ctl.state["x"] == 999 and ctl.state["y"] == 999 - tb.BAR_HEIGHT,
-    repr(ctl.state),
+    ctl.bars["0x1a"]["x"] == 999 and ctl.bars["0x1a"]["y"] == 999 - tb.BAR_HEIGHT,
 )
 
 # --- event stream ----------------------------------------------------------------
@@ -320,14 +343,17 @@ check("event stream delivers every line", got == EVENT_SCRIPT, repr(got))
 parsed = [tb.parse_event(line) for line in got]
 check(
     "parse_event handles the real payload shapes",
-    parsed[0] == ("activewindowv2", "1a")
-    and parsed[3] is None
-    and parsed[4] == ("windowtitlev2", "1a,zsh 2"),
+    parsed[0] == ("openwindow", "1a,1,kitty,zsh")
+    and parsed[2] is None
+    and parsed[3] == ("windowtitlev2", "1a,zsh 2"),
     repr(parsed),
 )
 check(
     "the tracked events are all in the interest set",
-    all(tb.parse_event(e)[0] in tb.EVENTS_OF_INTEREST for e in EVENT_SCRIPT[:3]),
+    all(
+        tb.parse_event(e)[0] in tb.EVENTS_OF_INTEREST
+        for e in (EVENT_SCRIPT[0], EVENT_SCRIPT[1], EVENT_SCRIPT[4])
+    ),
 )
 
 print(f"{PASS} passed, {FAIL} failed")

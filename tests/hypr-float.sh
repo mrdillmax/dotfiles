@@ -385,6 +385,8 @@ hl = {
     end,
     get_active_window = function() return active end,
     get_windows = function() return { W1, W2 } end,
+    -- Only the selector form the titlebar bars send (082).
+    get_window = function(sel) return ({ ["address:0x2"] = W2 })[sel] end,
     dispatch = function(d)
         if type(d) == "table" and d.__log then rec(d.__log) end
         return d
@@ -425,6 +427,9 @@ local step_ok, step_err = pcall(function()
         HYPR_FLOAT_MINIMIZE()  -- stack W2 on top
         toggle()               -- focused W2 is minimized: restore exactly it
         toggle()               -- empty focus match: restore W1
+    elseif scenario == "minimize-address" then
+        -- The per-window titlebar bars pass their own window's selector.
+        HYPR_FLOAT_MINIMIZE("address:0x2")
     elseif scenario == "off" or scenario == "no-window" then
         if scenario == "no-window" then active = nil end
         toggle()
@@ -460,6 +465,9 @@ LUA
 
     check_log "minimize tags then moves the focused window to special:minimized" \
         minimize $'BIND SUPER + X\ntag window=0x1 tag=minimized\nmove window=0x1 workspace=special:minimized follow=false'
+
+    check_log "a selector minimizes exactly the named window, not the focused one" \
+        minimize-address $'BIND SUPER + X\ntag window=0x2 tag=minimized\nmove window=0x2 workspace=special:minimized follow=false'
 
     check_log "the keybind restores the last minimized window to its workspace" \
         restore $'BIND SUPER + X\ntag window=0x1 tag=minimized\nmove window=0x1 workspace=special:minimized follow=false\nmove window=0x1 workspace=3 follow=nil\nclear_tags window=0x1'

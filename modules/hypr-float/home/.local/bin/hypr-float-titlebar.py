@@ -1,24 +1,37 @@
 #!/usr/bin/env python3
-"""hypr-float-titlebar — a floating titlebar for the focused floating window.
+"""hypr-float-titlebar — a floating titlebar for every floating window.
 
 Part of the hypr-float module (Windows-like float mode). A gtk-layer-shell
-panel that tracks the focused floating window over Hyprland IPC: it shows the
-window title plus minimize/maximize/close buttons and is draggable to move
-the window. hypr-float.sh starts it with `on` and stops it with `off`.
+panel per floating window — the live check of 082 settled on one bar for
+the focused window being not enough: every floating window gets its own
+bar, like the frame of a window in a traditional DE (KDE). Each bar shows
+the window title plus minimize/maximize/close buttons and is draggable to
+move its window. hypr-float.sh starts it with `on` and stops it with `off`.
+
+Placement follows the wlr-layer-shell contract, verified against the
+Hyprland v0.57.2 source (src/render/Renderer.cpp arrangeLayerArray): with a
+corner anchor (TOP+LEFT) and an explicit size, the surface lands at monitor
+bounds + margins, the margins are added as-is (no clamping, negative values
+allowed), and with exclusive zone -1 the bounds are the full monitor box
+instead of the reserved-subtracted usable area. So each bar sits exactly
+above its window (margins = window position minus the monitor origin) and
+follows it even when the window is dragged partly off-screen — what hangs
+off the monitor is clipped, like a window frame in a traditional DE.
 
 Tracking works on two legs, because Hyprland has no position/size IPC event
 (verified against the v0.57.2 source: `movewindow` fires only on workspace
 changes):
 
-- the event socket (.socket2.sock) pushes focus/open/close/title/workspace
-  changes; any event of interest triggers a refresh;
-- a 100 ms timer polls `activewindow -j` so external moves and resizes are
-  picked up while the bar is up.
+- the event socket (.socket2.sock) pushes open/close/title/mode changes;
+  any event of interest triggers a refresh;
+- a 100 ms timer polls `clients -j` (the same per-window JSON as
+  `activewindow -j`, for every mapped window) so external moves and resizes
+  are picked up while the bars are up.
 
 Both sockets are spoken directly (the same protocol hyprctl uses: write
 `{flags}/{command}` to .socket.sock, read the reply until the server closes;
 0.57 parses `dispatch` as Lua, so every action is a Lua dispatcher wrapped
-in hl.dispatch() server-side). Dispatches address the tracked window by
+in hl.dispatch() server-side). Dispatches address each bar's own window by
 `address:0x...`, never the "active window", so a click cannot act on a
 window the focus moved to in the meantime.
 
@@ -48,12 +61,12 @@ BAR_HEIGHT = 36
 MIN_BAR_WIDTH = 220
 POLL_INTERVAL_MS = 100
 
-# socket2 events that can change what the bar shows. Anything else (layer
-# surfaces, submaps, workspace switches without a focus change, ...) is
-# ignored — a refresh costs a socket round trip.
+# socket2 events that can change what the bars show. Focus changes are not
+# among them: every bar tracks its own window, never the focused one.
+# Anything else (layer surfaces, submaps, workspace switches without a
+# window change, ...) is ignored — a refresh costs a socket round trip.
 EVENTS_OF_INTEREST = frozenset(
     {
-        "activewindowv2",
         "openwindow",
         "closewindow",
         "kill",
@@ -69,8 +82,10 @@ EVENTS_OF_INTEREST = frozenset(
 
 # The 081 minimize lives in hypr-float.lua as a global (tag + move to
 # special:minimized + follow=false); eval calls it instead of duplicating
-# the logic here. Same guard style as hypr-float.sh's rule toggles.
-MINIMIZE_EVAL = "if HYPR_FLOAT_MINIMIZE then HYPR_FLOAT_MINIMIZE() end"
+# the logic here. Same guard style as hypr-float.sh's rule toggles. The
+# global takes an optional window selector so a bar can minimize its own
+# window; without one it minimizes the focused window (083's taskbar).
+MINIMIZE_GUARD = "if HYPR_FLOAT_MINIMIZE then HYPR_FLOAT_MINIMIZE(%s) end"
 
 # Dark fallbacks; the matugen colors.css overrides these names.
 DEFAULT_COLORS = {
@@ -142,8 +157,8 @@ ICON_CLOSE = "\uf00d"
 def parse_event(line):
     """One socket2 line -> (event, payload), or None when malformed.
 
-    The wire format is `EVENT>>DATA`; DATA may be empty (focus loss) and
-    events are newline-terminated by the server.
+    The wire format is `EVENT>>DATA`; DATA may be empty and events are
+    newline-terminated by the server.
     """
     event, sep, payload = line.partition(">>")
     if not sep or not event:
@@ -188,7 +203,9 @@ def bar_geometry(win):
     """Window JSON -> bar state dict, or None when the bar must hide.
 
     x/width are the window's logical geometry; y is the bar's own top:
-    above the window, clamped to overlap its top edge near the screen top.
+    BAR_HEIGHT above the window, unclamped — a window dragged past the
+    screen edge takes its bar with it (the compositor clips what hangs off
+    the monitor, like a window frame in a traditional DE).
     """
     if not should_track(win):
         return None
@@ -198,7 +215,7 @@ def bar_geometry(win):
         "address": win.get("address", ""),
         "title": display_title(win),
         "x": int(at[0]),
-        "y": max(0, int(at[1]) - BAR_HEIGHT),
+        "y": int(at[1]) - BAR_HEIGHT,
         "width": max(MIN_BAR_WIDTH, int(size[0])),
         "maximized": win.get("fullscreen") == 1,
     }
@@ -235,6 +252,10 @@ def lua_fullscreen_toggle(addr):
 
 def lua_close(addr):
     return 'hl.dsp.window.close({ window = "address:%s" })' % addr
+
+
+def lua_minimize(addr):
+    return MINIMIZE_GUARD % '"address:%s"' % addr
 
 
 def colors_path():
@@ -275,18 +296,24 @@ class HyprlandIpc:
                 chunks.append(data)
         return b"".join(chunks).decode(errors="replace")
 
-    def active_window(self):
-        """`activewindow -j` -> window dict; {} when none or unparsable."""
+    def clients(self):
+        """`clients -j` -> list of window dicts; [] when none or unparsable.
+
+        The same per-window JSON as `activewindow -j` (Hyprland v0.57.2
+        src/ipc/s1/Commands.cpp clientsRequest reuses CCommandFormatter::
+        getWindowData), for every mapped window — the bars track all of
+        them, not just the focused one.
+        """
         try:
-            reply = self._request("j/activewindow")
+            reply = self._request("j/clients")
         except OSError as exc:
             print(f"hypr-float-titlebar: query failed: {exc}", file=sys.stderr)
-            return {}
+            return []
         try:
-            win = json.loads(reply)
+            wins = json.loads(reply)
         except json.JSONDecodeError:
-            return {}
-        return win if isinstance(win, dict) else {}
+            return []
+        return wins if isinstance(wins, list) else []
 
     def _request_logged(self, command, label):
         reply = self._request(command)
@@ -310,58 +337,61 @@ class HyprlandIpc:
 
 
 # --------------------------------------------------------------------------
-# Controller: window state -> bar state, actions -> IPC commands
+# Controller: window state -> bar states, actions -> IPC commands
 # --------------------------------------------------------------------------
 
 
 class TitlebarController:
+    """One bar state per tracked window; every action addresses the bar's
+    own window, never the focused one."""
+
     def __init__(self, ipc, on_state):
         self.ipc = ipc
         self.on_state = on_state
-        self.state = None
-        # Set by the view while a drag is in flight; refresh() then skips
-        # so a poll reply from before the move landed cannot snap the bar
-        # back (the dispatches own the position until the release).
-        self.dragging = False
+        self.bars = {}
+        # Address of the window being dragged. refresh() keeps that bar at
+        # the dispatched position, so a poll reply from before the move
+        # landed cannot snap the bar back (the dispatches own the position
+        # until the release). Other bars keep refreshing.
+        self.dragging = None
 
     def refresh(self):
-        if self.dragging:
-            return True  # keep the poll timer running
-        state = bar_geometry(self.ipc.active_window())
-        self.state = state
-        self.on_state(state)
+        states = {}
+        for win in self.ipc.clients():
+            state = bar_geometry(win)
+            if state:
+                states[state["address"]] = state
+        dragged = self.dragging
+        if dragged is not None and dragged in states and dragged in self.bars:
+            states[dragged] = self.bars[dragged]
+        self.bars = states
+        self.on_state(states)
         return True  # keep the poll timer running
 
-    def _address(self):
-        return self.state["address"] if self.state else ""
+    def minimize(self, addr):
+        self.ipc.eval_lua(lua_minimize(addr))
 
-    def minimize(self):
-        self.ipc.eval_lua(MINIMIZE_EVAL)
+    def toggle_maximize(self, addr):
+        self.ipc.dispatch(lua_fullscreen_toggle(addr))
 
-    def toggle_maximize(self):
-        addr = self._address()
-        if addr:
-            self.ipc.dispatch(lua_fullscreen_toggle(addr))
+    def close(self, addr):
+        self.ipc.dispatch(lua_close(addr))
 
-    def close(self):
-        addr = self._address()
-        if addr:
-            self.ipc.dispatch(lua_close(addr))
-
-    def drag(self, dx, dy):
-        """Move the tracked window by a pointer delta, then follow it.
+    def drag(self, addr, dx, dy):
+        """Move the window by a pointer delta, then follow it.
 
         The delta is always press-point-to-now (see the module docstring),
         so the view can reposition the bar by the same amount immediately;
         a later refresh re-syncs from the compositor either way.
         """
-        addr = self._address()
         if not addr or (dx == 0 and dy == 0):
             return
         self.ipc.dispatch(lua_move(addr, dx, dy))
-        self.state["x"] += dx
-        self.state["y"] += dy
-        self.on_state(self.state)
+        state = self.bars.get(addr)
+        if state:
+            state["x"] += dx
+            state["y"] += dy
+            self.on_state(self.bars)
 
 
 # --------------------------------------------------------------------------
@@ -408,62 +438,6 @@ def run():
         sys.exit("hypr-float-titlebar: no Wayland display")
     screen = display.get_default_screen()
 
-    window = Gtk.Window()
-    window.set_title("hypr-float-titlebar")
-    window.set_decorated(False)
-    # RGBA visual so the rounded panel corners are transparent.
-    rgba = screen.get_rgba_visual()
-    if rgba is not None:
-        window.set_visual(rgba)
-
-    GtkLayerShell.init_for_window(window)
-    GtkLayerShell.set_layer(window, GtkLayerShell.Layer.TOP)
-    GtkLayerShell.set_namespace(window, "hypr-float-titlebar")
-    GtkLayerShell.set_exclusive_zone(window, 0)
-    GtkLayerShell.set_keyboard_interactivity(
-        window, GtkLayerShell.KeyboardMode.NONE
-    )
-    # Anchor the top-left corner so the margins in apply_state place the
-    # surface at absolute coordinates: the protocol centers a surface with
-    # no anchor and ignores margins on edges that are not anchored
-    # (wlr-layer-shell set_anchor/set_margin), which parked the bar
-    # mid-screen regardless of the window.
-    GtkLayerShell.set_anchor(window, GtkLayerShell.Edge.TOP, True)
-    GtkLayerShell.set_anchor(window, GtkLayerShell.Edge.LEFT, True)
-
-    bar = Gtk.EventBox()
-    bar.set_name("bar")
-    bar.add_events(
-        Gdk.EventMask.BUTTON_PRESS_MASK
-        | Gdk.EventMask.BUTTON_RELEASE_MASK
-        | Gdk.EventMask.POINTER_MOTION_MASK
-    )
-    window.add(bar)
-
-    box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-    bar.add(box)
-
-    title = Gtk.Label()
-    title.set_name("title")
-    title.set_ellipsize(Pango.EllipsizeMode.END)
-    title.set_xalign(0.5)
-    box.pack_start(title, True, True, 0)
-
-    def make_button(icon, css_class, on_click):
-        button = Gtk.Button(label=icon)
-        button.set_relief(Gtk.ReliefStyle.NONE)
-        button.set_can_focus(False)
-        button.get_style_context().add_class(css_class)
-        button.connect("clicked", lambda _b: on_click())
-        box.pack_start(button, False, False, 0)
-        return button
-
-    make_button(ICON_MINIMIZE, "tb-min", lambda: controller.minimize())
-    maximize_button = make_button(
-        ICON_MAXIMIZE, "tb-max", lambda: controller.toggle_maximize()
-    )
-    make_button(ICON_CLOSE, "tb-close", lambda: controller.close())
-
     provider = Gtk.CssProvider()
 
     def apply_css():
@@ -474,77 +448,163 @@ def run():
         screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
     )
 
-    # --- state -> widgets ---------------------------------------------------
-    last_monitor = [None]
-    last_geometry = [None]
+    bars = {}  # address -> bar view {"update", "destroy"}
 
-    def apply_state(state):
-        if state is None:
-            window.hide()
-            last_geometry[0] = None
-            return
-        title.set_text(state["title"])
-        maximize_button.set_label(ICON_RESTORE if state["maximized"] else ICON_MAXIMIZE)
-        geometry = (state["x"], state["y"], state["width"])
-        if geometry == last_geometry[0]:
-            return
-        last_geometry[0] = geometry
-        # The window's center picks the monitor; margins are relative to
-        # that monitor's logical origin (Hyprland window coords are global).
-        monitor = display.get_monitor_at_point(
-            state["x"] + state["width"] // 2, state["y"] + BAR_HEIGHT // 2
-        )
-        if monitor is None and display.get_n_monitors() > 0:
-            monitor = display.get_monitor(0)
-        if monitor is not None and monitor is not last_monitor[0]:
-            GtkLayerShell.set_monitor(window, monitor)
-            last_monitor[0] = monitor
-        origin = monitor.get_geometry() if monitor is not None else None
-        window.set_size_request(state["width"], BAR_HEIGHT)
-        GtkLayerShell.set_margin(
-            window, GtkLayerShell.Edge.LEFT, max(0, state["x"] - (origin.x if origin else 0))
-        )
-        GtkLayerShell.set_margin(
-            window, GtkLayerShell.Edge.TOP, max(0, state["y"] - (origin.y if origin else 0))
-        )
-        window.show_all()
+    def make_bar(addr):
+        window = Gtk.Window()
+        window.set_title("hypr-float-titlebar")
+        window.set_decorated(False)
+        # RGBA visual so the rounded panel corners are transparent.
+        rgba = screen.get_rgba_visual()
+        if rgba is not None:
+            window.set_visual(rgba)
 
-    # --- drag ----------------------------------------------------------------
-    # A Wayland surface gets no implicit pointer grab, so the pointer can
-    # leave the bar mid-drag; motion without button 1 then ends the drag.
-    # Re-entering resumes with the press point still as the reference.
-    # controller.dragging suppresses poll refreshes mid-drag; the release
-    # re-syncs from the compositor.
-    drag_origin = [0, 0]
+        GtkLayerShell.init_for_window(window)
+        GtkLayerShell.set_layer(window, GtkLayerShell.Layer.TOP)
+        GtkLayerShell.set_namespace(window, "hypr-float-titlebar")
+        # Exclusive zone -1 places the surface against the full monitor box
+        # (wlr-layer-shell set_exclusive_zone: "extend it all the way to the
+        # edges it is anchored to"). With 0 the margins would be relative to
+        # the reserved-subtracted usable area and the bar would drift with
+        # whatever else reserves space on the monitor (Hyprland v0.57.2
+        # Renderer.cpp arrangeLayerArray).
+        GtkLayerShell.set_exclusive_zone(window, -1)
+        GtkLayerShell.set_keyboard_interactivity(
+            window, GtkLayerShell.KeyboardMode.NONE
+        )
+        # Anchor the top-left corner so the margins in update() place the
+        # surface at absolute coordinates: the protocol centers a surface
+        # with no anchor and ignores margins on edges that are not anchored
+        # (wlr-layer-shell set_anchor/set_margin), which parked the bar
+        # mid-screen regardless of the window.
+        GtkLayerShell.set_anchor(window, GtkLayerShell.Edge.TOP, True)
+        GtkLayerShell.set_anchor(window, GtkLayerShell.Edge.LEFT, True)
 
-    def on_press(_widget, event):
-        if event.button != 1:
+        bar = Gtk.EventBox()
+        bar.set_name("bar")
+        bar.add_events(
+            Gdk.EventMask.BUTTON_PRESS_MASK
+            | Gdk.EventMask.BUTTON_RELEASE_MASK
+            | Gdk.EventMask.POINTER_MOTION_MASK
+        )
+        window.add(bar)
+
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        bar.add(box)
+
+        title = Gtk.Label()
+        title.set_name("title")
+        title.set_ellipsize(Pango.EllipsizeMode.END)
+        title.set_xalign(0.5)
+        box.pack_start(title, True, True, 0)
+
+        def make_button(icon, css_class, on_click):
+            button = Gtk.Button(label=icon)
+            button.set_relief(Gtk.ReliefStyle.NONE)
+            button.set_can_focus(False)
+            button.get_style_context().add_class(css_class)
+            button.connect("clicked", lambda _b: on_click())
+            box.pack_start(button, False, False, 0)
+            return button
+
+        make_button(ICON_MINIMIZE, "tb-min", lambda: controller.minimize(addr))
+        maximize_button = make_button(
+            ICON_MAXIMIZE, "tb-max", lambda: controller.toggle_maximize(addr)
+        )
+        make_button(ICON_CLOSE, "tb-close", lambda: controller.close(addr))
+
+        # --- state -> widgets ------------------------------------------------
+        placed = {"monitor": None, "geometry": None}
+
+        def update(state):
+            title.set_text(state["title"])
+            maximize_button.set_label(
+                ICON_RESTORE if state["maximized"] else ICON_MAXIMIZE
+            )
+            geometry = (state["x"], state["y"], state["width"])
+            if geometry == placed["geometry"]:
+                return
+            placed["geometry"] = geometry
+            # The window's center picks the monitor; margins are relative to
+            # that monitor's logical origin (Hyprland window coords are
+            # global). A window stretched over two monitors keeps its bar on
+            # the monitor holding most of it; a layer surface cannot span
+            # monitors, so the rest is clipped at the monitor edge.
+            monitor = display.get_monitor_at_point(
+                state["x"] + state["width"] // 2, state["y"] + BAR_HEIGHT // 2
+            )
+            if monitor is None and display.get_n_monitors() > 0:
+                monitor = display.get_monitor(0)
+            if monitor is not None and monitor is not placed["monitor"]:
+                GtkLayerShell.set_monitor(window, monitor)
+                placed["monitor"] = monitor
+            origin = monitor.get_geometry() if monitor is not None else None
+            window.set_size_request(state["width"], BAR_HEIGHT)
+            # The compositor adds the margins as-is (no clamping), so a
+            # window dragged off-screen takes its bar with it; what hangs
+            # off the monitor is simply clipped.
+            GtkLayerShell.set_margin(
+                window, GtkLayerShell.Edge.LEFT, state["x"] - (origin.x if origin else 0)
+            )
+            GtkLayerShell.set_margin(
+                window, GtkLayerShell.Edge.TOP, state["y"] - (origin.y if origin else 0)
+            )
+            window.show_all()
+
+        # --- drag ----------------------------------------------------------
+        # A Wayland surface gets no implicit pointer grab, so the pointer can
+        # leave the bar mid-drag; motion without button 1 then ends the drag.
+        # Re-entering resumes with the press point still as the reference.
+        # controller.dragging suppresses poll refreshes for this bar only;
+        # the release re-syncs from the compositor.
+        drag_origin = [0, 0]
+
+        def on_press(_widget, event):
+            if event.button != 1:
+                return False
+            controller.dragging = addr
+            drag_origin[0] = event.x
+            drag_origin[1] = event.y
+            return True
+
+        def on_release(_widget, event):
+            if controller.dragging == addr and event.button == 1:
+                controller.dragging = None
+                controller.refresh()  # re-sync after the last dispatch
             return False
-        controller.dragging = True
-        drag_origin[0] = event.x
-        drag_origin[1] = event.y
-        return True
 
-    def on_release(_widget, event):
-        if controller.dragging and event.button == 1:
-            controller.dragging = False
-            controller.refresh()  # re-sync after the last dispatch
-        return False
+        def on_motion(_widget, event):
+            if controller.dragging != addr:
+                return False
+            if not event.state & Gdk.ModifierType.BUTTON1_MASK:
+                controller.dragging = None  # released outside the bar
+                return False
+            controller.drag(
+                addr, event.x - drag_origin[0], event.y - drag_origin[1]
+            )
+            return True
 
-    def on_motion(_widget, event):
-        if not controller.dragging:
-            return False
-        if not event.state & Gdk.ModifierType.BUTTON1_MASK:
-            controller.dragging = False  # released outside the bar
-            return False
-        controller.drag(
-            event.x - drag_origin[0], event.y - drag_origin[1]
-        )
-        return True
+        bar.connect("button-press-event", on_press)
+        bar.connect("button-release-event", on_release)
+        bar.connect("motion-notify-event", on_motion)
 
-    bar.connect("button-press-event", on_press)
-    bar.connect("button-release-event", on_release)
-    bar.connect("motion-notify-event", on_motion)
+        def destroy():
+            window.destroy()
+
+        return {"update": update, "destroy": destroy}
+
+    # --- state -> bars ------------------------------------------------------
+    def apply_state(states):
+        for addr in list(bars):
+            if addr not in states:
+                bars[addr]["destroy"]()
+                del bars[addr]
+        for addr, state in states.items():
+            view = bars.get(addr)
+            if view is None:
+                view = make_bar(addr)
+                bars[addr] = view
+            view["update"](state)
 
     # --- wiring ----------------------------------------------------------------
     controller = TitlebarController(ipc, apply_state)
@@ -559,7 +619,7 @@ def run():
         except OSError:
             chunk = b""
         if not chunk:
-            # Hyprland went away (or the socket broke): the bar has nothing
+            # Hyprland went away (or the socket broke): the bars have nothing
             # to track; leave instead of spinning on failed queries.
             GLib.idle_add(Gtk.main_quit)
             return False
