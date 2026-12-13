@@ -43,6 +43,7 @@ ntfsprogs	System	pkg	no	any	any	NTFS userspace utilities
 pacman-contrib	System	pkg	yes	any	any	Contributed scripts and tools for pacman systems
 preload	System	pkg	no	any	any	Makes applications run faster by prefetching binaries and shared objects
 pv	System	pkg	no	any	any	A terminal-based tool for monitoring the progress of data through a pipeline
+python-gobject	System	pkg	no	any	any	Python bindings for GObject based libraries
 reflector	System	pkg	yes	any	any	A Python 3 module and script to retrieve and filter the latest Pacman mirror list.
 ripgrep	System	pkg	yes	any	any	A search tool that combines the usability of ag with the raw speed of grep
 rsync	System	pkg	no	any	any	A fast and versatile file copying tool for remote and local files
@@ -112,6 +113,7 @@ breeze-gtk	Hyprland	pkg	yes	any	any	Breeze widget theme for GTK 2 and 3
 cliphist	Hyprland	pkg	yes	any	any	wayland clipboard manager
 grim	Hyprland	pkg	yes	any	any	Screenshot utility for Wayland
 grimblast-git	Hyprland	pkg	yes	any	any	A helper for screenshots within Hyprland.
+gtk-layer-shell	Hyprland	pkg	no	any	any	Library to create Wayland desktop components using the Layer Shell protocol
 hyprland	Hyprland	pkg	yes	any	any	a highly customizable dynamic tiling Wayland compositor
 hyprland-per-window-layout	Hyprland	pkg	yes	any	any	Per window keyboard layout (language) for Hyprland wayland compositor
 hyprpicker	Hyprland	pkg	yes	any	any	A wlroots-compatible Wayland color picker that does not suck

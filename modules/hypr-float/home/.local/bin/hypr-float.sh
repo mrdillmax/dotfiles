@@ -18,6 +18,10 @@
 # fullscreen state 1) are tiled windows and get converted like the rest;
 # only state 2 (fullscreen) is skipped.
 #
+# The titlebar companion (082, hypr-float-titlebar.py) follows the mode:
+# `on` starts it (pidfile in the state dir, idempotent), `off` stops it.
+# It is optional — a missing binary only warns, float mode still works.
+#
 # Usage:
 #   hypr-float.sh on|off|toggle|status [--dry-run]
 set -uo pipefail
@@ -25,6 +29,13 @@ set -uo pipefail
 REAL_HOME="${HOME:?HOME is not set}"
 STATE_DIR="${STATE_DIR:-${XDG_STATE_HOME:-$REAL_HOME/.local/state}/dotfiles}"
 STATE_FILE="$STATE_DIR/hypr-float.conf"
+
+# Titlebar companion: looked up on PATH like the other module scripts
+# (~/.local/bin is on the session PATH via uwsm/fish); state next to the
+# captured-values file so tests can redirect it.
+TITLEBAR_BIN="hypr-float-titlebar.py"
+TITLEBAR_PIDFILE="$STATE_DIR/hypr-float-titlebar.pid"
+TITLEBAR_LOG="$STATE_DIR/hypr-float-titlebar.log"
 
 # Options captured once on the first enable (same keys as gamemode.sh).
 # 0.57 reports gaps_in/gaps_out as CCssGapData; raw_to_lua handles the type.
@@ -285,6 +296,7 @@ enable_float() {
     if ((DRY_RUN)); then
         info '[dry-run] hyprctl repl <convert existing tiled windows>'
         info '[dry-run] would record the floated window addresses'
+        info '[dry-run] would start the titlebar'
         ok "float mode would be enabled ($applied options changed)"
         return 0
     fi
@@ -315,6 +327,7 @@ enable_float() {
     done
 
     ok "float mode enabled ($applied options changed, $converted windows converted)"
+    start_titlebar
 }
 
 disable_float() {
@@ -378,6 +391,7 @@ EOF
     fi
 
     if ((DRY_RUN)); then
+        info '[dry-run] would stop the titlebar'
         info '[dry-run] hyprctl eval <disable hypr-float-all rule>'
         if [[ -n $retile_lua ]]; then
             info "[dry-run] hyprctl repl <re-tile ${#floated[@]} windows>"
@@ -389,6 +403,10 @@ EOF
         info "[dry-run] would remove $STATE_FILE"
         return 0
     fi
+
+    # Stop the bar before the rule goes off, so it cannot track the
+    # re-tiling in progress.
+    stop_titlebar
 
     # Turn the rule off before re-tiling so its effects cannot interfere.
     apply_lua 'if HYPR_FLOAT_RULE then HYPR_FLOAT_RULE:set_enabled(false) end' || return 1
@@ -431,6 +449,42 @@ show_status() {
         printf 'float mode: disabled\n'
         printf 'state: %s (missing)\n' "$STATE_FILE"
     fi
+}
+
+# --- titlebar companion (082) ------------------------------------------------
+# The pidfile doubles as the "already running" check, so re-enabling float
+# mode (the resync path after a config reload) never stacks two bars.
+
+titlebar_pid() {
+    local pid
+    [[ -r $TITLEBAR_PIDFILE ]] || return 1
+    pid="$(<"$TITLEBAR_PIDFILE")"
+    [[ $pid =~ ^[0-9]+$ ]] || return 1
+    kill -0 "$pid" 2>/dev/null || return 1
+    printf '%s' "$pid"
+}
+
+start_titlebar() {
+    local bin
+    bin="$(command -v "$TITLEBAR_BIN")" || {
+        warn "$TITLEBAR_BIN not found; continuing without the titlebar"
+        return 0
+    }
+    titlebar_pid >/dev/null && return 0
+    rm -f -- "$TITLEBAR_PIDFILE"
+    mkdir -p -- "$STATE_DIR"
+    nohup "$bin" >>"$TITLEBAR_LOG" 2>&1 &
+    printf '%s\n' "$!" >"$TITLEBAR_PIDFILE"
+    info "titlebar started (pid $!)"
+}
+
+stop_titlebar() {
+    local pid
+    if pid="$(titlebar_pid)"; then
+        kill "$pid" 2>/dev/null || true
+        info "titlebar stopped (pid $pid)"
+    fi
+    rm -f -- "$TITLEBAR_PIDFILE"
 }
 
 case "$COMMAND" in

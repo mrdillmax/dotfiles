@@ -181,6 +181,29 @@ if luac -p "$hyprfloat/home/.config/hypr/hypr-float.lua" 2>/dev/null; then
 else
     fail "hypr-float.lua does not compile"
 fi
+if [[ -x $hyprfloat/home/.local/bin/hypr-float-titlebar.py ]]; then
+    pass "hypr-float titlebar helper is present and executable"
+else
+    fail "hypr-float titlebar helper is missing or not executable"
+fi
+if command -v python3 >/dev/null 2>&1; then
+    if python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' \
+        "$hyprfloat/home/.local/bin/hypr-float-titlebar.py" 2>/dev/null; then
+        pass "hypr-float-titlebar.py parses"
+    else
+        fail "hypr-float-titlebar.py does not parse"
+    fi
+else
+    pass "python3 is not installed; titlebar parse check skipped"
+fi
+for package in python-gobject gtk-layer-shell; do
+    if awk -F'\t' -v name="$package" '$1 == name && $4 == "no" {found=1} END{exit !found}' \
+        "$ROOT/packages/catalog.tsv"; then
+        pass "$package is an opt-in catalog row"
+    else
+        fail "$package has no opt-in catalog row"
+    fi
+done
 # lua-binds.sh asserts the hypr-float-all rule; hypr-float.sh asserts
 # hyprland.lua loads the file before the window rules.
 if grep -Eq '\| .*hypr-float.* \| .*\(optional\)' "$ROOT/docs/modules.md"; then

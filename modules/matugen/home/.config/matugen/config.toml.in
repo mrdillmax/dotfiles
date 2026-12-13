@@ -88,6 +88,11 @@ input_path = '~/.config/matugen/templates/waybar.css'
 output_path = '~/.config/waybar/colors.css'
 post_hook = 'pkill -SIGUSR2 waybar'
 
+[templates.hypr_float]
+input_path = '~/.config/matugen/templates/hypr-float.css'
+output_path = '~/.config/hypr-float/colors.css'
+post_hook = 'pkill -f -SIGUSR2 "python3.*hypr-float-titlebar\.py" || true'
+
 [templates.mpv]
 input_path = '~/.config/matugen/templates/mpv.conf'
 output_path = '~/.config/mpv/matugen.conf'
