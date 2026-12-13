@@ -52,15 +52,19 @@ hl = {
     },
 }
 mainMod = "SUPER"
-HOME = "/nonexistent"
 monitors = assert(load("return " .. mon_src))() or {}
 
--- Hyprland embeds LuaJIT (Lua 5.1), where os.execute returns the exit
--- status; newer Lua returns true, "exit", status. Stub it so plugin
--- detection is deterministic and version-independent.
-os.execute = function() return use_plugin and 0 or 1 end
-package.preload["plugins.split-monitor-workspaces"] = function()
-    return { setup = function(t) setups[#setups + 1] = t end }
+-- Detection is require-based, so the variant is driven by whether the plugin
+-- module resolves. Do not stub os.execute here: the LuaJIT-era stub ("the
+-- exit status") masked task 070 — Hyprland embeds Lua 5.5, where os.execute
+-- returns no bare 0 and fails inside the compositor entirely. Pin the search
+-- path so the native cases fail on require regardless of the CWD (the
+-- default ./?.lua could otherwise find a stray plugins/ tree).
+package.path = ""
+if use_plugin then
+    package.preload["plugins.split-monitor-workspaces"] = function()
+        return { setup = function(t) setups[#setups + 1] = t end }
+    end
 end
 
 local chunk = assert(load(src:sub(start, stop - 1), "ws-section"))

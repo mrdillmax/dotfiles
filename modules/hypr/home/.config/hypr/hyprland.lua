@@ -325,14 +325,17 @@ hl.bind(mainMod .. " + SHIFT + mouse_down", function() zoom(-ZOOM_STEP) end)
 -- lib/monitors.sh splits the 12 bindable keys (1-9, 0, minus, equal) across
 -- the monitors: floor(12/N) slots each, remainder to the first monitors
 -- (2 -> 6+6, 3 -> 4, 4 -> 3, 1 -> 12). The ranges live in monitors.lua.
--- Two variants (mutually exclusive, chosen at install time):
+-- Two variants (mutually exclusive, chosen by the plugin symlink's presence):
 --   A) split-monitor-workspaces plugin — remaps the same ranges per monitor
 --   B) native dispatcher — monitors.lua pins each workspace to its monitor
--- The plugin is detected by the symlink at ~/.config/hypr/plugins/split-monitor-workspaces.
+-- The plugin is detected by requiring it: Hyprland adds the config dir to
+-- package.path, so the symlink at ~/.config/hypr/plugins/split-monitor-workspaces
+-- resolves as "plugins.split-monitor-workspaces". Detection must not use
+-- os.execute: Hyprland embeds Lua 5.5, where it returns no bare exit status,
+-- and its child reaping makes every os.execute call fail inside the compositor.
 -- Both variants use absolute workspace targets, so one bind loop serves both.
 
-local plugin_dir = HOME .. "/.config/hypr/plugins/split-monitor-workspaces"
-local use_plugin = (os.execute('test -d "' .. plugin_dir .. '" && echo 1') == 0)
+local smw_ok, smw = pcall(require, "plugins.split-monitor-workspaces")
 
 -- Per-monitor ranges from monitors.lua; a missing or malformed file falls
 -- back to one 12-slot range.
@@ -350,12 +353,10 @@ if #mon_ranges == 0 then
     mon_ranges = { { first = 1, count = #ws_keys } }
 end
 
-if use_plugin then
+if smw_ok then
     -- --- Variant A: split-monitor-workspaces plugin -------------------------
     -- Align the plugin's per-monitor ranges with monitors.lua (same order,
     -- same counts) so its workspace names, rules and hotplug remapping match.
-    package.path = package.path .. ";./?.lua;./?/init.lua"
-    local smw = require("plugins.split-monitor-workspaces")
     local setup = {}
     if mon_ranges[1].name then
         local priority, max_ws = {}, {}
