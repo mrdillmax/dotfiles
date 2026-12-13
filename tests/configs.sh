@@ -5,7 +5,9 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-HYPR="$ROOT/modules/hypr/home/.config/hypr/hyprland.lua"
+HYPR_DIR="$ROOT/modules/hypr/home/.config/hypr"
+HYPR="$HYPR_DIR/hyprland.lua"
+LOOK="$HYPR_DIR/look-and-feel.lua"
 MATUGEN="$ROOT/modules/matugen/home/.config/matugen"
 PASS=0
 FAIL=0
@@ -15,19 +17,31 @@ fail() { FAIL=$((FAIL + 1)); printf 'FAIL %s\n' "$*"; }
 
 # --- the config compiles ---------------------------------------------------
 if command -v luac >/dev/null 2>&1; then
-    if luac -p "$HYPR" 2>/dev/null; then
-        pass "hyprland.lua compiles"
+    uncompiled=()
+    for file in "$HYPR_DIR"/*.lua; do
+        luac -p "$file" 2>/dev/null || uncompiled+=("$(basename "$file")")
+    done
+    if ((${#uncompiled[@]} == 0)); then
+        pass "every hypr Lua config compiles"
     else
-        fail "hyprland.lua does not compile"
+        fail "does not compile: ${uncompiled[*]}"
     fi
 else
     pass "luac not installed; skipping the compile check"
 fi
 
+# hyprland.lua is orchestration: a section file nobody loads would silently
+# drop its settings, so keep the call site checked.
+if grep -q 'load_section("look-and-feel"' "$HYPR"; then
+    pass "hyprland.lua loads look-and-feel.lua"
+else
+    fail "hyprland.lua does not load look-and-feel.lua"
+fi
+
 # Hyprland 0.57 moved the DPMS wake options under misc. Leaving them in
 # general makes the compositor reject the whole key on startup.
-misc_block="$(sed -n '/^    misc = {/,/^    },/p' "$HYPR")"
-general_block="$(sed -n '/^    general = {/,/^    },/p' "$HYPR")"
+misc_block="$(sed -n '/^        misc = {/,/^        },/p' "$LOOK")"
+general_block="$(sed -n '/^        general = {/,/^        },/p' "$LOOK")"
 if [[ $misc_block == *key_press_enables_dpms* &&
     $misc_block == *mouse_move_enables_dpms* &&
     $general_block != *enables_dpms* ]]; then
@@ -51,7 +65,9 @@ else
 fi
 
 # --- one divider shape -----------------------------------------------------
-widths="$(grep -E '^-- --- [A-Z ]+ -+$' "$HYPR" | awk '{print length($0)}' | sort -u)"
+# Every hypr config file shares one divider width, so the sections stay
+# scannable across the split files.
+widths="$(grep -hE '^-- --- [A-Z ]+ -+$' "$HYPR_DIR"/*.lua | awk '{print length($0)}' | sort -u)"
 if [[ -n $widths ]] && [[ $(wc -l <<<"$widths") == 1 ]]; then
     pass "section dividers share one shape"
 else
