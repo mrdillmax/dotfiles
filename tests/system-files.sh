@@ -107,6 +107,50 @@ else
     fail "GRUB drop-in does not enable the vendored theme"
 fi
 
+# --- install loop: the theme is one confirmation unit ----------------------
+# A dry-run stage with a stubbed tui_confirm: a single prompt covers the
+# whole theme, and accepting or declining it installs or skips all files.
+# THEME_ANSWER is the return code for the theme prompt: 0 accepts, 1 declines.
+prompt_log="$work/prompts.log"
+
+stage_dry() {
+    THEME_ANSWER="$1" PROMPT_LOG="$prompt_log" LOG_DEST="$work/stage.log" \
+        GPU_PROFILE=nvidia DOTFILES_DIR="$ROOT" bash -c '
+        source "$DOTFILES_DIR/install.sh"
+        DRY_RUN=1
+        tui_confirm() {
+            printf "PROMPT\t%s\n" "$1" >>"$PROMPT_LOG"
+            [[ $1 == *"GRUB theme"* ]] && return "$THEME_ANSWER"
+            return 0
+        }
+        init_setup
+        LOG_FILE="$LOG_DEST"
+        SYSTEM_COMPONENTS=(grub)
+        install_system_configs
+    ' </dev/null 2>&1
+}
+
+: >"$prompt_log"
+out="$(stage_dry 0)"
+theme_prompts="$(grep -c 'GRUB theme' "$prompt_log")"
+per_file_prompts="$(grep -c 'Install /boot/grub/themes' "$prompt_log")"
+theme_installs="$(grep -c 'install.*-> /boot/grub/themes/win-tux-dualboot-fullscreen/' <<<"$out")"
+if (( theme_prompts == 1 )) && (( per_file_prompts == 0 )) && (( theme_installs == theme_files )); then
+    pass "theme is one unit: 1 prompt, no per-file prompts, every file installed"
+else
+    fail "theme unit check: prompts=$theme_prompts per-file=$per_file_prompts installs=$theme_installs (want $theme_files)"
+fi
+
+: >"$prompt_log"
+out="$(stage_dry 1)"
+theme_installs="$(grep -c 'install.*-> /boot/grub/themes/' <<<"$out")"
+decline_warns="$(grep -c 'GRUB theme declined' <<<"$out")"
+if (( theme_installs == 0 )) && (( decline_warns == 1 )); then
+    pass "declining the theme skips every file and warns about GRUB_THEME"
+else
+    fail "theme decline check: installs=$theme_installs warns=$decline_warns"
+fi
+
 # --- validation rejects broken files -------------------------------------
 printf 'if then\n' >"$work/bad.sh"
 if system_conf_validate "$work/bad.sh"; then

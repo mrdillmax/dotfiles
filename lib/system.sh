@@ -503,12 +503,40 @@ install_system_configs() {
         return 0
     fi
 
-    info "The following /etc files will be reviewed one by one:"
-    local row
+    # The vendored GRUB theme installs as one unit: a partial set (a missing
+    # font or icon) leaves GRUB pointing at a broken menu, so the whole
+    # directory is confirmed together instead of file by file.
+    local -a theme_rows=() plain_rows=()
+    local theme_top="" row
     for row in "${rows[@]}"; do
+        IFS=$'\t' read -r src dst mode <<<"$row"
+        if [[ $dst == /boot/grub/themes/* ]]; then
+            theme_rows+=("$row")
+            if [[ -z $theme_top ]]; then
+                theme_top="${dst#/boot/grub/themes/}"
+                theme_top="${theme_top%%/*}"
+            fi
+        else
+            plain_rows+=("$row")
+        fi
+    done
+
+    info "The following files will be reviewed:"
+    for row in "${plain_rows[@]}"; do
         IFS=$'\t' read -r src dst mode <<<"$row"
         printf '  %s -> %s\n' "$src" "$dst"
     done
+    if ((${#theme_rows[@]})); then
+        printf '  WinTux GRUB theme: %d files -> /boot/grub/themes/%s/\n' \
+            "${#theme_rows[@]}" "$theme_top"
+        if tui_confirm "Install the WinTux GRUB theme (${#theme_rows[@]} files)?" no; then
+            plain_rows+=("${theme_rows[@]}")
+        else
+            warn "GRUB theme declined; its ${#theme_rows[@]} files are skipped"
+            warn "GRUB_THEME in 99-dotfiles.cfg would point at a theme that is not installed"
+        fi
+    fi
+    rows=("${plain_rows[@]}")
 
     # DNS files are written even when the chain is currently broken: the point
     # of this run is to repair it. The chain is probed after the files are in
@@ -556,6 +584,9 @@ install_system_configs() {
                 [[ -n $tmp_src ]] && rm -f -- "$tmp_src"
                 continue
             fi
+        elif [[ $dst == /boot/grub/themes/* ]]; then
+            # One unit, confirmed before the loop: no per-file question.
+            :
         elif ! tui_confirm "Install $dst?" no; then
             warn "skipped $dst"
             [[ -n $tmp_src ]] && rm -f -- "$tmp_src"
