@@ -423,13 +423,13 @@ def run():
     GtkLayerShell.set_keyboard_interactivity(
         window, GtkLayerShell.KeyboardMode.NONE
     )
-    for edge in (
-        GtkLayerShell.Edge.TOP,
-        GtkLayerShell.Edge.BOTTOM,
-        GtkLayerShell.Edge.LEFT,
-        GtkLayerShell.Edge.RIGHT,
-    ):
-        GtkLayerShell.set_anchor(window, edge, False)
+    # Anchor the top-left corner so the margins in apply_state place the
+    # surface at absolute coordinates: the protocol centers a surface with
+    # no anchor and ignores margins on edges that are not anchored
+    # (wlr-layer-shell set_anchor/set_margin), which parked the bar
+    # mid-screen regardless of the window.
+    GtkLayerShell.set_anchor(window, GtkLayerShell.Edge.TOP, True)
+    GtkLayerShell.set_anchor(window, GtkLayerShell.Edge.LEFT, True)
 
     bar = Gtk.EventBox()
     bar.set_name("bar")
