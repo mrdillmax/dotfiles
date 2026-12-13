@@ -1475,9 +1475,9 @@ bluetooth_powered() {
 
 bluetooth_label() {
     if bluetooth_powered; then
-        printf 'Bluetooth: on'
+        printf 'Disable Bluetooth'
     else
-        printf 'Bluetooth: off'
+        printf 'Enable Bluetooth'
     fi
 }
 
@@ -1509,7 +1509,7 @@ bluetooth_page() {
             $'\uf0c1|Connect device' \
             $'\uf05a|Status')" || return 0
         case "$choice" in
-            "Bluetooth: on"|"Bluetooth: off") bluetooth_toggle; exit 0 ;;
+            "Disable Bluetooth"|"Enable Bluetooth") bluetooth_toggle; exit 0 ;;
             "Connect device") bluetooth_connect || continue; exit 0 ;;
             "Status")
                 # The old flow held a terminal on `bluetoothctl show`; the

@@ -178,10 +178,10 @@ chmod +x "$stub/bluetoothctl"
     bluetooth_toggle
     bluetooth_label >"$stub/bt-after"
 )
-if [[ $(cat "$stub/bt-before") == "Bluetooth: off" &&
-    $(cat "$stub/bt-after") == "Bluetooth: on" ]] &&
+if [[ $(cat "$stub/bt-before") == "Enable Bluetooth" &&
+    $(cat "$stub/bt-after") == "Disable Bluetooth" ]] &&
     grep -q 'power on' "$stub/bt-calls"; then
-    pass "Bluetooth has one stateful on/off action"
+    pass "Bluetooth has one stateful enable/disable action"
 else
     fail "Bluetooth toggle: $(cat "$stub/bt-before" "$stub/bt-after" 2>/dev/null)"
 fi
@@ -192,7 +192,7 @@ fi
     notify() { printf '%s\n' "$*" >>"$stub/bluetooth-notify"; }
     bluetooth_page
 )
-if grep -q 'Bluetooth: on' "$stub/bt-page" &&
+if grep -q 'Disable Bluetooth' "$stub/bt-page" &&
     ! grep -q 'Power on' "$stub/bt-page"; then
     pass "the Bluetooth page shows one toggle row, not two power buttons"
 else
