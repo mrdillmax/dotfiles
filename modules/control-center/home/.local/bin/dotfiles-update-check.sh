@@ -5,7 +5,7 @@
 # public API for the latest commit, caches the answer for six hours, and uses
 # the compare endpoint for an exact count.
 #
-# Usage: dotfiles-update-check.sh [--refresh] [--json]
+# Usage: dotfiles-update-check.sh [--refresh] [--cached] [--json]
 set -uo pipefail
 
 GITHUB_REPO="${GITHUB_REPO:-mrdillmax/dotfiles}"
@@ -15,14 +15,17 @@ CURL="${CURL_BIN:-curl}"
 GIT="${GIT_BIN:-git}"
 
 REFRESH=0
+CACHED_ONLY=0
 JSON=0
 while (($#)); do
     case "$1" in
         --refresh) REFRESH=1 ;;
+        --cached)  CACHED_ONLY=1 ;;
         --json)    JSON=1 ;;
         -h|--help)
-            printf 'Usage: %s [--refresh] [--json]\n' "$(basename "$0")"
+            printf 'Usage: %s [--refresh] [--cached] [--json]\n' "$(basename "$0")"
             printf 'Prints: up to date | N commits behind | N commits ahead | cannot check (offline)\n'
+            printf '--cached answers from a valid cache only (no network); a miss exits 1 silently.\n'
             exit 0
             ;;
         *)
@@ -133,6 +136,13 @@ if ((!REFRESH)) && [[ -n $cache_result && $cache_local == "$local_sha" ]] &&
     exit 0
 fi
 
+# --cached answers from a valid cache only: a miss stays silent and fails so
+# the caller can show "checking…" and refresh in the background. --refresh
+# wins when both are given.
+if ((!REFRESH)) && ((CACHED_ONLY)); then
+    exit 1
+fi
+
 body="$(mktemp)"
 headers="$(mktemp)"
 trap 'rm -f "$body" "$headers"' EXIT
@@ -193,9 +203,15 @@ else
             ;;
         404)
             # The compare endpoint 404s when GitHub does not know the local
-            # commit: there are local commits that were never pushed.
+            # commit: there are local commits that were never pushed. Cache
+            # the verdict like any other result, so a --cached read serves it
+            # instead of reporting a miss on every page open.
             status=unpushed
             result="local commits not pushed"
+            cache_fetched="$now"
+            cache_local="$local_sha"
+            cache_remote="$remote_sha"
+            save_cache || true
             emit
             exit 0
             ;;

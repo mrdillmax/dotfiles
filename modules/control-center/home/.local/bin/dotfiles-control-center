@@ -22,6 +22,11 @@ fi
 
 die() { printf 'control-center: %s\n' "$*" >&2; exit 1; }
 
+# One background probe per process (task 071): the Update row and the
+# Configuration Display row refresh their data without blocking the menu.
+UPDATE_CHECK_BG=""
+DDC_WARM=""
+
 have() {
     command -v "$1" >/dev/null 2>&1
 }
@@ -1932,8 +1937,21 @@ configuration_page() {
         wifi_hardware_present && specs+=($'\uf1eb|Wi-Fi')
         bluetooth_hardware_present && specs+=($'\uf293|Bluetooth')
         host_is_laptop && specs+=($'\uf108|Monitors')
-        if have ddc-display.sh && ddc-display.sh available >/dev/null 2>&1; then
-            specs+=($'\uf108|Display')
+        if have ddc-display.sh; then
+            # ddcutil detect takes 1-2 s on a cold session cache, so the row
+            # answers from the cache only. A cold cache hides the row while
+            # one background probe per process warms it and notifies once the
+            # displays are known; detection stays off the open path unless
+            # the runtime cache is unusable.
+            if ddc-display.sh available --cached >/dev/null 2>&1; then
+                specs+=($'\uf108|Display')
+            elif [[ -z $DDC_WARM ]]; then
+                DDC_WARM=1
+                (
+                    ddc-display.sh available >/dev/null 2>&1 &&
+                        notify "External displays ready — the Configuration page lists them"
+                ) &
+            fi
         fi
         have record.sh && specs+=($'\uf03d|Recording')
         have hyprctl && specs+=($'\uf246|Focus follows mouse')
@@ -2208,9 +2226,22 @@ update_page() {
     while :; do
         local -a specs=()
         if have dotfiles-update-check.sh; then
-            status="$(dotfiles-update-check.sh 2>/dev/null || true)"
-            [[ -n $status ]] || status="cannot check (offline)"
-            specs+=($'|dotfiles: '"$status")
+            # Answer from the cache instantly. A cold or stale cache shows
+            # "checking…" while one background check per process refreshes it
+            # and notifies with the result; the menu never waits for the API.
+            status="$(dotfiles-update-check.sh --cached 2>/dev/null || true)"
+            if [[ -n $status ]]; then
+                specs+=($'|dotfiles: '"$status")
+            else
+                if [[ -z $UPDATE_CHECK_BG ]]; then
+                    UPDATE_CHECK_BG=1
+                    (
+                        out="$(dotfiles-update-check.sh 2>/dev/null || true)"
+                        [[ -n $out ]] && notify "dotfiles: $out"
+                    ) &
+                fi
+                specs+=($'|dotfiles: checking…')
+            fi
         fi
         specs+=($'|Update repo + AUR')
         have reflector && specs+=($'|Mirrors')

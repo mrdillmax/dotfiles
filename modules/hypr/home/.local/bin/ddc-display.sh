@@ -6,7 +6,7 @@
 # every call fails with a permission error.
 #
 # Usage:
-#   ddc-display.sh available
+#   ddc-display.sh available [--cached]   # --cached: answers from the session cache only
 #   ddc-display.sh list                        # "N<TAB>monitor name" per display
 #   ddc-display.sh get <vcp> [--display N]
 #   ddc-display.sh set <vcp> <value> [--display N]
@@ -76,8 +76,19 @@ displays() {
     display_table | cut -f1
 }
 
+# available [--cached]: --cached answers from the session cache only and never
+# runs detection, so a cold cache cannot stall the caller (the control center
+# hides the Display row and warms the cache in the background instead). When
+# the runtime cache is unusable there is nothing to answer from, so --cached
+# falls back to real detection and keeps today's behaviour.
 available() {
     have ddcutil || return 1
+    if ((CACHED_ONLY)) && [[ -n $DISPLAY_CACHE ]]; then
+        # Only non-empty tables are ever cached, so a non-empty cache file
+        # means "DDC displays were found".
+        [[ -s $DISPLAY_CACHE ]]
+        return
+    fi
     [[ -n "$(display_table)" ]]
 }
 
@@ -206,12 +217,16 @@ command_name="${1:-}"
 shift || true
 
 TARGET=""
+CACHED_ONLY=0
 positional=()
 while (($#)); do
     case "$1" in
         --display)
             TARGET="${2:?missing display number}"
             shift
+            ;;
+        --cached)
+            CACHED_ONLY=1
             ;;
         *)
             positional+=("$1")

@@ -94,5 +94,40 @@ else
     pass "no monitors in the report means unavailable"
 fi
 
+# available --cached answers from the session cache only, so a cold cache
+# cannot stall the control center: it misses without running detection.
+: >"$DDC_CALLS"
+if run available --cached; then
+    fail "available --cached answered with a cold cache"
+else
+    pass "available --cached misses on a cold cache"
+fi
+if [[ -s $DDC_CALLS ]]; then
+    fail "available --cached ran detection on a cold cache: $(cat "$DDC_CALLS")"
+else
+    pass "available --cached never runs detection"
+fi
+
+# Once the cache is warm the same call answers instantly, still without ddcutil.
+cat >"$work/brief" <<'EOF'
+Display 1
+   I2C bus:             /dev/i2c-7
+   Monitor:             ACR:Acer X243W:LAG040064310
+EOF
+if ! run available; then
+    fail "warming available failed with one monitor"
+fi
+: >"$DDC_CALLS"
+if run available --cached; then
+    pass "available --cached serves the warm cache"
+else
+    fail "available --cached missed the warm cache"
+fi
+if [[ -s $DDC_CALLS ]]; then
+    fail "available --cached ran detection on a warm cache: $(cat "$DDC_CALLS")"
+else
+    pass "available --cached stayed off ddcutil on a warm cache"
+fi
+
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))

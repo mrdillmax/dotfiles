@@ -873,5 +873,128 @@ else
     fail "Uninstall page does not route Clean caches"
 fi
 
+# --- background cache refreshes (task 071) ----------------------------------
+
+# The Update page answers from the cache: a warm cache shows the status at
+# once, a cold cache shows "checking…" without waiting for the API, and the
+# background check notifies with the result when it lands.
+# shellcheck disable=SC2016 # the stub expands $1 at its own runtime
+printf '#!/bin/sh
+case "$1" in
+    --cached) echo "5 commits behind" ;;
+    *) printf "full-check\\n" >>"%s/update-warm-full"; exit 1 ;;
+esac
+' "$stub" >"$stub/dotfiles-update-check.sh"
+chmod +x "$stub/dotfiles-update-check.sh"
+rm -f "$stub/update-warm-rows" "$stub/update-warm-full"
+(
+    # shellcheck disable=SC2329
+    pick_icon() { printf '%s\n' "$@" >"$stub/update-warm-rows"; return 1; }
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/update-warm-notify"; }
+    update_page
+)
+# Give a wrongly spawned background probe a moment to write its marker
+# before the negative assertions.
+sleep 0.5
+if grep -q 'dotfiles: 5 commits behind' "$stub/update-warm-rows" &&
+    ! grep -q 'checking' "$stub/update-warm-rows" && [[ ! -e $stub/update-warm-full ]]; then
+    pass "the Update page serves a warm cache without a full check"
+else
+    fail "warm update rows: $(cat "$stub/update-warm-rows" 2>/dev/null) full=$(cat "$stub/update-warm-full" 2>/dev/null)"
+fi
+
+# shellcheck disable=SC2016 # the stub expands $1 at its own runtime
+printf '#!/bin/sh
+case "$1" in
+    --cached) exit 1 ;;
+    *) sleep 0.3; echo "2 commits behind" ;;
+esac
+' >"$stub/dotfiles-update-check.sh"
+chmod +x "$stub/dotfiles-update-check.sh"
+rm -f "$stub/update-cold-rows" "$stub/update-cold-notify"
+(
+    # shellcheck disable=SC2329
+    pick_icon() { printf '%s\n' "$@" >"$stub/update-cold-rows"; return 1; }
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/update-cold-notify"; }
+    update_page
+)
+# The menu is up before the background check answers: the row reads
+# "checking…" and the notification arrives afterwards.
+for _ in {1..50}; do
+    [[ -s $stub/update-cold-notify ]] && break
+    sleep 0.1
+done
+if grep -q 'dotfiles: checking' "$stub/update-cold-rows" &&
+    grep -q 'dotfiles: 2 commits behind' "$stub/update-cold-notify"; then
+    pass "a cold cache shows checking… and the background check notifies"
+else
+    fail "cold update: rows=$(cat "$stub/update-cold-rows" 2>/dev/null) notify=$(cat "$stub/update-cold-notify" 2>/dev/null)"
+fi
+
+# The Configuration page gates the Display row on the session cache: a warm
+# cache shows the row, a cold cache hides it and warms it in the background
+# without stalling the menu.
+printf '#!/bin/sh
+printf "%%s\\n" "$*" >>"%s/ddc-warm-calls"
+case "$*" in
+    "available --cached") exit 0 ;;
+esac
+exit 1
+' "$stub" >"$stub/ddc-display.sh"
+chmod +x "$stub/ddc-display.sh"
+rm -f "$stub/cfg-warm-rows" "$stub/ddc-warm-calls" "$stub/cfg-warm-notify"
+(
+    # shellcheck disable=SC2329
+    host_is_laptop() { return 1; }
+    # shellcheck disable=SC2329
+    pick_icon() { printf '%s\n' "$@" >"$stub/cfg-warm-rows"; return 1; }
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/cfg-warm-notify"; }
+    configuration_page
+)
+# Give a wrongly spawned background probe a moment to log its call before
+# the negative assertions.
+sleep 0.5
+if grep -q '|Display' "$stub/cfg-warm-rows" &&
+    ! grep -qx 'available' "$stub/ddc-warm-calls" &&
+    [[ ! -e $stub/cfg-warm-notify ]]; then
+    pass "a warm DDC cache shows the Display row without a background probe"
+else
+    fail "warm ddc: rows=$(cat "$stub/cfg-warm-rows" 2>/dev/null) calls=$(cat "$stub/ddc-warm-calls" 2>/dev/null)"
+fi
+
+printf '#!/bin/sh
+printf "%%s\\n" "$*" >>"%s/ddc-cold-calls"
+case "$*" in
+    "available --cached") exit 1 ;;
+    available) sleep 0.2; exit 0 ;;
+esac
+exit 1
+' "$stub" >"$stub/ddc-display.sh"
+chmod +x "$stub/ddc-display.sh"
+rm -f "$stub/cfg-cold-rows" "$stub/cfg-cold-notify" "$stub/ddc-cold-calls"
+(
+    # shellcheck disable=SC2329
+    host_is_laptop() { return 1; }
+    # shellcheck disable=SC2329
+    pick_icon() { printf '%s\n' "$@" >"$stub/cfg-cold-rows"; return 1; }
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/cfg-cold-notify"; }
+    configuration_page
+)
+for _ in {1..50}; do
+    [[ -s $stub/cfg-cold-notify ]] && break
+    sleep 0.1
+done
+if grep -q 'available --cached' "$stub/ddc-cold-calls" &&
+    ! grep -q '|Display' "$stub/cfg-cold-rows" &&
+    grep -q 'External displays ready' "$stub/cfg-cold-notify"; then
+    pass "a cold DDC cache hides the Display row and warms it in the background"
+else
+    fail "cold ddc: rows=$(cat "$stub/cfg-cold-rows" 2>/dev/null) calls=$(cat "$stub/ddc-cold-calls" 2>/dev/null) notify=$(cat "$stub/cfg-cold-notify" 2>/dev/null)"
+fi
+
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))
