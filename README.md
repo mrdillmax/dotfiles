@@ -71,12 +71,14 @@ prints every action without changing anything:
 ./install.sh
 ```
 
-In the menu, choose **First-time setup**. It walks through four confirmed
-steps: packages, configuration files, system settings, kernel. The installer
-backs up every replaced file under `~/.dotfiles-backup/` before it changes.
+In the menu, choose **First-time setup**. It walks through four steps: the
+first two ask what to install (packages, configuration files), the last two
+apply the base of the system without per-file confirmation (system settings,
+kernel). The installer backs up every replaced file under
+`~/.dotfiles-backup/` before it changes.
 
-When the setup finishes, reboot and log in as your user. If you accepted the
-fish login shell during setup, the Hyprland desktop starts automatically.
+When the setup finishes, reboot and log in as your user. Fish is set as the
+login shell automatically, so the Hyprland desktop starts on its own.
 
 Then set up the fish prompt:
 
@@ -119,9 +121,11 @@ Everything runs from the menu (`./install.sh`). The main entries:
 - **1. Packages** — choose categories and applications.
 - **2. Configuration files** — link the dotfiles again after you change them
   in the repository.
-- **3. System configuration** — optional system-wide files under /etc (DNS,
-  zram, services, firewall). Needs sudo; every file is confirmed
-  individually. See [docs/system.md](docs/system.md).
+- **3. System configuration** — system-wide files under /etc (DNS, zram,
+  services, firewall, GRUB/mkinitcpio boot files). Needs sudo; the files are
+  applied without per-file confirmation and every replacement is backed up.
+  `mitigations=off` is the one explicit kernel choice (the services step
+  separately asks which daemons to enable). See [docs/system.md](docs/system.md).
 - **4. Kernel** — detect your CPU level and install a matching kernel.
 - **Maintenance** — health check (doctor), DNS check, restore a backup,
   remove installed modules, uninstall everything, sync live changes back to
@@ -148,10 +152,14 @@ Run `chsh -s /bin/bash` (or `/bin/zsh`). The fish configuration lives only in
 **Is it safe to run with sudo?**
 
 Only the /etc files need sudo (menu → **3. System configuration**). The
-installer shows each file and asks you to confirm it one at a time, and it
-backs up every replaced file under `~/.dotfiles-backup/<timestamp>/`. It
-enables and starts only the services you select, and regenerates the boot
-configuration (GRUB, initramfs) only when you install those files.
+installer backs up every replaced file under `~/.dotfiles-backup/<timestamp>/`,
+validates each file after install and puts the previous one back on failure;
+the files are applied without per-file confirmation. Adding the
+`mitigations=off` kernel option (it disables CPU vulnerability mitigations:
+performance versus security) is an explicit choice, never defaulted. The
+installer enables and starts only the services you select. The boot
+configuration (GRUB, initramfs) is regenerated when the GRUB or mkinitcpio
+files are installed, and after the kernel step installs a new kernel.
 
 ## Repository structure
 

@@ -1,7 +1,9 @@
 # shellcheck shell=bash
-# Opt-in installation of /etc files. Every file is confirmed individually;
-# the run then enables the selected services and regenerates GRUB and the
-# initramfs when their files were installed.
+# Installation of /etc files. The files are applied without per-file
+# confirmation (backups, validation and rollback stay); the one explicit
+# choice is the mitigations=off kernel option. The run then enables the
+# selected services and regenerates GRUB and the initramfs when their files
+# were installed.
 [[ -n ${_DOTFILES_SYSTEM:-} ]] && return 0
 _DOTFILES_SYSTEM=1
 
@@ -95,20 +97,15 @@ system_file_map() {
     done < <(find "$root" -type f | sort)
 }
 
-is_critical_system_path() {
-    case "$1" in
-        /etc/default/grub.d/*|/etc/mkinitcpio.conf.d/*|*/getty@tty1.service.d/autologin.conf) return 0 ;;
-        *) return 1 ;;
-    esac
-}
-
-confirm_critical() {
-    local saved="$ASSUME_YES"
-    ASSUME_YES=0
-    local rc=0
-    tui_confirm "CRITICAL: replace $1. Continue?" no || rc=$?
-    ASSUME_YES="$saved"
-    return "$rc"
+# Render the GRUB drop-in with mitigations=off appended to the kernel command
+# line. The repo file stays flag-free: the option disables CPU vulnerability
+# mitigations (performance versus security), so it only enters the installed
+# copy after an explicit yes. Prints the path of the rendered temp file.
+render_system_grub_mitigations() {
+    local src="$1" tmp
+    tmp="$(mktemp)"
+    sed 's/^\(GRUB_CMDLINE_LINUX_DEFAULT="[^"]*\)"/\1 mitigations=off"/' "$src" >"$tmp"
+    printf '%s\n' "$tmp"
 }
 
 # Check a freshly installed file with the tool that will read it. A failure
@@ -338,11 +335,6 @@ merge_config() {
         return 0
     fi
 
-    if ! tui_confirm "Merge $label into $target?" no; then
-        warn "$label merge skipped"
-        return 0
-    fi
-
     backup_path "$target"
     install -m 0644 -- "$proposal" "$target"
     ok "merged $label into $target"
@@ -477,12 +469,8 @@ set_login_shell_fish() {
         ok "login shell is already fish"
         return 0
     fi
-    if (( !DRY_RUN )) && (( !ASSUME_YES )); then
-        if ! tui_confirm "Make fish the login shell for $user?" yes; then
-            warn "login shell unchanged"
-            return 1
-        fi
-    fi
+    # Applied without a prompt: the autologin drop-in needs it to start the
+    # desktop from tty1, and the question used to default to yes.
     run chsh -s "$shell" "$user" || { warn "could not change the login shell"; return 1; }
     ok "login shell set to $shell for $user"
 }
@@ -492,7 +480,7 @@ install_system_configs() {
         die "system configs require root: run the System menu entry with sudo"
     fi
 
-    local src dst mode tmp_src iface user prev_tmp repo_src
+    local src dst mode tmp_src iface user prev_tmp repo_src rendered
     local count=0
     local boot_changed=0 dns_changed=0 zram_changed=0
     local rows=()
@@ -503,9 +491,9 @@ install_system_configs() {
         return 0
     fi
 
-    # The vendored GRUB theme installs as one unit: a partial set (a missing
-    # font or icon) leaves GRUB pointing at a broken menu, so the whole
-    # directory is confirmed together instead of file by file.
+    # The vendored GRUB theme files are one unit: a partial set (a missing
+    # font or icon) leaves GRUB pointing at a broken menu, so they are listed
+    # as one line and install together, after the plain rows.
     local -a theme_rows=() plain_rows=()
     local theme_top="" row
     for row in "${rows[@]}"; do
@@ -521,7 +509,7 @@ install_system_configs() {
         fi
     done
 
-    info "The following files will be reviewed:"
+    info "The following files will be installed:"
     for row in "${plain_rows[@]}"; do
         IFS=$'\t' read -r src dst mode <<<"$row"
         printf '  %s -> %s\n' "$src" "$dst"
@@ -529,14 +517,31 @@ install_system_configs() {
     if ((${#theme_rows[@]})); then
         printf '  WinTux GRUB theme: %d files -> /boot/grub/themes/%s/\n' \
             "${#theme_rows[@]}" "$theme_top"
-        if tui_confirm "Install the WinTux GRUB theme (${#theme_rows[@]} files)?" no; then
-            plain_rows+=("${theme_rows[@]}")
-        else
-            warn "GRUB theme declined; its ${#theme_rows[@]} files are skipped"
-            warn "GRUB_THEME in 99-dotfiles.cfg would point at a theme that is not installed"
-        fi
     fi
-    rows=("${plain_rows[@]}")
+    rows=("${plain_rows[@]}" "${theme_rows[@]}")
+
+    # The one explicit choice of this stage: mitigations=off disables CPU
+    # vulnerability mitigations (performance versus security), so it is never
+    # defaulted. It only applies when the GRUB drop-in is part of the run.
+    local mitigations_off=0 ask_mitigations=0
+    for row in "${rows[@]}"; do
+        dst="${row#*$'\t'}"
+        dst="${dst%%$'\t'*}"
+        # Same pattern as the render step below: the question and the flag
+        # must cover exactly the same drop-ins.
+        [[ $dst == /etc/default/grub.d/*.cfg ]] && ask_mitigations=1
+    done
+    if (( ask_mitigations )); then
+        # The prompt bypasses ASSUME_YES on purpose: an unattended run must
+        # not silently trade mitigations for performance. Without a terminal
+        # the answer is "no".
+        local saved_assume_yes="$ASSUME_YES"
+        ASSUME_YES=0
+        if tui_confirm "Add mitigations=off to the kernel command line? It disables CPU vulnerability mitigations (performance versus security)." no; then
+            mitigations_off=1
+        fi
+        ASSUME_YES="$saved_assume_yes"
+    fi
 
     # DNS files are written even when the chain is currently broken: the point
     # of this run is to repair it. The chain is probed after the files are in
@@ -578,19 +583,20 @@ install_system_configs() {
             fi
         fi
 
-        if is_critical_system_path "$dst"; then
-            if ! confirm_critical "replace $dst"; then
-                warn "skipped critical file $dst"
-                [[ -n $tmp_src ]] && rm -f -- "$tmp_src"
-                continue
-            fi
-        elif [[ $dst == /boot/grub/themes/* ]]; then
-            # One unit, confirmed before the loop: no per-file question.
-            :
-        elif ! tui_confirm "Install $dst?" no; then
-            warn "skipped $dst"
+        if (( mitigations_off )) && [[ $dst == /etc/default/grub.d/*.cfg ]]; then
+            # The repo drop-in stays flag-free; the explicit mitigations=off
+            # choice only enters this installed copy.
+            rendered="$(render_system_grub_mitigations "${tmp_src:-$src}")"
             [[ -n $tmp_src ]] && rm -f -- "$tmp_src"
-            continue
+            tmp_src="$rendered"
+            src="$tmp_src"
+            # A sed that matches nothing exits 0: verify the flag really
+            # landed instead of claiming success over an unflagged file.
+            if grep -q 'mitigations=off' "$src"; then
+                info "rendered mitigations=off into $dst"
+            else
+                warn "the GRUB drop-in has no GRUB_CMDLINE_LINUX_DEFAULT line; mitigations=off was not added"
+            fi
         fi
 
         # The drop-in points at root.hints; it must exist before

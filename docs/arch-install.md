@@ -67,8 +67,9 @@ AUR helper. An AUR helper installs packages from the Arch User Repository
 ## 3. First-time setup
 
 The bootstrap opens the installer menu; on an existing system, run
-`./install.sh`. Choose **First-time setup**. It runs four steps and confirms
-each one separately:
+`./install.sh`. Choose **First-time setup**. It runs four steps: the first two
+ask what to install, the last two apply the base of the system without
+per-file confirmation.
 
 1. **Packages** — choose categories and applications from the catalog
    (270+ packages in 21 categories). Before this step, the setup enables the
@@ -76,20 +77,22 @@ each one separately:
    that games and some apps need.
 2. **Configuration files** — link the dotfiles into your home directory and
    enable the user services they need.
-3. **System configuration** — optional system-wide files under /etc: DNS
-   (Pi-hole + unbound), zram, services, firewall. Needs your sudo password.
-   You can skip it now and run it later. See [system.md](system.md).
-4. **Kernel** — detect your CPU's x86-64 level and install a matching kernel.
-   `linux-lts` stays installed as a fallback.
+3. **System configuration** — system-wide files under /etc: DNS (Pi-hole +
+   unbound), zram, services, firewall, and the GRUB/mkinitcpio boot files for
+   NVIDIA/hybrid GPUs. Needs your sudo password. The files are applied without
+   per-file confirmation (every replacement is backed up); the `mitigations=off`
+   kernel option stays an explicit choice. See [system.md](system.md).
+4. **Kernel** — install the kernel matching your CPU's x86-64 level (xanmod
+   from level v2 up) and regenerate the initramfs and GRUB. Nothing is
+   removed; the running kernel stays as a fallback.
 
 The installer backs up every file it replaces under `~/.dotfiles-backup/`
 before it changes.
 
 ## 4. Start the desktop
 
-Reboot, or log out and log back in, then log in as your user. If you accepted
-"Make fish the login shell" during setup, the Hyprland desktop starts
-automatically.
+Reboot, or log out and log back in, then log in as your user. Fish is set as
+the login shell automatically, so the Hyprland desktop starts on its own.
 
 If the desktop doesn't start, run:
 

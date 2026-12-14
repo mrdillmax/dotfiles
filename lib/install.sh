@@ -647,6 +647,7 @@ finish_install() {
 }
 
 # Optional component names as arguments; none means every system component.
+# shellcheck disable=SC2120 # the menu passes components, the setup passes none
 system_configs_stage() {
     # shellcheck disable=SC2034 # read by lib/system.sh
     SYSTEM_COMPONENTS=("$@")
@@ -697,16 +698,27 @@ run_setup() {
     setup_stage "Step 2/4: configuration files — packages, dotfiles and user services?" \
         install_configuration_stage || return $?
 
+    # Steps 3 and 4 are the base of the system: they apply without a
+    # confirmation and cannot be skipped. The system stage asks only the
+    # mitigations=off choice; the kernel stage installs the level kernel.
+    info "Step 3/4: system configuration — applying the /etc files"
+    local rc=0
     if (( DRY_RUN || EUID == 0 )); then
-        setup_stage "Step 3/4: system configuration — review /etc files one by one?" \
-            system_configs_stage || return $?
+        system_configs_stage || rc=$?
     else
-        setup_stage "Step 3/4: system configuration — review /etc files one by one (sudo)?" \
-            run_stage_as_root system_configs_stage || return $?
+        run_stage_as_root system_configs_stage || rc=$?
+    fi
+    if (( rc )); then
+        warn "setup stopped after: system configuration"
+        return "$rc"
     fi
 
-    setup_stage "Step 4/4: kernel — detect the CPU level and install a matching kernel?" \
-        install_kernel || return $?
+    info "Step 4/4: kernel — installing the kernel for this CPU level"
+    install_kernel_auto || {
+        rc=$?
+        warn "setup stopped after: kernel"
+        return "$rc"
+    }
 
     ok "first-time setup finished"
 }

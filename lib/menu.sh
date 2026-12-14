@@ -89,13 +89,13 @@ menu_items_for() {
             ;;
         system)
             printf '%s\n' \
-                'system-all|Everything|review every /etc file one by one' \
+                'system-all|Everything|apply every /etc file (backups kept)' \
                 'system-dns|DNS (Pi-hole and Unbound)|resolver chain and NetworkManager' \
                 'system-zram|zram|compressed swap in RAM' \
                 'system-cpupower|cpupower|CPU governor' \
                 'system-services|System services|units and the pacman hook' \
                 'system-pacman|pacman and makepkg|parallel downloads, MAKEFLAGS' \
-                'system-grub|GRUB and mkinitcpio|NVIDIA boot flags, dangerous'
+                'system-grub|GRUB and mkinitcpio|NVIDIA boot flags and theme'
             ;;
         kernel)
             printf '%s\n' \

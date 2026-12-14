@@ -2,15 +2,21 @@
 
 System-wide files live under /etc and change the whole machine, not just your
 user. This repository installs them **only** when you ask for them: menu →
-**3. System configuration** in `./install.sh`. The stage runs with sudo, and
-you confirm every file individually.
+**3. System configuration** in `./install.sh` (or the First-time setup). The
+stage runs with sudo and applies the files without per-file confirmation;
+every replacement is backed up.
 
 ## How it works
 
 The menu offers the whole list (**Everything**) or a single component. Then:
 
-- The installer shows each file and its destination; you confirm them one at
-  a time.
+- The installer lists each file and its destination and applies them without
+  asking. It asks no per-file questions; the one explicit choice about the
+  kernel command line is `mitigations=off`: it disables CPU vulnerability
+  mitigations (performance versus security), so it is never decided for you.
+  Answering yes appends the option to the GRUB drop-in below (NVIDIA and
+  hybrid profiles only). The services component separately shows its daemon
+  checklist.
 - The installer backs up every replaced file under
   `~/.dotfiles-backup/<timestamp>/` and records it in a manifest, so
   **Maintenance** → **Restore** can put it back.
@@ -23,12 +29,14 @@ The menu offers the whole list (**Everything**) or a single component. Then:
   files regenerates the boot configuration (`grub-mkconfig`,
   `mkinitcpio -P`). On failure, the installer warns but does not abort.
 
-The GRUB, mkinitcpio and modprobe files are offered only when the GPU profile
-is `nvidia` or `hybrid`; other profiles skip them.
+The GRUB, mkinitcpio, modprobe files and the WinTux GRUB theme are installed
+only when the GPU profile is `nvidia` or `hybrid`; other profiles skip them.
+The theme goes in together with the GRUB drop-in that enables it.
 
 The getty autologin drop-in logs your user in on tty1 automatically. The
-installer asks which user, confirms separately, and offers to make fish the
-login shell so the desktop starts from tty1.
+installer works out which user that is (the `AUTOLOGIN_USER_ARG` override,
+the sudo user, or your login name) and makes fish the login shell, so the
+desktop starts from tty1.
 
 ## Components
 
@@ -41,7 +49,7 @@ The menu offers these components:
 | **cpupower** | CPU frequency scaling governor |
 | **System services** | Pick daemons to enable and start; apply a minimal UFW firewall policy (deny incoming, allow outgoing); optionally enable getty autologin; enable the Syncthing user service when Syncthing is installed |
 | **pacman and makepkg** | Merge sensible defaults into pacman.conf and makepkg.conf: parallel downloads, build jobs |
-| **GRUB and mkinitcpio** | Boot files: NVIDIA kernel flags, the WinTux GRUB theme and modprobe rules (nvidia and hybrid profiles only) |
+| **GRUB and mkinitcpio** | Boot files: NVIDIA kernel flags, the WinTux GRUB theme and modprobe rules (nvidia and hybrid profiles only); the `mitigations=off` choice lands here |
 
 The services step shows the full list; irqbalance (hardware interrupts) and
 ananicy-cpp (process priorities) are preselected, the rest is opt-in.
@@ -56,11 +64,13 @@ of RAM. It has no dedicated menu entry.
 
 ## Safety
 
-- You review each file before it is installed.
-- Every replaced file is backed up before it changes.
+- Every replaced file is backed up before it changes, and a file that fails
+  validation after install is put back.
 - Only the services you select are enabled and started.
-- The boot configuration is regenerated only when you install the GRUB or
-  mkinitcpio files.
+- The kernel command line keeps its safe defaults; `mitigations=off` enters
+  the GRUB drop-in only after you answer yes to the explicit question.
+- The boot configuration is regenerated when the GRUB or mkinitcpio files are
+  installed.
 - Menu → **Maintenance** → **Doctor** runs a read-only health check.
 
 ## After installation

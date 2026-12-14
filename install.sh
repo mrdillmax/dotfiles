@@ -4,11 +4,12 @@
 # Safety model:
 #   * every replaced file is backed up under ~/.dotfiles-backup/<timestamp>/
 #   * --dry-run prints actions without touching anything
-#   * /etc files are installed only after an explicit confirmation, one at a time
-#   * grub/mkinitcpio/autologin always need an explicit confirmation
+#   * /etc files are applied without per-file confirmation; each one is
+#     validated after install and the previous file is restored on failure
+#   * the kernel command line keeps its safe defaults; adding mitigations=off
+#     is an explicit choice, never defaulted
 #   * services are enabled or restarted only after an explicit confirmation
-#   * GRUB and the initramfs are regenerated only when their files were
-#     confirmed
+#   * GRUB and the initramfs are regenerated when their files were installed
 set -euo pipefail
 # Without this, a failing command that is not tested by an if/while quietly
 # ends the installer: the user sees the banner and the prompt, no reason.
@@ -91,6 +92,8 @@ Usage: ./install.sh [--dry-run] [-h|--help]
 
 Without arguments the interactive main menu opens. The menu is the interface:
 it installs packages and configuration files, and runs the maintenance actions.
+The system stage applies /etc files without per-file confirmation (every
+replacement is backed up); the one explicit kernel choice is mitigations=off.
 
   --dry-run   show what would happen and change nothing
   -h, --help  this help

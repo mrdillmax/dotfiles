@@ -107,20 +107,29 @@ else
     fail "GRUB drop-in does not enable the vendored theme"
 fi
 
-# --- install loop: the theme is one confirmation unit ----------------------
-# A dry-run stage with a stubbed tui_confirm: a single prompt covers the
-# whole theme, and accepting or declining it installs or skips all files.
-# THEME_ANSWER is the return code for the theme prompt: 0 accepts, 1 declines.
+# --- install loop: files apply without per-file prompts --------------------
+# A dry-run stage with a stubbed tui_confirm: the only prompt left is the
+# mitigations=off choice; every mapped file (the GRUB theme included)
+# installs without asking. MITIGATIONS_ANSWER: 0 accepts, 1 declines. The
+# second argument sets ASSUME_YES after install.sh is sourced (its init
+# resets it to 0), which must not silence the one explicit prompt.
 prompt_log="$work/prompts.log"
 
 stage_dry() {
-    THEME_ANSWER="$1" PROMPT_LOG="$prompt_log" LOG_DEST="$work/stage.log" \
-        GPU_PROFILE=nvidia DOTFILES_DIR="$ROOT" bash -c '
+    MITIGATIONS_ANSWER="$1" ASSUME_YES_AFTER="${2:-0}" PROMPT_LOG="$prompt_log" \
+        LOG_DEST="$work/stage.log" GPU_PROFILE=nvidia DOTFILES_DIR="$ROOT" bash -c '
         source "$DOTFILES_DIR/install.sh"
         DRY_RUN=1
+        ASSUME_YES="$ASSUME_YES_AFTER"
         tui_confirm() {
+            # Mirror the real tui_confirm: ASSUME_YES answers yes without a
+            # prompt. The automatic stage must bypass it for the one explicit
+            # choice, so this stub is what pins that bypass down.
+            if (( ASSUME_YES )); then
+                return 0
+            fi
             printf "PROMPT\t%s\n" "$1" >>"$PROMPT_LOG"
-            [[ $1 == *"GRUB theme"* ]] && return "$THEME_ANSWER"
+            [[ $1 == *"mitigations=off"* ]] && return "$MITIGATIONS_ANSWER"
             return 0
         }
         init_setup
@@ -132,24 +141,53 @@ stage_dry() {
 
 : >"$prompt_log"
 out="$(stage_dry 0)"
-theme_prompts="$(grep -c 'GRUB theme' "$prompt_log")"
-per_file_prompts="$(grep -c 'Install /boot/grub/themes' "$prompt_log")"
+total_prompts="$(grep -c 'PROMPT' "$prompt_log")"
+mitig_prompts="$(grep -c 'mitigations=off' "$prompt_log")"
+per_file_prompts="$(grep -c 'Install /' "$prompt_log")"
 theme_installs="$(grep -c 'install.*-> /boot/grub/themes/win-tux-dualboot-fullscreen/' <<<"$out")"
-if (( theme_prompts == 1 )) && (( per_file_prompts == 0 )) && (( theme_installs == theme_files )); then
-    pass "theme is one unit: 1 prompt, no per-file prompts, every file installed"
+if (( total_prompts == 1 )) && (( mitig_prompts == 1 )) && (( per_file_prompts == 0 )) &&
+    (( theme_installs == theme_files )); then
+    pass "automatic stage: one mitigations prompt, no per-file prompts, every file installed"
 else
-    fail "theme unit check: prompts=$theme_prompts per-file=$per_file_prompts installs=$theme_installs (want $theme_files)"
+    fail "automatic stage check: prompts=$total_prompts mitigations=$mitig_prompts per-file=$per_file_prompts theme-installs=$theme_installs (want $theme_files)"
 fi
 
 : >"$prompt_log"
 out="$(stage_dry 1)"
-theme_installs="$(grep -c 'install.*-> /boot/grub/themes/' <<<"$out")"
-decline_warns="$(grep -c 'GRUB theme declined' <<<"$out")"
-if (( theme_installs == 0 )) && (( decline_warns == 1 )); then
-    pass "declining the theme skips every file and warns about GRUB_THEME"
+total_prompts="$(grep -c 'PROMPT' "$prompt_log")"
+theme_installs="$(grep -c 'install.*-> /boot/grub/themes/win-tux-dualboot-fullscreen/' <<<"$out")"
+dropin_installs="$(grep -c 'install.*-> /etc/default/grub.d/99-dotfiles.cfg' <<<"$out")"
+if (( total_prompts == 1 )) && (( theme_installs == theme_files )) && (( dropin_installs == 1 )); then
+    pass "declining mitigations still installs every file"
 else
-    fail "theme decline check: installs=$theme_installs warns=$decline_warns"
+    fail "mitigations decline check: prompts=$total_prompts theme-installs=$theme_installs dropin=$dropin_installs"
 fi
+
+: >"$prompt_log"
+out="$(stage_dry 0 1)"
+total_prompts="$(grep -c 'PROMPT' "$prompt_log")"
+mitig_prompts="$(grep -c 'mitigations=off' "$prompt_log")"
+if (( total_prompts == 1 )) && (( mitig_prompts == 1 )); then
+    pass "ASSUME_YES does not silence the mitigations question"
+else
+    fail "ASSUME_YES mitigations check: prompts=$total_prompts mitigations=$mitig_prompts"
+fi
+
+# --- mitigations rendering --------------------------------------------------
+# The repo drop-in stays flag-free; the rendered copy appends mitigations=off
+# inside the quoted command line, keeps the original line otherwise and stays
+# valid shell syntax.
+rendered="$(render_system_grub_mitigations "$grub")"
+rendered_content="$(cat -- "$rendered")"
+repo_line="$(grep '^GRUB_CMDLINE_LINUX_DEFAULT=' "$grub")"
+rendered_line="$(grep '^GRUB_CMDLINE_LINUX_DEFAULT=' <<<"$rendered_content")"
+expected_line="${repo_line%\"} mitigations=off\""
+if [[ $rendered_line == "$expected_line" ]] && bash -n "$rendered"; then
+    pass "mitigations render appends the flag inside the cmdline and validates"
+else
+    fail "mitigations render check: $rendered_line"
+fi
+rm -f -- "$rendered"
 
 # --- validation rejects broken files -------------------------------------
 printf 'if then\n' >"$work/bad.sh"

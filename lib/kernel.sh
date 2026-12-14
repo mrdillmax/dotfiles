@@ -6,8 +6,12 @@
 #     "I UNDERSTAND" override;
 #   * never remove the running kernel; always keep a fallback kernel;
 #   * install as the invoking user (sudo for package operations), never run
-#     grub-mkconfig or mkinitcpio automatically;
-#   * laptops are treated conservatively (no xanmod by default).
+#     grub-mkconfig or mkinitcpio automatically — except the unattended
+#     setup path (install_kernel_auto), which must leave the new kernel
+#     bootable and therefore regenerates both;
+#   * laptops are treated conservatively in the interactive menu (no xanmod
+#     offered there); the unattended path installs the level kernel on every
+#     host, because it is the base of the system and cannot be skipped.
 [[ -n ${_DOTFILES_KERNEL:-} ]] && return 0
 _DOTFILES_KERNEL=1
 
@@ -311,4 +315,50 @@ install_kernel() {
     printf '  sudo mkinitcpio -P\n'
     printf '  sudo grub-mkconfig -o /boot/grub/grub.cfg   # GRUB only\n'
     printf '  reboot and select the new kernel in the boot menu\n'
+}
+
+# Unattended kernel install for the first-run setup: install the kernel
+# package matching the CPU level (xanmod from v2 up, plain linux on v1) with
+# its headers, then regenerate the initramfs and GRUB so the new kernel is
+# bootable. Nothing is removed; the running kernel stays as the fallback.
+# The never-above-CPU-level cap still applies through kernel_confirm_level.
+install_kernel_auto() {
+    local cpu level row kernel headers
+
+    cpu="$(detect_cpu_level)"
+    level="$(kernel_normalize_level "${KERNEL_LEVEL_ARG:-$cpu}")" ||
+        die "invalid kernel level: ${KERNEL_LEVEL_ARG} (expected v1, v2, v3 or v4)"
+
+    kernel_confirm_level "$level"
+
+    if ! pacman -Qq "$FALLBACK_KERNEL_PACKAGE" >/dev/null 2>&1; then
+        warn "fallback kernel missing: install $FALLBACK_KERNEL_PACKAGE before relying on the new kernel"
+    fi
+
+    info "CPU supports x86-64-$cpu; installing the kernel for x86-64-$level"
+    row="$(kernel_packages_for "$level")"
+    IFS=$'\t' read -r kernel headers _ <<<"$row"
+
+    kernel_install_package "$kernel" || return 1
+    kernel_install_package "$headers" || return 1
+    if any_dkms_installed; then
+        ok "headers for $kernel installed; DKMS will rebuild modules on the next boot or upgrade"
+    fi
+
+    printf '\n'
+    info "Regenerating the boot configuration for the new kernel"
+    if command -v mkinitcpio >/dev/null 2>&1; then
+        run sudo mkinitcpio -P || warn "mkinitcpio failed; the new kernel may not boot"
+    else
+        warn "mkinitcpio is not installed; the initramfs was not rebuilt"
+    fi
+    if command -v grub-mkconfig >/dev/null 2>&1; then
+        run sudo grub-mkconfig -o /boot/grub/grub.cfg \
+            || warn "grub-mkconfig failed; the new kernel may be missing from the boot menu"
+    else
+        warn "grub-mkconfig is not installed; GRUB was not regenerated"
+    fi
+
+    printf '\n'
+    ok "kernel installation finished; reboot to boot the new kernel"
 }
