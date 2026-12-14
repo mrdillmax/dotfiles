@@ -51,19 +51,9 @@ category_label() {
         "$1" "$(catalog_category_count "$1")" "$(catalog_category_defaults "$1")"
 }
 
-# Categories with at least one default package. Used to preselect the category
-# picker so pressing Enter does not silently select nothing.
-catalog_default_categories() {
-    catalog_lines | awk -F'\t' '$4 == "yes" { seen[$2] = 1 } END { for (c in seen) print c }' | sort
-}
-
 # Prints package<TAB>role<TAB>default<TAB>host<TAB>gpu<TAB>description.
 catalog_rows_for_category() {
     catalog_lines | awk -F'\t' -v c="$1" '$2 == c'
-}
-
-catalog_current_host() {
-    printf '%s' "${HOST_NAME:-}"
 }
 
 catalog_current_gpu() {
@@ -101,11 +91,6 @@ catalog_default_packages_for_category() {
     done < <(catalog_rows_for_category "$category")
 }
 
-# Prints every package the catalog knows about, regardless of host or default.
-catalog_all_packages() {
-    catalog_lines | cut -f1
-}
-
 package_manager() {
     if command -v pacman >/dev/null 2>&1; then
         printf 'pacman\n'
@@ -136,12 +121,6 @@ package_installed_map() {
 app_installed() {
     package_installed_map
     [[ -n ${PACKAGE_INSTALLED[$1]:-} ]] && printf '1' || printf '0'
-}
-
-# Kept for callers that want a friendly label. Catalog categories already use
-# the names shown to the user.
-app_category_label() {
-    printf '%s' "$1"
 }
 
 app_label() {

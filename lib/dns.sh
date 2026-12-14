@@ -110,10 +110,6 @@ dns_failures() {
     awk -F'\t' '$1 == "FAIL" {print $2 ": " $3}' < <(dns_collect)
 }
 
-dns_warnings() {
-    awk -F'\t' '$1 == "WARN" {print $2 ": " $3}' < <(dns_collect)
-}
-
 # Paths that must not be replaced while the resolver chain is unhealthy.
 dns_is_dns_file() {
     case "$1" in

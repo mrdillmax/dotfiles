@@ -430,7 +430,3 @@ menu_main() {
     menu_prerequisite_hint
     menu_loop main
 }
-
-menu_menu_names() {
-    printf '%s\n' main settings system kernel maintenance theme idle lid gamemode restore sync binds profiles
-}

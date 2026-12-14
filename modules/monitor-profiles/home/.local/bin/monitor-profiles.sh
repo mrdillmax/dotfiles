@@ -125,13 +125,6 @@ write_layout() {
     ok "stored DOCK_LAYOUT=$layout"
 }
 
-# Prints name<TAB>width<TAB>height<TAB>refresh<TAB>scale.
-read_monitors() {
-    hyprctl monitors -j 2>/dev/null \
-        | jq -r '.[] | [.name, (.width|tostring), (.height|tostring),
-                        (.refreshRate|round|tostring), (.scale|tostring)] | @tsv'
-}
-
 mode_of() {
     local width="$1" height="$2" refresh="$3"
     if [[ -z $width || -z $height || $refresh == 0 ]]; then
