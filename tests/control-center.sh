@@ -456,12 +456,32 @@ fi
 
 if [[ $(config_check_cmd Sound) == pavucontrol &&
     $(config_check_cmd "Night light") == nightlight.sh &&
-    $(config_install_cmd Monitors) == *"--modules monitor-profiles"* &&
-    $(config_install_cmd "Night light") == *"--modules nightlight"* &&
-    $(config_install_cmd Tide) == *"--modules fish"* ]]; then
-    pass "Configuration knows how to install what each entry needs"
+    $(config_check_cmd Monitors) == monitor-profiles.sh &&
+    $(config_check_cmd Display) == ddcutil &&
+    $(config_check_cmd "System info") == fastfetch ]]; then
+    pass "Configuration knows the tool each entry needs"
 else
     fail "Configuration dependency map is incomplete"
+fi
+
+# The control center installs nothing (056 decision): a missing tool only
+# notifies and points at the Install page; nothing shells out to the
+# installer.
+rm -f "$stub/dep-notify" "$stub/dep-terminal"
+(
+    # shellcheck disable=SC2329
+    have() { return 1; }
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >"$stub/dep-notify"; }
+    # shellcheck disable=SC2329
+    run_terminal() { printf '%s\n' "$*" >"$stub/dep-terminal"; }
+    ensure_config_dep "Night light"
+)
+if grep -q 'nightlight.sh is not installed' "$stub/dep-notify" 2>/dev/null &&
+    [[ ! -e $stub/dep-terminal ]]; then
+    pass "ensure_config_dep reports a missing tool without running anything"
+else
+    fail "ensure_config_dep ran something: notify=$(cat "$stub/dep-notify" 2>/dev/null) terminal=$(cat "$stub/dep-terminal" 2>/dev/null)"
 fi
 
 mkdir -p "$stub/sysfs/wlan0/wireless" "$stub/sysfs-bt/hci0"
@@ -962,6 +982,38 @@ if grep -q 'dotfiles: checking' "$stub/update-cold-rows" &&
     pass "a cold cache shows checking… and the background check notifies"
 else
     fail "cold update: rows=$(cat "$stub/update-cold-rows" 2>/dev/null) notify=$(cat "$stub/update-cold-notify" 2>/dev/null)"
+fi
+
+# The Update page pulls the repo without installer flags and never runs
+# install.sh itself; the "Apply configs" row is gone (056: the control center
+# installs nothing — the Installer row opens the menu).
+# shellcheck disable=SC2016 # the stub expands $1 at its own runtime
+printf '#!/bin/sh\ncase "$1" in\n  --cached) echo "5 commits behind" ;;\n  *) exit 1 ;;\nesac\n' >"$stub/dotfiles-update-check.sh"
+chmod +x "$stub/dotfiles-update-check.sh"
+rm -f "$stub/update-pull-rows" "$stub/update-pull-terminal"
+(
+    # shellcheck disable=SC2329
+    pick_icon() {
+        if [[ ! -e $stub/update-pull-rows ]]; then
+            printf '%s\n' "$@" >"$stub/update-pull-rows"
+            printf '%s\n' "Pull repo"
+            return 0
+        fi
+        return 1
+    }
+    # shellcheck disable=SC2329
+    notify() { :; }
+    # shellcheck disable=SC2329
+    run_terminal() { printf '%s\n' "$*" >"$stub/update-pull-terminal"; }
+    update_page
+)
+if grep -q '|Pull repo' "$stub/update-pull-rows" &&
+    ! grep -q 'Apply configs' "$stub/update-pull-rows" &&
+    grep -q 'pull --ff-only' "$stub/update-pull-terminal" &&
+    ! grep -q 'install.sh' "$stub/update-pull-terminal"; then
+    pass "the Update page pulls the repo and never shells out to install.sh"
+else
+    fail "update pull: rows=$(cat "$stub/update-pull-rows" 2>/dev/null) terminal=$(cat "$stub/update-pull-terminal" 2>/dev/null)"
 fi
 
 # The Configuration page gates the Display row on the session cache: a warm

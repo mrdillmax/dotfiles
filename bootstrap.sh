@@ -2,8 +2,8 @@
 # First-run bootstrap for a fresh Arch install.
 #
 # It installs the tools the installer needs, builds yay-bin when no AUR helper
-# exists, then runs install.sh and a read-only doctor pass. Everything after
-# `--` is forwarded to install.sh.
+# exists, then opens the installer menu and finishes with a read-only doctor
+# pass.
 #
 # Safety model:
 #   * --dry-run prints every command and changes nothing
@@ -29,24 +29,23 @@ ASSUME_YES=0
 SKIP_PACKAGES=0
 SKIP_NETWORK=0
 SKIP_AUR=0
-INSTALLER_ARGS=()
 AUR_TMP=""
 
 BASE_PACKAGES=(base-devel git curl jq gum networkmanager stow)
 
 usage() {
     cat <<'EOF'
-Usage: ./bootstrap.sh [options] [-- installer options]
+Usage: ./bootstrap.sh [options]
 
-  --yes, -y        install packages and run install.sh --all --yes
+  --yes, -y        confirm the package and AUR steps without asking
   --dry-run        print every command, change nothing
   --no-packages    skip the package step
   --no-aur         do not build yay-bin when no AUR helper exists
   --skip-network   skip the network reachability check
   -h, --help       this help
 
-Everything after `--` is passed to install.sh, for example:
-  ./bootstrap.sh --yes -- --host laptop --gpu intel
+After the prerequisites bootstrap opens the interactive install.sh menu; the
+installer itself has no further options to pass.
 
 Bootstrap installs base-devel, git, curl, jq, gum, networkmanager and stow. When neither paru nor
 yay exists, it builds yay-bin from the AUR as your user. Use --no-aur to skip
@@ -201,33 +200,21 @@ install_aur_helper() {
     fi
 }
 
-installer_command() {
-    local -a cmd=("$INSTALLER")
-    if ((ASSUME_YES)); then
-        cmd+=(--all --yes)
-    fi
-    if ((${#INSTALLER_ARGS[@]} > 0)); then
-        cmd+=("${INSTALLER_ARGS[@]}")
-    fi
-    printf '%s\n' "${cmd[@]}"
-}
-
+# Hand off to the interactive installer: after the package step gum, jq and
+# git are present, and the menu falls back to plain bash without them anyway.
 run_installer() {
-    local -a cmd=()
-
     [[ -x $INSTALLER ]] || die "installer not found: $INSTALLER"
-    mapfile -t cmd < <(installer_command)
 
-    printf ':: %s\n' "${cmd[*]}"
+    printf ':: %s\n' "$INSTALLER"
     if ((DRY_RUN)); then
-        printf '[dry-run] %s\n' "${cmd[*]}"
+        printf '[dry-run] %s\n' "$INSTALLER"
         return 0
     fi
-    "${cmd[@]}"
+    "$INSTALLER"
 }
 
 run_doctor() {
-    local -a cmd=("$INSTALLER" --doctor)
+    local -a cmd=(bash "$ROOT/scripts/doctor.sh")
 
     ((DRY_RUN)) && {
         printf '[dry-run] %s\n' "${cmd[*]}"
@@ -247,13 +234,8 @@ while (($#)); do
         --no-packages) SKIP_PACKAGES=1 ;;
         --no-aur)      SKIP_AUR=1 ;;
         --skip-network) SKIP_NETWORK=1 ;;
-        --)
-            shift
-            INSTALLER_ARGS=("$@")
-            break
-            ;;
         -h|--help) usage; exit 0 ;;
-        *) die "unknown option: $1 (see --help; use -- to pass installer options)" ;;
+        *) die "unknown option: $1 (see --help)" ;;
     esac
     shift
 done

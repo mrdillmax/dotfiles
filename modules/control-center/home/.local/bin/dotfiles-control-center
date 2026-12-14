@@ -1798,7 +1798,8 @@ monitors_page() {
 }
 
 # Any installed GUI mixer satisfies the Sound entry. pavucontrol is the
-# documented mixer and the package ensure_config_dep installs when none exists.
+# documented mixer; ensure_config_dep points at the Install page when none
+# exists.
 sound_mixer_available() {
     have pavucontrol || have pavucontrol-qt
 }
@@ -2080,48 +2081,17 @@ config_check_cmd() {
     esac
 }
 
-config_install_cmd() {
-    local installer
-    [[ -n ${ROOT:-} ]] || return 1
-    installer="$ROOT/install.sh"
-    # Display keeps "$USER" literal: run_terminal runs this string through
-    # bash -lc, which expands it at run time. The directive precedes the
-    # whole case because a directive inside case branches is a parse error
-    # (SC1124); it therefore covers every branch.
-    # shellcheck disable=SC2016
-    case "$1" in
-        Sound)         printf '%s --only-packages --packages pavucontrol --yes' "$installer" ;;
-        Wi-Fi)         printf '%s --only-packages --packages networkmanager --yes && sudo systemctl enable --now NetworkManager' "$installer" ;;
-        Bluetooth)     printf '%s --only-packages --packages bluez,bluez-utils --yes && sudo systemctl enable --now bluetooth' "$installer" ;;
-        Monitors)      printf '%s --modules monitor-profiles --yes' "$installer" ;;
-        Display)       printf '%s --only-packages --packages ddcutil --yes && sudo usermod -aG i2c "$USER"' "$installer" ;;
-        Recording)     printf '%s --modules recorder --yes' "$installer" ;;
-        Idle)          printf '%s --modules idle --yes' "$installer" ;;
-        "Night light") printf '%s --modules nightlight --yes' "$installer" ;;
-        Keybinds)      printf '%s --modules binds-cheatsheet --yes' "$installer" ;;
-        Mouse*)        printf '%s --modules mouse-sensitivity --yes' "$installer" ;;
-        Tide)          printf '%s --modules fish --yes' "$installer" ;;
-        "System info") printf '%s --only-packages --packages fastfetch --yes' "$installer" ;;
-        *) return 1 ;;
-    esac
-}
-
-# Selecting an entry installs what it needs instead of hiding it.
+# The control center installs nothing (task 056 decision): an entry whose
+# tool is missing says where to get it instead of shelling out to the
+# installer.
 ensure_config_dep() {
-    local choice="$1" check install
+    local choice="$1" check
     check="$(config_check_cmd "$choice")"
     [[ -n $check ]] || return 0
-    have "$check" && return 0
-    if ! install="$(config_install_cmd "$choice")"; then
-        notify "Cannot install $check: repository not found"
-        return 1
-    fi
-    notify "Installing the packages for $choice"
-    run_terminal --hold "$install"
     if have "$check"; then
         return 0
     fi
-    notify "$choice is still missing: $check"
+    notify "$check is not installed; install it from the Install page"
     return 1
 }
 
@@ -2567,8 +2537,7 @@ update_page() {
         have reflector && specs+=($'|Mirrors')
         if [[ -n $ROOT ]]; then
             specs+=(
-                $'|Pull repo and apply'
-                $'|Apply configs'
+                $'|Pull repo'
                 $'|Import live edits'
                 $'|Installer'
             )
@@ -2602,11 +2571,10 @@ update_page() {
                 run_terminal --hold "sudo cp -a /etc/pacman.d/mirrorlist $(printf '%q' "$backup") && sudo reflector --latest 20 --protocol https --sort rate --save /etc/pacman.d/mirrorlist"
                 exit 0
                 ;;
-            "Pull repo and apply")
-                run_terminal --hold "git -C $(printf '%q' "$ROOT") pull --ff-only && ./install.sh --all --no-packages --yes"
+            "Pull repo")
+                run_terminal --hold "git -C $(printf '%q' "$ROOT") pull --ff-only"
                 exit 0
                 ;;
-            "Apply configs") run_terminal --hold "./install.sh --all --no-packages --yes"; exit 0 ;;
             "Import live edits") run_terminal --hold "./scripts/sync.sh pull"; exit 0 ;;
             Installer) run_terminal --hold "./install.sh"; exit 0 ;;
             Spicetify) run_terminal --hold "$(spicetify_bin) backup apply"; exit 0 ;;
@@ -2671,8 +2639,8 @@ configuration, install, uninstall, updates and power. --wifi and
 --bluetooth open those pages directly, which is what the Waybar status
 modules do.
 
-Esc closes the current page. Run a single action from the installer flags
-instead when scripting.
+Esc closes the current page. When scripting, run the module scripts
+directly instead (nightlight.sh, idle-tune.sh, ...).
 EOF
         ;;
     --list-actions)
