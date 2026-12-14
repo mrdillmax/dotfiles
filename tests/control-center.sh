@@ -386,19 +386,19 @@ else
 fi
 
 (
-    # shellcheck disable=SC2329 # called by menu_page
+    # shellcheck disable=SC2329 # called by features_page
     pick_icon() {
-        printf '%s\n' "$@" >"$stub/menu-rows"
+        printf '%s\n' "$@" >"$stub/features-rows"
         return 1
     }
     # shellcheck disable=SC2329
-    notify() { printf '%s\n' "$*" >>"$stub/menu-notify"; }
-    menu_page
+    notify() { printf '%s\n' "$*" >>"$stub/features-notify"; }
+    features_page
 )
-if grep -q 'Disable night light' "$stub/menu-rows"; then
-    pass "the Menu carries the stateful night light row"
+if grep -q 'Disable night light' "$stub/features-rows"; then
+    pass "the Features page carries the stateful night light row"
 else
-    fail "the Menu does not list the night light"
+    fail "the Features page does not list the night light"
 fi
 
 (
@@ -482,12 +482,12 @@ chmod +x "$stub/idle-tune.sh"
     # shellcheck disable=SC2034 # read by idle_label
     STATE_DIR="$stub/state"
     # shellcheck disable=SC2329
-    pick_icon() { printf '%s\n' "$@" >"$stub/menu-specs"; return 1; }
+    pick_icon() { printf '%s\n' "$@" >"$stub/features-specs"; return 1; }
     # shellcheck disable=SC2329
     pgrep() { return 1; }
     # shellcheck disable=SC2329
-    notify() { printf '%s\n' "$*" >>"$stub/menu-specs-notify"; }
-    menu_page
+    notify() { printf '%s\n' "$*" >>"$stub/features-specs-notify"; }
+    features_page
 ) >/dev/null
 (
     # shellcheck disable=SC2329
@@ -505,13 +505,13 @@ chmod +x "$stub/idle-tune.sh"
     notify() { printf '%s\n' "$*" >>"$stub/idle-specs-notify"; }
     idle_page
 ) >/dev/null
-if grep -q 'Disable idle' "$stub/menu-specs" &&
+if grep -q 'Disable idle' "$stub/features-specs" &&
     grep -q 'Idle' "$stub/config-specs" &&
     grep -q 'Battery dim' "$stub/idle-specs" &&
     ! grep -q 'Configure' "$stub/idle-specs"; then
-    pass "idle pages are split correctly"
+    pass "the feature toggles and idle settings pages are split correctly"
 else
-    fail "idle pages are split incorrectly"
+    fail "the feature toggles and idle settings pages are split incorrectly"
 fi
 
 # idle_page reloads values from idle.conf and toggles without opening a terminal.
@@ -1262,11 +1262,11 @@ rm -f "$stub/float-calls" "$stub/float-rows" "$stub/float-notes" "$stub/float-pi
     pgrep() { return 1; }
     # shellcheck disable=SC2329
     notify() { printf '%s\n' "$*" >>"$stub/float-notes"; }
-    menu_page
+    features_page
 ) >/dev/null
 if grep -q 'Enable float mode' "$stub/float-rows" &&
     ! grep -q 'Disable float mode' "$stub/float-rows"; then
-    pass "the Menu page offers float mode while it is off"
+    pass "the Features page offers float mode while it is off"
 else
     fail "float mode row (off state): $(cat "$stub/float-rows" 2>/dev/null)"
 fi
@@ -1282,7 +1282,7 @@ rm -f "$stub/float-rows"
     pgrep() { return 1; }
     # shellcheck disable=SC2329
     notify() { printf '%s\n' "$*" >>"$stub/float-notes"; }
-    menu_page
+    features_page
 ) >/dev/null
 if grep -q 'Disable float mode' "$stub/float-rows" &&
     ! grep -q 'Enable float mode' "$stub/float-rows"; then
@@ -1306,7 +1306,7 @@ rm -f "$stub/float-rows"
     pgrep() { return 1; }
     # shellcheck disable=SC2329
     notify() { printf '%s\n' "$*" >>"$stub/float-notes"; }
-    menu_page
+    features_page
 ) >/dev/null
 if [[ -e $stub/float-rows ]] && ! grep -q 'float mode' "$stub/float-rows"; then
     pass "the float mode row hides without hypr-float.sh"
@@ -1326,13 +1326,314 @@ rm -f "$stub/float-calls" "$stub/float-notes" "$stub/float-picked"
     }
     # shellcheck disable=SC2329
     notify() { printf '%s\n' "$*" >>"$stub/float-notes"; }
-    menu_page
+    features_page
 ) >/dev/null
 if grep -qxF 'toggle' "$stub/float-calls" &&
     grep -q 'Float mode toggled' "$stub/float-notes"; then
     pass "the float mode row calls hypr-float.sh toggle and notifies"
 else
     fail "float mode toggle: calls=$(cat "$stub/float-calls" 2>/dev/null) notes=$(cat "$stub/float-notes" 2>/dev/null)"
+fi
+
+# --- Features page (task 105) --------------------------------------------------
+
+# The page list carries the new top-level Features page.
+if [[ $(control_center_pages | wc -l) == 9 ]] &&
+    grep -qx Features <<<"$(control_center_pages)"; then
+    pass "the control center lists nine pages including Features"
+else
+    fail "page list: $(control_center_pages | tr '\n' ' ')"
+fi
+
+# Helper stubs so every Features row renders deterministically, whatever the
+# host has on PATH.
+for helper in dunstctl gamemode.sh rofimoji record.sh greeter.sh lid-handler.sh; do
+    printf '#!/bin/sh\nexit 0\n' >"$stub/$helper"
+    chmod +x "$stub/$helper"
+done
+
+# systemctl answers the four unit queries the page makes: the units exist,
+# battery-alert.service is enabled, psd and udiskie are not.
+# shellcheck disable=SC2016 # the stub expands $* and %s at its own runtime
+printf '#!/bin/sh
+printf "%%s\\n" "$*" >>"%s/systemctl-calls"
+case "$*" in
+    *"list-unit-files --no-legend swayosd-server.service"*) echo "swayosd-server.service enabled disabled" ;;
+    *"list-unit-files --no-legend battery-alert.service"*) echo "battery-alert.service enabled disabled" ;;
+    *"list-unit-files --no-legend psd.service"*) echo "psd.service enabled disabled" ;;
+    *"list-unit-files --no-legend udiskie.service"*) echo "udiskie.service enabled disabled" ;;
+    *"is-enabled battery-alert.service"*) exit 0 ;;
+    *"is-enabled psd.service"*) exit 1 ;;
+    *"is-enabled udiskie.service"*) exit 1 ;;
+esac
+exit 0
+' "$stub" >"$stub/systemctl"
+chmod +x "$stub/systemctl"
+# hyprctl logs every call when HYPRCTL_LOG points somewhere.
+# shellcheck disable=SC2016 # the stub expands $* and ${HYPRCTL_LOG} at run time
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"${HYPRCTL_LOG:-/dev/null}"\n' \
+    >"$stub/hyprctl"
+chmod +x "$stub/hyprctl"
+
+# Every row renders, labelled from its own state: state-file features start
+# enabled ("Disable X"), service rows follow the unit's enabled state, and
+# the workspace label follows the (absent) symlink.
+rm -rf "$stub/feat-home" "$stub/feat-state" "$stub/features-full-rows"
+mkdir -p "$stub/feat-state"
+(
+    # shellcheck disable=SC2034 # read by the row labels
+    REAL_HOME="$stub/feat-home"
+    # shellcheck disable=SC2034
+    STATE_DIR="$stub/feat-state"
+    # shellcheck disable=SC2329
+    host_is_laptop() { return 0; }
+    # shellcheck disable=SC2329
+    pick_icon() { printf '%s\n' "$@" >"$stub/features-full-rows"; return 1; }
+    # shellcheck disable=SC2329
+    notify() { :; }
+    features_page
+) >/dev/null
+missing=0
+for label in "Pause notifications" "Disable idle" "Disable night light" \
+    "Enable game mode" "Enable float mode" "Disable OSD" \
+    "Disable emoji picker" "Disable screen recording" "Disable startup lock" \
+    "Disable lid handling" "Disable battery alerts" "Enable RAM cache" \
+    "Enable automounting" "Use plugin workspaces"; do
+    grep -qF -- "$label" "$stub/features-full-rows" || missing=1
+done
+if ((missing == 0)); then
+    pass "the Features page lists every toggle row with its state label"
+else
+    fail "the Features page misses rows: $(cat "$stub/features-full-rows" 2>/dev/null)"
+fi
+
+# The Menu keeps actions only: no feature toggle may survive there.
+rm -f "$stub/menu-rows-toggles"
+(
+    # shellcheck disable=SC2034 # read by the row labels
+    REAL_HOME="$stub/feat-home"
+    # shellcheck disable=SC2034
+    STATE_DIR="$stub/feat-state"
+    # shellcheck disable=SC2329
+    pick_icon() { printf '%s\n' "$@" >"$stub/menu-rows-toggles"; return 1; }
+    # shellcheck disable=SC2329
+    notify() { :; }
+    menu_page
+) >/dev/null
+if ! grep -Eq 'idle|night light|game mode|float mode|notifications|OSD|emoji|screen recording|startup lock|lid handling|battery|RAM cache|automounting|workspaces' \
+    "$stub/menu-rows-toggles"; then
+    pass "the Menu no longer carries feature toggles"
+else
+    fail "the Menu still lists toggles: $(cat "$stub/menu-rows-toggles" 2>/dev/null)"
+fi
+
+# feature_state reads ENABLED=0 (absent = enabled), feature_flip stores the
+# flipped value and prints it, feature_label follows the state.
+rm -rf "$stub/feat-helpers"
+mkdir -p "$stub/feat-helpers"
+(
+    # shellcheck disable=SC2034 # read by the helpers
+    STATE_DIR="$stub/feat-helpers"
+    [[ $(feature_state osd) == 1 ]] || exit 11
+    printf 'ENABLED=0\n' >"$STATE_DIR/osd.conf"
+    [[ $(feature_state osd) == 0 ]] || exit 12
+    [[ $(feature_flip osd) == 1 ]] || exit 13
+    [[ $(<"$STATE_DIR/osd.conf") == "ENABLED=1" ]] || exit 14
+    [[ $(feature_flip osd) == 0 ]] || exit 15
+    [[ $(<"$STATE_DIR/osd.conf") == "ENABLED=0" ]] || exit 16
+    [[ $(feature_label osd OSD) == "Enable OSD" ]] || exit 17
+    [[ $(feature_flip osd) == 1 && $(feature_label osd OSD) == "Disable OSD" ]] || exit 18
+)
+rc=$?
+if ((rc == 0)); then
+    pass "feature_state, feature_flip and feature_label round-trip"
+else
+    fail "feature helpers failed at step $rc"
+fi
+
+# guarded_toggle flips the state file, reloads Hyprland and reports; the
+# second call flips back (idempotent round-trip).
+rm -rf "$stub/guard-state" "$stub/guard-notes" "$stub/guard-hyprctl"
+mkdir -p "$stub/guard-state"
+(
+    # shellcheck disable=SC2034 # read by guarded_toggle
+    STATE_DIR="$stub/guard-state"
+    export HYPRCTL_LOG="$stub/guard-hyprctl"
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/guard-notes"; }
+    guarded_toggle "Emoji picker" emoji || exit 11
+    [[ $(<"$stub/guard-state/emoji.conf") == "ENABLED=0" ]] || exit 12
+    grep -qx reload "$stub/guard-hyprctl" || exit 13
+    grep -q "Emoji picker disabled" "$stub/guard-notes" || exit 14
+    guarded_toggle "Emoji picker" emoji || exit 15
+    [[ $(<"$stub/guard-state/emoji.conf") == "ENABLED=1" ]] || exit 16
+    grep -q "Emoji picker enabled" "$stub/guard-notes" || exit 17
+)
+rc=$?
+if ((rc == 0)); then
+    pass "guarded_toggle flips the state, reloads and reports both ways"
+else
+    fail "guarded_toggle failed at step $rc"
+fi
+
+# The greeter guard runs at Hyprland start: no reload, and the notification
+# says the change takes effect at the next login.
+rm -rf "$stub/greeter-state" "$stub/greeter-notes" "$stub/greeter-hyprctl"
+mkdir -p "$stub/greeter-state"
+(
+    # shellcheck disable=SC2034 # read by greeter_toggle
+    STATE_DIR="$stub/greeter-state"
+    export HYPRCTL_LOG="$stub/greeter-hyprctl"
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/greeter-notes"; }
+    greeter_toggle || exit 11
+    [[ $(<"$stub/greeter-state/greeter.conf") == "ENABLED=0" ]] || exit 12
+    grep -q "takes effect at the next login" "$stub/greeter-notes" || exit 13
+    [[ ! -e $stub/greeter-hyprctl ]] || exit 14
+    # back on: the state flips, still no reload
+    greeter_toggle || exit 15
+    [[ $(<"$stub/greeter-state/greeter.conf") == "ENABLED=1" ]] || exit 16
+    grep -q "Startup lock enabled — takes effect at the next login" "$stub/greeter-notes" || exit 17
+    [[ ! -e $stub/greeter-hyprctl ]] || exit 18
+)
+rc=$?
+if ((rc == 0)); then
+    pass "greeter_toggle records the state without a reload and says next login"
+else
+    fail "greeter_toggle failed at step $rc"
+fi
+
+# service_toggle flips the unit through systemctl: enabled -> disable --now,
+# disabled -> enable --now, each with a notification.
+rm -f "$stub/systemctl-calls" "$stub/svc-notes"
+(
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/svc-notes"; }
+    service_toggle "Battery alerts" battery-alert.service || exit 11
+    grep -q -- '--user disable --now battery-alert.service' "$stub/systemctl-calls" || exit 12
+    grep -q "Battery alerts disabled" "$stub/svc-notes" || exit 13
+    service_toggle "RAM cache" psd.service || exit 14
+    grep -q -- '--user enable --now psd.service' "$stub/systemctl-calls" || exit 15
+    grep -q "RAM cache enabled" "$stub/svc-notes" || exit 16
+    service_toggle "Automounting" udiskie.service || exit 17
+    grep -q -- '--user enable --now udiskie.service' "$stub/systemctl-calls" || exit 18
+    grep -q "Automounting enabled" "$stub/svc-notes" || exit 19
+)
+rc=$?
+if ((rc == 0)); then
+    pass "service_toggle drives enable/disable --now and reports both ways"
+else
+    fail "service_toggle failed at step $rc"
+fi
+
+# OSD has two halves: the state file flips, the unit follows it, and the
+# binds reload.
+rm -rf "$stub/osd-state" "$stub/osd-notes" "$stub/osd-hyprctl"
+mkdir -p "$stub/osd-state"
+: >"$stub/systemctl-calls"
+(
+    # shellcheck disable=SC2034 # read by osd_toggle
+    STATE_DIR="$stub/osd-state"
+    export HYPRCTL_LOG="$stub/osd-hyprctl"
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/osd-notes"; }
+    osd_toggle || exit 11
+    [[ $(<"$stub/osd-state/osd.conf") == "ENABLED=0" ]] || exit 12
+    grep -q -- '--user disable --now swayosd-server.service' "$stub/systemctl-calls" || exit 13
+    grep -qx reload "$stub/osd-hyprctl" || exit 14
+    grep -q "OSD disabled" "$stub/osd-notes" || exit 15
+    # and back on: the state flips, the unit follows, the binds reload
+    osd_toggle || exit 16
+    [[ $(<"$stub/osd-state/osd.conf") == "ENABLED=1" ]] || exit 17
+    grep -q -- '--user enable --now swayosd-server.service' "$stub/systemctl-calls" || exit 18
+    grep -q "OSD enabled" "$stub/osd-notes" || exit 19
+)
+rc=$?
+if ((rc == 0)); then
+    pass "osd_toggle flips the state file, the unit and the binds both ways"
+else
+    fail "osd_toggle failed at step $rc"
+fi
+
+# The workspace variant toggle reconciles the symlink with the state file and
+# says a full restart is required; the label follows the symlink.
+rm -rf "$stub/ws-home" "$stub/ws-repo" "$stub/ws-state" "$stub/ws-notes"
+mkdir -p "$stub/ws-home" "$stub/ws-repo/modules/split-monitor-workspaces/plugin" \
+    "$stub/ws-state"
+(
+    # shellcheck disable=SC2034 # read by the toggle and the label
+    REAL_HOME="$stub/ws-home"
+    ROOT="$stub/ws-repo"
+    STATE_DIR="$stub/ws-state"
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/ws-notes"; }
+    link="$stub/ws-home/.config/hypr/plugins/split-monitor-workspaces"
+    # off -> on
+    workspaces_variant_toggle || exit 11
+    [[ -L $link ]] || exit 12
+    [[ $(readlink -- "$link") == "$stub/ws-repo/modules/split-monitor-workspaces/plugin" ]] || exit 13
+    [[ $(<"$stub/ws-state/workspaces-plugin.conf") == "ENABLED=1" ]] || exit 14
+    grep -q "log out and back in" "$stub/ws-notes" || exit 15
+    [[ $(workspaces_variant_label) == "Use native workspaces" ]] || exit 16
+    # on -> off
+    workspaces_variant_toggle || exit 17
+    [[ ! -e $link ]] || exit 18
+    [[ $(<"$stub/ws-state/workspaces-plugin.conf") == "ENABLED=0" ]] || exit 19
+    [[ $(workspaces_variant_label) == "Use plugin workspaces" ]] || exit 20
+    # and back on again (idempotent round-trip)
+    workspaces_variant_toggle || exit 21
+    [[ -L $link && $(<"$stub/ws-state/workspaces-plugin.conf") == "ENABLED=1" ]] || exit 22
+)
+rc=$?
+if ((rc == 0)); then
+    pass "the workspace variant toggle reconciles symlink, state and label"
+else
+    fail "workspace variant toggle failed at step $rc"
+fi
+
+# The page routes a row to its toggle: picking the emoji row flips its state
+# file and notifies.
+rm -rf "$stub/route-state" "$stub/route-picked" "$stub/route-notes"
+mkdir -p "$stub/route-state"
+(
+    # shellcheck disable=SC2034 # read by feature_label
+    STATE_DIR="$stub/route-state"
+    # shellcheck disable=SC2329
+    pick_icon() {
+        [[ -e $stub/route-picked ]] && return 1
+        : >"$stub/route-picked"
+        printf '%s\n' "Disable emoji picker"
+    }
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/route-notes"; }
+    features_page
+) >/dev/null
+if [[ $(cat "$stub/route-state/emoji.conf" 2>/dev/null) == "ENABLED=0" ]] &&
+    grep -q "Emoji picker disabled" "$stub/route-notes" 2>/dev/null; then
+    pass "the Features page routes a toggle row to its state flip"
+else
+    fail "Features routing: state=$(cat "$stub/route-state/emoji.conf" 2>/dev/null) notes=$(cat "$stub/route-notes" 2>/dev/null)"
+fi
+
+# The main menu routes index 2 (the page after Menu) to features_page.
+rm -f "$stub/mm-route" "$stub/mm-picks"
+(
+    # shellcheck disable=SC2329
+    rofi_index() {
+        [[ -e $stub/mm-picks ]] && return 1
+        : >"$stub/mm-picks"
+        printf '2\n'
+    }
+    # shellcheck disable=SC2329
+    features_page() { printf 'features\n' >"$stub/mm-route"; }
+    # shellcheck disable=SC2329
+    docs_page() { printf 'docs\n' >"$stub/mm-route"; }
+    main_menu
+) >/dev/null
+if [[ $(cat "$stub/mm-route" 2>/dev/null) == features ]]; then
+    pass "the main menu routes index 2 to the Features page"
+else
+    fail "main menu routing: $(cat "$stub/mm-route" 2>/dev/null)"
 fi
 
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"

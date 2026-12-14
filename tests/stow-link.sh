@@ -375,6 +375,81 @@ else
     fail "empty module: rc=$rc out=$out"
 fi
 
+# --- task 105: the Features page disables the plugin variant ---------------------
+# workspaces-plugin.conf ENABLED=0 keeps the plugin symlink away across
+# installs; an absent file or ENABLED=1 links it as before, and dry-run
+# plans without creating.
+mkdir -p "$work/repo/modules/split-monitor-workspaces/plugin"
+printf 'DESCRIPTION="test"\n' >"$work/repo/modules/split-monitor-workspaces/module.conf"
+printf -- '-- test plugin\n' >"$work/repo/modules/split-monitor-workspaces/plugin/init.lua"
+plugin_link="$REAL_HOME/.config/hypr/plugins/split-monitor-workspaces"
+
+rm -f "$plugin_link" "$STATE_DIR/workspaces-plugin.conf"
+out="$(install_module_files split-monitor-workspaces 2>&1)"
+rc=$?
+if ((rc == 0)) && [[ -L $plugin_link ]] &&
+    [[ $(readlink -f "$plugin_link") == "$work/repo/modules/split-monitor-workspaces/plugin" ]]; then
+    pass "without a state file the plugin symlink is created"
+else
+    fail "plugin default: rc=$rc link=$(ls -l "$plugin_link" 2>&1) out=$out"
+fi
+
+printf 'ENABLED=0\n' >"$STATE_DIR/workspaces-plugin.conf"
+rm -f "$plugin_link"
+out="$(install_module_files split-monitor-workspaces 2>&1)"
+rc=$?
+if ((rc == 0)) && [[ ! -L $plugin_link && ! -e $plugin_link ]] &&
+    grep -q 'disabled in state' <<<"$out"; then
+    pass "ENABLED=0 in the state file skips the plugin symlink"
+else
+    fail "plugin disabled: rc=$rc link=$(ls -ld "$plugin_link" 2>&1) out=$out"
+fi
+
+# The state file wins both ways: ENABLED=1 brings the link back.
+printf 'ENABLED=1\n' >"$STATE_DIR/workspaces-plugin.conf"
+out="$(install_module_files split-monitor-workspaces 2>&1)"
+rc=$?
+if ((rc == 0)) && [[ -L $plugin_link ]] &&
+    [[ $(readlink -f "$plugin_link") == "$work/repo/modules/split-monitor-workspaces/plugin" ]]; then
+    pass "ENABLED=1 in the state file creates the plugin symlink"
+else
+    fail "plugin re-enabled: rc=$rc link=$(ls -l "$plugin_link" 2>&1) out=$out"
+fi
+
+# A stale symlink does not survive the recorded state: ENABLED=0 with a link
+# present removes it (backed up), so the state wins over the link.
+printf 'ENABLED=0\n' >"$STATE_DIR/workspaces-plugin.conf"
+out="$(install_module_files split-monitor-workspaces 2>&1)"
+rc=$?
+if ((rc == 0)) && [[ ! -L $plugin_link && ! -e $plugin_link ]] &&
+    grep -q 'removed split-monitor-workspaces plugin symlink' <<<"$out"; then
+    pass "ENABLED=0 removes a stale plugin symlink"
+else
+    fail "stale plugin link: rc=$rc link=$(ls -ld "$plugin_link" 2>&1) out=$out"
+fi
+
+# Dry-run never removes: the stale link survives a planned disabled run.
+printf 'ENABLED=1\n' >"$STATE_DIR/workspaces-plugin.conf"
+install_module_files split-monitor-workspaces >/dev/null 2>&1
+printf 'ENABLED=0\n' >"$STATE_DIR/workspaces-plugin.conf"
+out="$(DRY_RUN=1 install_module_files split-monitor-workspaces 2>&1)"
+rc=$?
+if ((rc == 0)) && [[ -L $plugin_link ]] && grep -q '\[dry-run\]' <<<"$out"; then
+    pass "dry-run keeps a stale plugin symlink"
+else
+    fail "dry-run stale link: rc=$rc link=$(ls -ld "$plugin_link" 2>&1) out=$out"
+fi
+
+rm -f "$plugin_link" "$STATE_DIR/workspaces-plugin.conf"
+out="$(DRY_RUN=1 install_module_files split-monitor-workspaces 2>&1)"
+rc=$?
+if ((rc == 0)) && [[ ! -e $plugin_link ]] && [[ ! -L $plugin_link ]] &&
+    grep -q '\[dry-run\] symlink' <<<"$out"; then
+    pass "dry-run plans the plugin symlink without creating it"
+else
+    fail "plugin dry-run: rc=$rc out=$out link=$(ls -ld "$plugin_link" 2>&1)"
+fi
+
 printf '\n%s (%s stow): %d passed, %d failed\n' \
     "$(basename "$0")" "$STOW_MODE" "$PASS" "$FAIL"
 ((FAIL == 0))

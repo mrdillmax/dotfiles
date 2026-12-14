@@ -158,6 +158,15 @@ install_module_files() {
     if [[ $name == split-monitor-workspaces ]]; then
         local plugin_src="$DOTFILES_DIR/modules/$name/plugin"
         if [[ -d $plugin_src ]]; then
+            # The Features page records a disabled plugin variant (task 105):
+            # workspaces-plugin.conf ENABLED=0 wins over a stale symlink —
+            # skip creating one and remove any still linked, so the native
+            # dispatcher stays the runtime variant across installs.
+            if grep -q '^ENABLED=0' "$STATE_DIR/workspaces-plugin.conf" 2>/dev/null; then
+                info "split-monitor-workspaces: disabled in state, skipping the plugin symlink"
+                cleanup_split_monitor_plugin
+                return 0
+            fi
             local plugin_dst="$REAL_HOME/.config/hypr/plugins/split-monitor-workspaces"
             # A leftover empty directory would make ln create the link inside it.
             (( DRY_RUN )) || rmdir "$plugin_dst" 2>/dev/null || true

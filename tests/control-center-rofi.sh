@@ -86,8 +86,8 @@ reset_rofi_log() {
 # Every page must reach rofi through the real menu builders and return 0 on
 # cancel (Esc). A page that dies before the menu (the December regression) or
 # builds no menu at all fails here.
-for page in docs_page menu_page style_page configuration_page install_page \
-    uninstall_page update_page; do
+for page in docs_page menu_page features_page style_page configuration_page \
+    install_page uninstall_page update_page; do
     reset_rofi_log
     (
         unset ROFI_STUB_INDEX ROFI_STUB_TEXT ROFI_STUB_ONCE
@@ -205,11 +205,26 @@ else
     fail "multi-line message did not reach dmenu (log=${log:-empty}, rows=${rows:-none})"
 fi
 
-# The main menu routes an index into the page functions: selecting
-# Configuration must open the Configuration menu (the December 2026 failure).
+# The main menu routes an index into the page functions: selecting Features
+# must open the Features menu, and Configuration its own (the December 2026
+# failure). Features sits directly after Menu, so Configuration shifted to 4.
 reset_rofi_log
 (
-    export ROFI_STUB_ONCE=1 ROFI_STUB_INDEX=3
+    export ROFI_STUB_ONCE=1 ROFI_STUB_INDEX=2
+    main_menu
+) >"$work/page.out" 2>&1
+rc=$?
+log="$(cat "$ROFI_STUB_LOG" 2>/dev/null)"
+if ((rc == 0)) && grep -q 'placeholder: "Features"' <<<"$log"; then
+    pass "main menu index 2 opens the Features page"
+else
+    fail "main menu did not open Features (rc=$rc)"
+    sed 's/^/    /' "$work/page.out" 2>/dev/null | head -5
+fi
+
+reset_rofi_log
+(
+    export ROFI_STUB_ONCE=1 ROFI_STUB_INDEX=4
     main_menu
 ) >"$work/page.out" 2>&1
 rc=$?
@@ -217,7 +232,7 @@ log="$(cat "$ROFI_STUB_LOG" 2>/dev/null)"
 config_rows="$(cat "$ROFI_STUB_LOG.2" 2>/dev/null)"
 if ((rc == 0)) && grep -q 'placeholder: "Configuration"' <<<"$log" &&
     grep -q 'Sound' <<<"$config_rows"; then
-    pass "main menu index 3 opens the Configuration page"
+    pass "main menu index 4 opens the Configuration page"
 else
     fail "main menu did not open Configuration (rc=$rc)"
     sed 's/^/    /' "$work/page.out" 2>/dev/null | head -5

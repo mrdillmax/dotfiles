@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Rofi control center for daily settings.
 #
-# Eight top-level pages: docs, menu toggles, style, configuration, install,
+# Nine top-level pages: docs, menu, features, style, configuration, install,
 # uninstall, updates and power. Installation and updates run through
 # small helpers or a terminal, so this menu never edits the system silently.
 set -uo pipefail
@@ -861,15 +861,10 @@ menu_page() {
             $'|Lock'
             $'|Reload Hyprland'
         )
-        have dunstctl && specs+=($'|'"$(notifications_label)")
         have autostart.sh && specs+=($'|Autostart')
-        have idle-tune.sh && specs+=($'\uf011|'"$(idle_label)")
-        have nightlight.sh && specs+=($'\uf185|'"$(nightlight_label)")
         if host_is_laptop && have lid-handler.sh; then
             specs+=($'|Lid status')
         fi
-        have gamemode.sh && specs+=($'|'"$(gamemode_label)")
-        have hypr-float.sh && specs+=($'\uf2d2|'"$(float_label)")
 
         choice="$(pick_icon "Menu" "${specs[@]}")" || return 0
         case "$choice" in
@@ -885,15 +880,244 @@ menu_page() {
                 fi
                 exit 0
                 ;;
-            "Pause notifications"|"Resume notifications") notifications_toggle; exit 0 ;;
             "Autostart") autostart.sh pick </dev/null ;;
-            "Enable idle"|"Disable idle") run_terminal "idle-tune.sh toggle"; exit 0 ;;
-            "Enable night light"|"Disable night light")
-                nightlight_toggle
-                ;;
             "Lid status") run_terminal --hold "lid-handler.sh status"; exit 0 ;;
-            "Enable game mode"|"Disable game mode") run_and_notify "Game mode toggled" gamemode.sh toggle; exit 0 ;;
-            "Enable float mode"|"Disable float mode") run_and_notify "Float mode toggled" hypr-float.sh toggle; exit 0 ;;
+            "") return 0 ;;
+        esac
+    done
+}
+
+# ------------------------------------------------------------- features ----
+
+# Per-feature on/off toggles (task 105), like the settings of a monolithic
+# system: the files stay linked and a toggle only changes runtime state — a
+# state file read by the module's own lua guard, a systemd --user unit, or
+# the workspace plugin symlink. Nothing here installs anything.
+
+# The plugin symlink is the runtime truth hyprland.lua detects (070): its
+# presence selects the plugin workspace variant, its absence the native one.
+ws_plugin_link() {
+    printf '%s' "$REAL_HOME/.config/hypr/plugins/split-monitor-workspaces"
+}
+
+# The enabled state of a lua-guard feature: 1 unless the state file says
+# ENABLED=0 (absent file = enabled, the idle.conf pattern).
+feature_state() {
+    local value=""
+    if [[ -r $STATE_DIR/$1.conf ]]; then
+        value="$(sed -n 's/^ENABLED=\([01]\).*/\1/p' "$STATE_DIR/$1.conf" | head -n1)"
+    fi
+    printf '%s' "${value:-1}"
+}
+
+feature_set_state() {   # feature 0|1
+    mkdir -p -- "$STATE_DIR" 2>/dev/null || return 1
+    printf 'ENABLED=%s\n' "$2" >"$STATE_DIR/$1.conf"
+}
+
+# Flip a feature's ENABLED value and store it; prints the new value.
+feature_flip() {
+    local feature="$1" new=1
+    if [[ $(feature_state "$feature") == 1 ]]; then
+        new=0
+    fi
+    feature_set_state "$feature" "$new" || return 1
+    printf '%s' "$new"
+}
+
+# Row label for a state-file feature: "Disable X" while on, "Enable X" off.
+feature_label() {   # feature display-name
+    if [[ $(feature_state "$1") == 0 ]]; then
+        printf 'Enable %s' "$2"
+    else
+        printf 'Disable %s' "$2"
+    fi
+}
+
+# Row guard for service features: the unit file must exist. The installer
+# only links the units of installed modules, so this mirrors "module
+# installed" without a marker file of its own.
+unit_exists() {
+    local units
+    # Capture instead of piping into grep -q: under pipefail an early grep
+    # exit can SIGPIPE the producer and fail the check (see the tests notes).
+    units="$(systemctl --user list-unit-files --no-legend "$1" 2>/dev/null)" || true
+    [[ -n $units ]]
+}
+
+# Row label for a service feature, from the unit's enabled state.
+unit_label() {   # unit display-name
+    if systemctl --user is-enabled "$1" >/dev/null 2>&1; then
+        printf 'Disable %s' "$2"
+    else
+        printf 'Enable %s' "$2"
+    fi
+}
+
+# Point a systemd --user unit at a wanted state, without reporting.
+service_set() {   # unit 0|1
+    if [[ $2 == 1 ]]; then
+        systemctl --user enable --now "$1" >/dev/null 2>&1
+    else
+        systemctl --user disable --now "$1" >/dev/null 2>&1
+    fi
+}
+
+# Toggle a service-only feature: the unit's enabled state IS the state, so
+# no second file can drift from it.
+service_toggle() {   # label unit
+    local label="$1" unit="$2"
+    if systemctl --user is-enabled "$unit" >/dev/null 2>&1; then
+        if service_set "$unit" 0; then
+            notify "$label disabled"
+        else
+            notify "$label could not be disabled"
+        fi
+    else
+        if service_set "$unit" 1; then
+            notify "$label enabled"
+        else
+            notify "$label could not be enabled"
+        fi
+    fi
+}
+
+# Toggle a bind-only feature: flip the state file and reload Hyprland, so
+# the module's lua guard registers or drops its binds. The files stay linked.
+guarded_toggle() {   # label feature
+    local label="$1" feature="$2" value
+    if ! value="$(feature_flip "$feature")"; then
+        notify "Could not write the $feature state"
+        return 0
+    fi
+    if have hyprctl; then
+        hyprctl reload >/dev/null 2>&1 || true
+    fi
+    if [[ $value == 0 ]]; then
+        notify "$label disabled"
+    else
+        notify "$label enabled"
+    fi
+}
+
+# The greeter guard runs at Hyprland start, so a reload changes nothing in
+# the current session: record the state and say when it takes effect.
+greeter_toggle() {
+    local value
+    if ! value="$(feature_flip greeter)"; then
+        notify "Could not write the greeter state"
+        return 0
+    fi
+    if [[ $value == 0 ]]; then
+        notify "Startup lock disabled — takes effect at the next login"
+    else
+        notify "Startup lock enabled — takes effect at the next login"
+    fi
+}
+
+# OSD has both halves: the swayosd-server service and the bind guard. Flip
+# the state file, point the service at it and reload the binds.
+osd_toggle() {
+    local value
+    if ! value="$(feature_flip osd)"; then
+        notify "Could not write the osd state"
+        return 0
+    fi
+    service_set swayosd-server.service "$value" || true
+    if have hyprctl; then
+        hyprctl reload >/dev/null 2>&1 || true
+    fi
+    if [[ $value == 0 ]]; then
+        notify "OSD disabled"
+    else
+        notify "OSD enabled"
+    fi
+}
+
+# The workspace variant: reconcile the plugin symlink (the runtime truth)
+# with workspaces-plugin.conf, which install.sh reads so a full install does
+# not undo the choice. The plugin loads at Hyprland start only — 070 proved
+# hyprctl reload does not re-initialize it — so say so.
+workspaces_variant_toggle() {
+    local link value src
+    link="$(ws_plugin_link)"
+    if [[ -e $link && ! -L $link ]]; then
+        notify "Not touching $link: it exists and is not a symlink"
+        return 0
+    fi
+    if [[ -L $link ]]; then
+        value=0
+    else
+        value=1
+    fi
+    if ((value)); then
+        src="${ROOT:+$ROOT/modules/split-monitor-workspaces/plugin}"
+        if [[ -z $src || ! -d $src ]]; then
+            notify "split-monitor-workspaces plugin source not found"
+            return 0
+        fi
+        mkdir -p -- "${link%/*}" || { notify "Could not create the plugins directory"; return 0; }
+        ln -sfn -- "$src" "$link" || { notify "Could not link the plugin"; return 0; }
+    else
+        rm -f -- "$link" || { notify "Could not remove the plugin link"; return 0; }
+    fi
+    if ! feature_set_state workspaces-plugin "$value"; then
+        notify "Could not record the workspace variant"
+        return 0
+    fi
+    notify "Workspace variant changed — log out and back in (a reload is not enough)"
+}
+
+workspaces_variant_label() {
+    if [[ -L $(ws_plugin_link) ]]; then
+        printf 'Use native workspaces'
+    else
+        printf 'Use plugin workspaces'
+    fi
+}
+
+features_page() {
+    local choice
+    local -a specs=()
+    while :; do
+        specs=()
+        have dunstctl && specs+=($'\uf0f3|'"$(notifications_label)")
+        have idle-tune.sh && specs+=($'\uf011|'"$(idle_label)")
+        have nightlight.sh && specs+=($'\uf185|'"$(nightlight_label)")
+        have gamemode.sh && specs+=($'\uf11b|'"$(gamemode_label)")
+        have hypr-float.sh && specs+=($'\uf2d2|'"$(float_label)")
+        unit_exists swayosd-server.service && specs+=($'\uf028|'"$(feature_label osd OSD)")
+        have rofimoji && specs+=($'\uf118|'"$(feature_label emoji 'emoji picker')")
+        have record.sh && specs+=($'\uf03d|'"$(feature_label recorder 'screen recording')")
+        have greeter.sh && specs+=($'\uf023|'"$(feature_label greeter 'startup lock')")
+        if host_is_laptop && have lid-handler.sh; then
+            specs+=($'\uf109|'"$(feature_label lid-feature 'lid handling')")
+        fi
+        unit_exists battery-alert.service && specs+=($'\uf240|'"$(unit_label battery-alert.service 'battery alerts')")
+        unit_exists psd.service && specs+=($'\uf0e7|'"$(unit_label psd.service 'RAM cache')")
+        unit_exists udiskie.service && specs+=($'\uf0a0|'"$(unit_label udiskie.service 'automounting')")
+        # The variant row stays offered while the repo can provide the plugin
+        # or the variant is live; the label follows the symlink.
+        if [[ -n $ROOT || -L $(ws_plugin_link) ]]; then
+            specs+=($'\uf0db|'"$(workspaces_variant_label)")
+        fi
+
+        choice="$(pick_icon "Features" "${specs[@]}")" || return 0
+        case "$choice" in
+            "Pause notifications"|"Resume notifications") notifications_toggle ;;
+            "Enable idle"|"Disable idle") idle_toggle ;;
+            "Enable night light"|"Disable night light") nightlight_toggle ;;
+            "Enable game mode"|"Disable game mode") run_and_notify "Game mode toggled" gamemode.sh toggle ;;
+            "Enable float mode"|"Disable float mode") run_and_notify "Float mode toggled" hypr-float.sh toggle ;;
+            "Enable OSD"|"Disable OSD") osd_toggle ;;
+            "Enable emoji picker"|"Disable emoji picker") guarded_toggle "Emoji picker" emoji ;;
+            "Enable screen recording"|"Disable screen recording") guarded_toggle "Screen recording" recorder ;;
+            "Enable startup lock"|"Disable startup lock") greeter_toggle ;;
+            "Enable lid handling"|"Disable lid handling") guarded_toggle "Lid handling" lid-feature ;;
+            "Enable battery alerts"|"Disable battery alerts") service_toggle "Battery alerts" battery-alert.service ;;
+            "Enable RAM cache"|"Disable RAM cache") service_toggle "RAM cache" psd.service ;;
+            "Enable automounting"|"Disable automounting") service_toggle "Automounting" udiskie.service ;;
+            "Use plugin workspaces"|"Use native workspaces") workspaces_variant_toggle ;;
             "") return 0 ;;
         esac
     done
@@ -2405,12 +2629,12 @@ power_page() {
 
 # Main menu order. Icons line up with this list by index.
 control_center_pages() {
-    printf '%s\n' Docs Menu Style Configuration Install Uninstall Update Power
+    printf '%s\n' Docs Menu Features Style Configuration Install Uninstall Update Power
 }
 
 main_menu() {
     local index i
-    local -a icons=($'' $'' $'' $'' $'' $'' $'' $'')
+    local -a icons=($'' $'' $'\uf1de' $'' $'' $'' $'' $'' $'')
     local -a names=() rows=()
 
     mapfile -t names < <(control_center_pages)
@@ -2424,12 +2648,13 @@ main_menu() {
         case "$index" in
             0) docs_page ;;
             1) menu_page ;;
-            2) style_page ;;
-            3) configuration_page ;;
-            4) install_page ;;
-            5) uninstall_page ;;
-            6) update_page ;;
-            7) power_page ;;
+            2) features_page ;;
+            3) style_page ;;
+            4) configuration_page ;;
+            5) install_page ;;
+            6) uninstall_page ;;
+            7) update_page ;;
+            8) power_page ;;
             *) return 0 ;;
         esac
     done
@@ -2441,9 +2666,10 @@ case "${1:-}" in
         cat <<'EOF'
 Usage: dotfiles-control-center [--wifi|--bluetooth]
 
-Opens the rofi control center: docs, menu toggles, style, configuration,
-install, uninstall, updates and power. --wifi and --bluetooth open those
-pages directly, which is what the Waybar status modules do.
+Opens the rofi control center: docs, menu, feature toggles, style,
+configuration, install, uninstall, updates and power. --wifi and
+--bluetooth open those pages directly, which is what the Waybar status
+modules do.
 
 Esc closes the current page. Run a single action from the installer flags
 instead when scripting.

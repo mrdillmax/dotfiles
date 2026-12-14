@@ -15,6 +15,15 @@ if ! command -v lua >/dev/null 2>&1; then
     exit 0
 fi
 
+# The task 105 state guards read $XDG_STATE_HOME/dotfiles/<feature>.conf;
+# pin both XDG roots so the host's real state can never decide whether a
+# bind registers. An absent feature file means enabled.
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+export XDG_STATE_HOME="$work/state"
+export XDG_RUNTIME_DIR="$work/runtime"
+mkdir -p "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR"
+
 # Hyprland embeds Lua 5.5; the `lua` on PATH can be a different version, and
 # builtins differ (os.execute: exit status on LuaJIT/5.1, true, "exit",
 # status on 5.2+). Keep the harness stubs version-independent.
@@ -25,6 +34,7 @@ local binds, cmds = {}, {}
 hl = {
     bind = function(key) binds[#binds + 1] = key end,
     exec_cmd = function(cmd) cmds[#cmds + 1] = cmd end,
+    on = function() end,
     dsp = { exec_cmd = function(cmd) cmds[#cmds + 1] = cmd return cmd end },
     window_rule = function(t)
         print("RULE\t" .. tostring(t.name))
@@ -113,6 +123,45 @@ check "input.lua terminal command" "$ROOT/hosts/laptop/input.lua" $'CMD\tkitty'
 # Hyprland gestures have no "tap" direction (TrackpadGestures.cpp
 # dirForString); hl.gesture rejects it at config load.
 reject "input.lua tap gesture" "$ROOT/hosts/laptop/input.lua" $'GESTURE\t4\ttap'
+
+# --- task 105 state guards ----------------------------------------------------
+# Each optional module's own lua reads its $STATE_DIR feature file and skips
+# the binds on ENABLED=0; an absent file or ENABLED=1 keeps them.
+
+guard_case() {
+    local name="$1" feature="$2" file="$3" want="$4"
+    mkdir -p "$XDG_STATE_HOME/dotfiles"
+    printf 'ENABLED=0\n' >"$XDG_STATE_HOME/dotfiles/$feature.conf"
+    reject "$name disabled" "$file" "$want"
+    printf 'ENABLED=1\n' >"$XDG_STATE_HOME/dotfiles/$feature.conf"
+    check "$name enabled" "$file" "$want"
+    rm -f "$XDG_STATE_HOME/dotfiles/$feature.conf"
+}
+
+guard_case "osd.lua" osd "$ROOT/modules/osd/home/.config/hypr/osd.lua" $'BIND\tXF86AudioRaiseVolume'
+guard_case "emoji.lua" emoji "$ROOT/modules/emoji/home/.config/hypr/emoji.lua" $'BIND\tSUPER + period'
+guard_case "recorder.lua" recorder "$ROOT/modules/recorder/home/.config/hypr/recorder.lua" $'BIND\tSUPER + ALT + R'
+guard_case "lid.lua" lid-feature "$ROOT/modules/lid/home/.config/hypr/lid.lua" $'BIND\tswitch:on:Lid Switch'
+
+# The greeter guard has no bind to show: it writes the startup marker when
+# enabled and removes a stale one when disabled (autostart.sh waits for it).
+mkdir -p "$XDG_STATE_HOME/dotfiles"
+printf 'ENABLED=0\n' >"$XDG_STATE_HOME/dotfiles/greeter.conf"
+: >"$XDG_RUNTIME_DIR/dotfiles-greeter.lock"
+if harness "$ROOT/modules/greeter/home/.config/hypr/greeter.lua" >/dev/null 2>&1 &&
+    [[ ! -e $XDG_RUNTIME_DIR/dotfiles-greeter.lock ]]; then
+    pass "greeter.lua disabled removes the stale marker"
+else
+    fail "greeter.lua disabled left the stale marker"
+fi
+rm -f "$XDG_STATE_HOME/dotfiles/greeter.conf" \
+    "$XDG_RUNTIME_DIR/dotfiles-greeter.lock"
+if harness "$ROOT/modules/greeter/home/.config/hypr/greeter.lua" >/dev/null 2>&1 &&
+    [[ -e $XDG_RUNTIME_DIR/dotfiles-greeter.lock ]]; then
+    pass "greeter.lua enabled writes the marker"
+else
+    fail "greeter.lua enabled did not write the marker"
+fi
 
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))
