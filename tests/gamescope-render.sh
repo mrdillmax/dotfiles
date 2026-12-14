@@ -96,6 +96,14 @@ if [[ ! -f $EGL_MESA ]]; then
     exit 0
 fi
 
+# lavapipe exposes VK_EXT_image_drm_format_modifier only with dma-buf support
+# (udmabuf); without it gamescope aborts allocating its cursor texture.
+if [[ ! -w /dev/udmabuf ]]; then
+    pass "no writable /dev/udmabuf (lavapipe dma-buf); headless render test skipped"
+    finish
+    exit 0
+fi
+
 # --- private tree and headless session -----------------------------------------
 
 mkdir -p "$RT" "$HOME_DIR"
