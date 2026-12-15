@@ -202,8 +202,9 @@ install_module_files() {
         fi
         if [[ $rel == *@OBSIDIAN_VAULT@* ]]; then
             templated=1
+            # ${var//pat/$(cmd)} evaluates $(cmd) even when the pattern matches nothing.
+            rel="${rel//@OBSIDIAN_VAULT@/$(obsidian_vault)}"
         fi
-        rel="${rel//@OBSIDIAN_VAULT@/$(obsidian_vault)}"
         if [[ $rel == *.in ]]; then
             dst="$REAL_HOME/${rel%.in}"
             render_template "$src" "$dst"
@@ -275,7 +276,10 @@ render_template() {
     fi
 
     content="${content//@HOME@/$REAL_HOME}"
-    content="${content//@OBSIDIAN_VAULT@/$(obsidian_vault)}"
+    # ${var//pat/$(cmd)} evaluates $(cmd) even when the pattern matches nothing.
+    if [[ $content == *@OBSIDIAN_VAULT@* ]]; then
+        content="${content//@OBSIDIAN_VAULT@/$(obsidian_vault)}"
+    fi
     content="${content//@CURSOR_THEME@/$CURSOR_THEME}"
     content="${content//@CURSOR_SIZE@/$CURSOR_SIZE}"
     content="${content//@CONTROL_CENTER_BIND@/$CONTROL_CENTER_BIND}"

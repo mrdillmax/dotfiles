@@ -16,7 +16,8 @@ trap 'rm -rf "$work"' EXIT
 
 # --- a fake repo with one demo module ---------------------------------------
 mkdir -p "$work/repo/modules/demo/home/.config/demo/weird.in" \
-    "$work/repo/modules/demo/home/.config/firefox/@FIREFOX_PROFILE_DIR@"
+    "$work/repo/modules/demo/home/.config/firefox/@FIREFOX_PROFILE_DIR@" \
+    "$work/repo/modules/demo/home/.config/obsidian-notes/@OBSIDIAN_VAULT@"
 mkdir -p "$work/repo/modules/empty"
 {
     printf 'DESCRIPTION="demo"\n'
@@ -31,6 +32,7 @@ printf 'repo linked\n' >"$work/repo/modules/demo/home/.config/demo/linked.conf"
 printf 'repo rendered\n@UI_FONT@\n' >"$work/repo/modules/demo/home/.config/demo/tmpl.conf.in"
 printf 'inner\n' >"$work/repo/modules/demo/home/.config/demo/weird.in/inner.conf"
 printf 'profile chrome\n' >"$work/repo/modules/demo/home/.config/firefox/@FIREFOX_PROFILE_DIR@/user.js"
+printf 'vault note\n' >"$work/repo/modules/demo/home/.config/obsidian-notes/@OBSIDIAN_VAULT@/note.conf"
 
 # --- temporary HOME and state ------------------------------------------------
 export REAL_HOME="$work/home"
@@ -44,7 +46,7 @@ export CURSOR_THEME="" CURSOR_SIZE="" CONTROL_CENTER_BIND="" UI_SIZE=""
 export MONO_FONT="" MONO_SIZE="" ICON_THEME="" GTK_THEME="" QT_UI_FONT5=""
 export QT_UI_FONT6="" QT_MONO_FONT5="" QT_MONO_FONT6="" TERMINAL_APP=""
 export TERMINAL_SERVICE=""
-mkdir -p "$REAL_HOME/.config/demo" "$STATE_DIR" "$BACKUP_DIR"
+mkdir -p "$REAL_HOME/.config/demo" "$REAL_HOME/Obsidian/DemoVault" "$STATE_DIR" "$BACKUP_DIR"
 printf 'target\tbackup\n' >"$BACKUP_DIR/manifest.tsv"
 # Conflicts stow would abort on: a plain user file and a foreign symlink.
 printf 'user content\n' >"$REAL_HOME/.config/demo/user.conf"
@@ -275,6 +277,14 @@ if [[ -L $REAL_HOME/.config/firefox/test-profile/user.js ]] &&
     pass "the placeholder path is resolved and linked, the literal path is absent"
 else
     fail "firefox placeholder: $(ls -l "$REAL_HOME/.config/firefox/" 2>&1)"
+fi
+
+if [[ -f $REAL_HOME/.config/obsidian-notes/DemoVault/note.conf &&
+    ! -L $REAL_HOME/.config/obsidian-notes/DemoVault/note.conf ]] &&
+    [[ ! -e $REAL_HOME/.config/obsidian-notes/@OBSIDIAN_VAULT@ ]]; then
+    pass "the Obsidian vault placeholder is resolved"
+else
+    fail "obsidian placeholder: $(find "$REAL_HOME/.config/obsidian-notes" 2>&1 | tr '\n' ' ')"
 fi
 
 resolved=""
