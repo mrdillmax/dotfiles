@@ -105,19 +105,19 @@ uwsm start hyprland-uwsm.desktop
 
 ## 5. Завершіть налаштування
 
-1. Визначте монітори: меню → **Settings** → **Monitors**. Макет зберігається
-   у `hosts/<host>/monitors.conf.sh` у репозиторії та застосовується до
-   `~/.config/hypr/monitors.lua`.
+1. Визначте монітори: центр керування (Super + Space) → **Configuration** →
+   **Monitor layout**. Макет зберігається у `hosts/<host>/monitors.conf.sh`
+   у репозиторії та застосовується до `~/.config/hypr/monitors.lua`.
 2. Встановіть плагіни prompt для fish:
 
    ```bash
    fish -c 'fisher update'
    ```
 
-3. Встановіть стінку та кольори: меню → **Settings** → **Wallpaper and
-   theme**. **Set wallpaper** зберігає зображення; **Regenerate colours**
-   будує кольорову схему зі стінки через matugen і застосовує її на все
-   середовище.
+3. Встановіть стінку та кольори: центр керування (Super + Space) → **Style**.
+   **Wallpaper** записує зображення, будує з нього цветову схему через
+   matugen і застосовує її на все середовище. **Theme mode** і **Color
+   scheme** змінюють, як будується ця схема.
 
 ## Перевірка
 

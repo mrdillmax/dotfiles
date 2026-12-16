@@ -1797,6 +1797,16 @@ monitors_page() {
     done
 }
 
+# The installer's configure_monitors drives its own terminal TUI (the radio
+# and confirm prompts need a TTY), so this entry runs it in a terminal like
+# Mouse and Tide do. dotfiles-monitor-layout.sh wraps the flow in the
+# apply-first keep/restore watchdog: the previous host preset is kept, the
+# new layout is applied, and a detached watchdog restores the previous one
+# when no keep answer arrives within the window (task 121).
+monitor_layout_page() {
+    run_terminal --hold "$(printf '%q' "$ROOT/modules/control-center/home/.local/bin/dotfiles-monitor-layout.sh") layout"
+}
+
 # Workspace layout editor (task 113): per-monitor workspace ranges picked
 # from rofi lists, validated with the installer's own rules and applied
 # through the same code path install.sh uses — hosts/<host>/monitors.conf.sh
@@ -2482,6 +2492,12 @@ configuration_page() {
                 ) &
             fi
         fi
+        if [[ -n $ROOT ]]; then
+            # The Monitor layout entry rewrites the host preset through the
+            # installer libs, so it needs the repository; it does not need a
+            # live session (the reload inside is best-effort).
+            specs+=($'\uf108|Monitor layout')
+        fi
         if have hyprctl && [[ -n $ROOT ]]; then
             # Offered in a live session — the editor applies the layout with
             # hyprctl reload — and only where the repository can hold the
@@ -2510,6 +2526,7 @@ configuration_page() {
             "Bluetooth") ensure_config_dep "Bluetooth" && bluetooth_page ;;
             "Monitors") ensure_config_dep "Monitors" && monitors_page ;;
             "Display") display_page ;;
+            "Monitor layout") monitor_layout_page; exit 0 ;;
             "Workspaces") workspaces_page ;;
             "Recording") ensure_config_dep "Recording" && record_page ;;
             "Focus follows mouse") focus_mouse_page ;;

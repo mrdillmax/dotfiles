@@ -1979,5 +1979,332 @@ else
     fail "Workspaces entry: rows=$(cat "$stub/ws-cfg-rows" 2>/dev/null) norepo=$(cat "$stub/ws-cfg-rows-norepo" 2>/dev/null)"
 fi
 
+# --- Monitor layout entry (task 121) -----------------------------------------
+
+# Fixture: a repo with the installer libs and a dummy install.sh (the helper
+# resolves the repository through its own location and only requires
+# install.sh to exist), plus a copy of the helper at its installed path.
+ml_src="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ml_repo="$stub/ml-repo"
+ml_home="$stub/ml-home"
+ml_state="$stub/ml-state"
+mkdir -p "$ml_repo/hosts/test" \
+    "$ml_repo/modules/control-center/home/.local/bin" \
+    "$ml_home" "$ml_state"
+cp -R "$ml_src/lib" "$ml_repo/lib"
+printf '#!/bin/sh\nexit 0\n' >"$ml_repo/install.sh"
+chmod +x "$ml_repo/install.sh"
+cp "$ml_src/modules/control-center/home/.local/bin/dotfiles-monitor-layout.sh" \
+    "$ml_repo/modules/control-center/home/.local/bin/"
+ml_helper="$ml_repo/modules/control-center/home/.local/bin/dotfiles-monitor-layout.sh"
+
+# The Configuration page lists Monitor layout on desktop and laptop hosts
+# (the entry is not laptop-gated) and hides it without a repository; the row
+# routes to the helper through run_terminal.
+rm -f "$stub/ml-cfg-rows" "$stub/ml-cfg-rows-laptop" "$stub/ml-cfg-rows-norepo" \
+    "$stub/ml-route" "$stub/ml-cfg-picks"
+(
+    # shellcheck disable=SC2329 # called by configuration_page
+    host_is_laptop() { return 1; }
+    # shellcheck disable=SC2329 # called by configuration_page
+    pick_icon() { printf '%s\n' "$@" >"$stub/ml-cfg-rows"; return 1; }
+    # shellcheck disable=SC2329 # called by configuration_page
+    notify() { :; }
+    # shellcheck disable=SC2034 # read by configuration_page
+    ROOT="$ml_src"
+    configuration_page
+) >/dev/null
+(
+    # shellcheck disable=SC2329 # called by configuration_page
+    host_is_laptop() { return 0; }
+    # shellcheck disable=SC2329 # called by configuration_page
+    pick_icon() { printf '%s\n' "$@" >"$stub/ml-cfg-rows-laptop"; return 1; }
+    # shellcheck disable=SC2329 # called by configuration_page
+    notify() { :; }
+    # shellcheck disable=SC2034 # read by configuration_page
+    ROOT="$ml_src"
+    configuration_page
+) >/dev/null
+(
+    # shellcheck disable=SC2329 # called by configuration_page
+    host_is_laptop() { return 1; }
+    # shellcheck disable=SC2329 # called by configuration_page
+    pick_icon() { printf '%s\n' "$@" >"$stub/ml-cfg-rows-norepo"; return 1; }
+    # shellcheck disable=SC2329 # called by configuration_page
+    notify() { :; }
+    # shellcheck disable=SC2034 # read by configuration_page
+    ROOT=""
+    configuration_page
+) >/dev/null
+(
+    # shellcheck disable=SC2329 # called by configuration_page
+    host_is_laptop() { return 1; }
+    # shellcheck disable=SC2329 # called by configuration_page
+    pick_icon() {
+        local n; n=$(cat "$stub/ml-cfg-picks" 2>/dev/null || echo 0); n=$((n + 1))
+        echo "$n" >"$stub/ml-cfg-picks"
+        if ((n == 1)); then printf '%s\n' "Monitor layout"; return 0; fi
+        return 1
+    }
+    # shellcheck disable=SC2329 # called by configuration_page
+    notify() { :; }
+    # shellcheck disable=SC2034 # read by configuration_page
+    ROOT="$ml_src"
+    # shellcheck disable=SC2329 # called by configuration_page
+    run_terminal() { printf '%s\n' "$*" >"$stub/ml-route"; }
+    configuration_page
+) >/dev/null
+if grep -q '|Monitor layout' "$stub/ml-cfg-rows" 2>/dev/null &&
+    grep -q '|Monitor layout' "$stub/ml-cfg-rows-laptop" 2>/dev/null &&
+    ! grep -q '|Monitor layout' "$stub/ml-cfg-rows-norepo" 2>/dev/null &&
+    grep -qF "$ml_src/modules/control-center/home/.local/bin/dotfiles-monitor-layout.sh layout" "$stub/ml-route" 2>/dev/null; then
+    pass "Configuration lists and routes the Monitor layout entry on both host types"
+else
+    fail "Monitor layout entry: desktop=$(cat "$stub/ml-cfg-rows" 2>/dev/null) laptop=$(cat "$stub/ml-cfg-rows-laptop" 2>/dev/null) norepo=$(cat "$stub/ml-cfg-rows-norepo" 2>/dev/null) route=$(cat "$stub/ml-route" 2>/dev/null)"
+fi
+
+# Watchdog fixture: the host preset holds the NEW two-monitor layout, the
+# saved copy the OLD single-monitor one. The stubs log every call: dunstify
+# (notifications), hyprctl (the reload) and setsid (the detached launch).
+ml_wd_repo="$stub/ml-wd-repo"
+ml_wd_home="$stub/ml-wd-home"
+mkdir -p "$ml_wd_repo/hosts/test" \
+    "$ml_wd_repo/modules/control-center/home/.local/bin" \
+    "$ml_wd_home" "$stub/ml-state2"
+cp -R "$ml_src/lib" "$ml_wd_repo/lib"
+cp "$ml_repo/install.sh" "$ml_wd_repo/install.sh"
+cp "$ml_helper" "$ml_wd_repo/modules/control-center/home/.local/bin/"
+ml_wd_helper="$ml_wd_repo/modules/control-center/home/.local/bin/dotfiles-monitor-layout.sh"
+ml_preset="$ml_wd_repo/hosts/test/monitors.conf.sh"
+cat >"$ml_preset" <<'EOF'
+MON_COUNT=2
+MON_NAME=("HDMI-A-1" "DP-1")
+MON_MODE=("1920x1080@60" "2560x1440@144")
+MON_POSITION=("0x0" "1920x0")
+MON_SCALE=("1" "1")
+MON_WS_FIRST=(1 7)
+MON_WS_COUNT=(6 6)
+APP_WS_VESKTOP=8
+APP_WS_OBSIDIAN=9
+EOF
+cp "$ml_preset" "$stub/ml-preset-new"
+cat >"$stub/ml-saved" <<'EOF'
+MON_COUNT=1
+MON_NAME=("eDP-1")
+MON_MODE=("2880x1800@120")
+MON_POSITION=("0x0")
+MON_SCALE=("2")
+MON_WS_FIRST=(1)
+MON_WS_COUNT=(12)
+APP_WS_VESKTOP=6
+APP_WS_OBSIDIAN=7
+EOF
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s"\n' "$stub/ml-notify" >"$stub/dunstify"
+# shellcheck disable=SC2016 # the stub expands $* and ${HYPRCTL_LOG} at run time
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"${HYPRCTL_LOG:-/dev/null}"\n' >"$stub/hyprctl"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s"\n' "$stub/ml-setsid" >"$stub/setsid"
+chmod +x "$stub/dunstify" "$stub/hyprctl" "$stub/setsid"
+
+# No answer within the window: the watchdog restores the saved preset,
+# re-renders the live configs from it, reloads Hyprland and notifies.
+rm -f "$stub/ml-notify" "$stub/ml-wd-reload" "$stub/ml-run/keep"
+mkdir -p "$stub/ml-run"
+: >"$stub/ml-notify"
+(
+    export HOME="$ml_wd_home"
+    export XDG_STATE_HOME="$stub/ml-state2"
+    export HOST_NAME=test
+    export HYPRCTL_LOG="$stub/ml-wd-reload"
+    # shellcheck disable=SC2034 # read by the hyprctl stub
+    bash "$ml_wd_helper" watchdog "$stub/ml-saved" "$stub/ml-run/keep" 1 </dev/null
+) >"$stub/ml-wd-out" 2>&1
+if cmp -s "$ml_preset" "$stub/ml-saved" &&
+    grep -q 'name = "eDP-1"' "$ml_wd_home/.config/hypr/monitors.lua" &&
+    grep -qx reload "$stub/ml-wd-reload" 2>/dev/null &&
+    grep -q 'Monitor layout restored' "$stub/ml-notify" &&
+    [[ ! -e $stub/ml-run ]]; then
+    pass "the watchdog restores the saved layout when no answer arrives"
+else
+    fail "watchdog restore: preset=$(head -1 "$ml_preset") lua=$(grep -c 'M\[#M' "$ml_wd_home/.config/hypr/monitors.lua" 2>/dev/null) reload=$(cat "$stub/ml-wd-reload" 2>/dev/null) notify=$(cat "$stub/ml-notify" 2>/dev/null)"
+fi
+
+# A keep answer during the window cancels the restore: the new layout stays,
+# nothing re-renders and the run directory is removed.
+cp "$stub/ml-preset-new" "$ml_preset"
+rm -f "$stub/ml-notify" "$stub/ml-wd-reload" "$stub/ml-setsid"
+rm -rf "$stub/ml-run2"
+mkdir -p "$stub/ml-run2"
+: >"$stub/ml-notify"
+(
+    export HOME="$ml_wd_home"
+    export XDG_STATE_HOME="$stub/ml-state2"
+    export HOST_NAME=test
+    export HYPRCTL_LOG="$stub/ml-wd-reload"
+    (sleep 0.5; touch "$stub/ml-run2/keep") &
+    # shellcheck disable=SC2034 # read by the hyprctl stub
+    bash "$ml_wd_helper" watchdog "$stub/ml-saved" "$stub/ml-run2/keep" 3 </dev/null
+) >"$stub/ml-wd-out2" 2>&1
+if cmp -s "$ml_preset" "$stub/ml-preset-new" &&
+    [[ ! -e $stub/ml-wd-reload ]] &&
+    ! grep -q 'restored' "$stub/ml-notify" 2>/dev/null &&
+    [[ ! -e $stub/ml-run2 ]]; then
+    pass "a keep answer during the window cancels the restore"
+else
+    fail "watchdog keep: preset=$(head -1 "$ml_preset") reload=$(cat "$stub/ml-wd-reload" 2>/dev/null) notify=$(cat "$stub/ml-notify" 2>/dev/null)"
+fi
+
+# Layout mode fixture: the host preset carries a hand-written note; the TUI
+# layer of the fixture's lib copy answers canned input (the real gum and
+# whiptail paths need a TTY the test does not have, the way tests/menu.sh
+# stubs tui_confirm). The hyprctl and jq stubs answer the detection and the
+# reload; the rofi and setsid stubs log the ask and the detached launch.
+ml_l_repo="$stub/ml-l-repo"
+ml_l_home="$stub/ml-l-home"
+mkdir -p "$ml_l_repo/hosts/test" \
+    "$ml_l_repo/modules/control-center/home/.local/bin" \
+    "$ml_l_home" "$stub/ml-state3"
+cp -R "$ml_src/lib" "$ml_l_repo/lib"
+cp "$ml_repo/install.sh" "$ml_l_repo/install.sh"
+cp "$ml_helper" "$ml_l_repo/modules/control-center/home/.local/bin/"
+ml_l_helper="$ml_l_repo/modules/control-center/home/.local/bin/dotfiles-monitor-layout.sh"
+cat >>"$ml_l_repo/lib/tui.sh" <<'EOF'
+
+# Test stubs appended by tests/control-center.sh: canned TUI answers.
+tui_confirm() { return 0; }
+tui_radio() { printf '%s\n' "Single monitor"; }
+tui_input() { printf '%s\n' "${2:-}"; }
+EOF
+ml_l_preset="$ml_l_repo/hosts/test/monitors.conf.sh"
+cat >"$ml_l_preset" <<'EOF'
+# Hand-written note that must survive in the backup.
+MON_COUNT=0
+EOF
+cp "$ml_l_preset" "$stub/ml-l-preset-initial"
+# One detected monitor: the canned "Single monitor" radio answer then needs
+# no second pick (the primary monitor is the only candidate).
+# shellcheck disable=SC2016 # the stub expands $* and ${HYPRCTL_LOG} at run time
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"${HYPRCTL_LOG:-/dev/null}"\nprintf "[]\\n"\n' >"$stub/hyprctl"
+printf '#!/bin/sh\nprintf "HDMI-A-1\\t1920x1080@60\\t0x0\\t1\\t1920\\n"\n' >"$stub/jq"
+chmod +x "$stub/hyprctl" "$stub/jq"
+
+ml_run_layout() {   # $1: the row the rofi stub answers with ("" = dismissed)
+    local rofi_answer="$1"
+    printf '#!/bin/sh\n[ -n "%s" ] && printf "%%s\\n" "%s"\n' "$rofi_answer" "$rofi_answer" \
+        >"$stub/rofi"
+    chmod +x "$stub/rofi"
+    rm -f "$stub/ml-notify" "$stub/ml-l-reload" "$stub/ml-setsid"
+    : >"$stub/ml-notify"
+    (
+        export HOME="$ml_l_home"
+        export XDG_STATE_HOME="$stub/ml-state3"
+        export HOST_NAME=test
+        export WAYLAND_DISPLAY=wayland-1
+        export HYPRCTL_LOG="$stub/ml-l-reload"
+        # shellcheck disable=SC2034 # read by the helper
+        bash "$ml_l_helper" layout </dev/null
+    ) >"$stub/ml-l-out" 2>&1
+}
+
+# The layout flow keeps the previous preset (hand-written note included) in
+# the backup, warns that the file is replaced, applies the new layout and
+# launches the detached watchdog. A keep answer cancels it.
+ml_run_layout "Keep this layout"
+ml_keep_file="$(awk '{print $4}' "$stub/ml-setsid" 2>/dev/null)"
+if grep -q 'hand-written notes' "$stub/ml-l-out" &&
+    grep -q '^MON_COUNT=1$' "$ml_l_preset" &&
+    grep -q 'M\[#M + 1\] = { name = "HDMI-A-1"' "$ml_l_home/.config/hypr/monitors.lua" &&
+    grep -qx reload "$stub/ml-l-reload" 2>/dev/null &&
+    grep -q 'Monitor layout applied' "$stub/ml-notify" &&
+    grep -q 'Monitor layout kept' "$stub/ml-notify" &&
+    [[ -n $ml_keep_file && -e $ml_keep_file ]]; then
+    pass "the layout flow keeps the preset, applies, and the keep answer cancels the watchdog"
+else
+    fail "layout keep: out=$(cat "$stub/ml-l-out") preset=$(head -2 "$ml_l_preset") keep=$(cat "$stub/ml-setsid" 2>/dev/null)"
+fi
+ml_backup="$(find "$ml_l_home/.dotfiles-backup" -name monitors.conf.sh -print -quit 2>/dev/null)"
+if [[ -n $ml_backup ]] && grep -q 'Hand-written note' "$ml_backup"; then
+    pass "the previous preset with its hand-written note is backed up before the rewrite"
+else
+    fail "backup: found=$(cat "$stub/ml-l-out" | grep -c backup) note-file=${ml_backup:-none}"
+fi
+
+# A restore answer puts the saved preset back right away. Each scenario starts
+# from the shipped no-preset state: the previous run's layout would make the
+# rewrite a no-op ("monitor layout unchanged").
+cp "$stub/ml-l-preset-initial" "$ml_l_preset"
+ml_run_layout "Restore the previous layout"
+ml_keep_file="$(awk '{print $4}' "$stub/ml-setsid" 2>/dev/null)"
+if grep -q '^MON_COUNT=0$' "$ml_l_preset" &&
+    grep -q 'Hand-written note' "$ml_l_preset" &&
+    [[ -n $ml_keep_file && -e $ml_keep_file ]] &&
+    grep -q 'Previous monitor layout restored' "$stub/ml-notify"; then
+    pass "the restore answer puts the saved preset back and cancels the watchdog"
+else
+    fail "layout restore: preset=$(head -2 "$ml_l_preset") keep=$(cat "$stub/ml-setsid" 2>/dev/null) notify=$(cat "$stub/ml-notify" 2>/dev/null)"
+fi
+
+# No answer (the rofi window is dismissed): the keep file never appears, so
+# the running watchdog restores on its timer; nothing is restored inline.
+cp "$stub/ml-l-preset-initial" "$ml_l_preset"
+ml_run_layout ""
+ml_keep_file="$(awk '{print $4}' "$stub/ml-setsid" 2>/dev/null)"
+if grep -q '^MON_COUNT=1$' "$ml_l_preset" &&
+    [[ -n $ml_keep_file && ! -e $ml_keep_file ]] &&
+    ! grep -q 'restored' "$stub/ml-notify" 2>/dev/null; then
+    pass "with no answer the keep file stays absent for the watchdog timer"
+else
+    fail "layout no-answer: preset=$(head -1 "$ml_l_preset") keep=${ml_keep_file:-none} notify=$(cat "$stub/ml-notify" 2>/dev/null)"
+fi
+
+# A keep answer that arrives after the watchdog already exited (its run
+# directory is gone): the flow reports the closed window instead of "kept".
+# The setsid stub simulates the finished watchdog by removing the run dir.
+cp "$stub/ml-l-preset-initial" "$ml_l_preset"
+# shellcheck disable=SC2016 # the stub expands $4 at run time
+printf '#!/bin/sh\nrm -rf -- "$(dirname "$4")"\n' >"$stub/setsid"
+# The setsid stub runs in the background; the sleep gives its rm time to
+# finish before the helper asks, so the branch check is deterministic.
+printf '#!/bin/sh\nsleep 0.3\nprintf "Keep this layout\\n"\n' >"$stub/rofi"
+chmod +x "$stub/setsid" "$stub/rofi"
+rm -f "$stub/ml-notify" "$stub/ml-l-reload" "$stub/ml-setsid"
+: >"$stub/ml-notify"
+(
+    export HOME="$ml_l_home"
+    export XDG_STATE_HOME="$stub/ml-state3"
+    export HOST_NAME=test
+    export WAYLAND_DISPLAY=wayland-1
+    export HYPRCTL_LOG="$stub/ml-l-reload"
+    # shellcheck disable=SC2034 # read by the helper
+    bash "$ml_l_helper" layout </dev/null
+) >"$stub/ml-late-out" 2>&1
+if grep -q 'after the auto-restore window' "$stub/ml-notify" &&
+    ! grep -q 'Monitor layout kept' "$stub/ml-notify"; then
+    pass "a keep answer after the watchdog exited reports the closed window"
+else
+    fail "late keep: notify=$(cat "$stub/ml-notify" 2>/dev/null) out=$(cat "$stub/ml-late-out" 2>/dev/null)"
+fi
+
+# Cancelling the layout picker writes nothing and starts no watchdog.
+cp "$ml_l_preset" "$stub/ml-cancel-before"
+printf 'tui_radio() { return 1; }\n' >>"$ml_l_repo/lib/tui.sh"
+rm -f "$stub/ml-notify" "$stub/ml-l-reload" "$stub/ml-setsid"
+: >"$stub/ml-notify"
+(
+    export HOME="$ml_l_home"
+    export XDG_STATE_HOME="$stub/ml-state3"
+    export HOST_NAME=test
+    export WAYLAND_DISPLAY=wayland-1
+    export HYPRCTL_LOG="$stub/ml-l-reload"
+    # shellcheck disable=SC2034 # read by the helper
+    bash "$ml_l_helper" layout </dev/null
+) >"$stub/ml-cancel-out" 2>&1
+if cmp -s "$ml_l_preset" "$stub/ml-cancel-before" &&
+    [[ ! -e $stub/ml-setsid ]] &&
+    ! grep -q 'Monitor layout applied' "$stub/ml-notify" 2>/dev/null; then
+    pass "cancelling the layout picker writes nothing and starts no watchdog"
+else
+    fail "layout cancel: setsid=$(cat "$stub/ml-setsid" 2>/dev/null) notify=$(cat "$stub/ml-notify" 2>/dev/null)"
+fi
+
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))

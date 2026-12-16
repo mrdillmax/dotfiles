@@ -102,18 +102,20 @@ uwsm start hyprland-uwsm.desktop
 
 ## 5. Finish the setup
 
-1. Detect your monitors: menu → **Settings** → **Monitors**. The installer
-   saves the layout to `hosts/<host>/monitors.conf.sh` in the repository and
-   applies it to `~/.config/hypr/monitors.lua`.
+1. Detect your monitors: control center (Super + Space) → **Configuration** →
+   **Monitor layout**. The entry saves the layout to
+   `hosts/<host>/monitors.conf.sh` in the repository and applies it to
+   `~/.config/hypr/monitors.lua`.
 2. Install the fish prompt plugins:
 
    ```bash
    fish -c 'fisher update'
    ```
 
-3. Set the wallpaper and colours: menu → **Settings** → **Wallpaper and
-   theme**. **Set wallpaper** stores the image; **Regenerate colours** builds
-   a colour scheme from it with matugen and applies it across the desktop.
+3. Set the wallpaper and colours: control center (Super + Space) → **Style**.
+   **Wallpaper** records the image, builds the colour scheme from it with
+   matugen and applies it across the desktop. **Theme mode** and **Color
+   scheme** change how that scheme is built.
 
 ## Verify
 

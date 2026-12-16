@@ -115,9 +115,11 @@ Everything runs from the menu (`./install.sh`). The main entries:
 
 - **Profile** — host (desktop or laptop) and GPU profile (nvidia, amd, intel,
   hybrid, vm, software).
-- **Settings** — monitors, mouse and touchpad, cursor, wallpaper and theme,
-  autostart, idle behavior, lid switch (laptop only), game mode, monitor
-  profiles, keybind cheatsheet.
+- **Settings** — daily settings live in the rofi control center (Super +
+  Space), not in the installer menu: monitor layout (Configuration → Monitor
+  layout), mouse and touchpad, cursor, wallpaper and theme, autostart, idle
+  behavior, lid switch (laptop only), game mode, monitor profiles, keybind
+  cheatsheet.
 - **1. Packages** — choose categories and applications.
 - **2. Configuration files** — link the dotfiles again after you change them
   in the repository.
