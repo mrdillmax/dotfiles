@@ -121,8 +121,13 @@ fi
 
 section "Monitor portability"
 
-# Lines that only start with a comment marker (#, --, *) cannot break
-# portability; ignore them.
+# The host preset (monitors.conf.sh), documentation (READMEs, docs/) and
+# lines that only start with a comment marker (#, --, *) cannot break
+# portability; the pass message below covers the preset and the docs.
+# docs/ is filtered by full path rather than --exclude-dir, which would
+# also skip a shipped modules/<name>/home/.../docs/ subtree (home/ trees
+# are stowed wholesale). docs/ itself never ships: nothing links it into
+# $HOME.
 monitor_hits="$(grep -rnE 'HDMI-A-[0-9]|DP-[0-9]|eDP-[0-9]|HEADLESS-[0-9]' \
     "$DOTFILES_DIR" \
     --exclude-dir=.git \
@@ -132,6 +137,7 @@ monitor_hits="$(grep -rnE 'HDMI-A-[0-9]|DP-[0-9]|eDP-[0-9]|HEADLESS-[0-9]' \
     --exclude=monitors.conf.sh \
     --exclude=README.md \
     --exclude=README.uk.md 2>/dev/null \
+    | grep -v "^$DOTFILES_DIR/docs/" \
     | grep -vE '^[^:]+:[0-9]+:[[:space:]]*(#|--|\*)' || true)"
 if [[ -z $monitor_hits ]]; then
     pass "no hardcoded monitor names outside the host preset and docs"
