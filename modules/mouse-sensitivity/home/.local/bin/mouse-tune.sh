@@ -380,18 +380,87 @@ replace_managed_block() {
     ' "$target"
 }
 
+# The file save_state writes: hosts/<host>/input.lua in the repository when
+# one is found, else the live config copy. Seeding and saving must agree on
+# the path.
+target_file() {
+    local repo
+    repo="$(detect_repo || true)"
+    if [[ -n $repo ]]; then
+        printf '%s\n' "$repo/hosts/$HOST/input.lua"
+    else
+        printf '%s\n' "$HOME/.config/hypr/input.lua"
+    fi
+}
+
+# Every save regenerates the managed block from the DEV_* arrays, so a save
+# that never opens the device menu would drop the hl.device blocks an earlier
+# session wrote. Seed the arrays from the managed block of the target file at
+# startup: an untouched save keeps the per-device overrides, while "Reset this
+# device" (or "Reset to session defaults") unsets them and the save drops the
+# blocks. Only the managed block is parsed; hand-written hl.device content
+# outside the markers is preserved verbatim and must not be copied into the
+# block. The parser covers the multi-line hl.device format render_state
+# writes; anything else inside the block is ignored.
+seed_device_overrides() {
+    local target name sens accel scroll
+    target="$(target_file)"
+    [[ -f $target ]] || return 0
+
+    while IFS=$'\037' read -r name sens accel scroll; do
+        [[ -n $name ]] || continue
+        # Undo lua_escape (\" then \\); render_state re-escapes on write.
+        name="${name//\\\"/\"}"
+        name="${name//\\\\/\\}"
+        accel="${accel//\\\"/\"}"
+        accel="${accel//\\\\/\\}"
+        [[ -n $sens ]] && DEV_SENS[$name]="$sens"
+        [[ -n $accel ]] && DEV_ACCEL[$name]="$accel"
+        [[ -n $scroll ]] && DEV_SCROLL[$name]="$scroll"
+    done < <(awk -v b="$MANAGED_BEGIN" -v e="$MANAGED_END" '
+        $0 == b { inblock = 1; next }
+        $0 == e { inblock = 0; next }
+        !inblock { next }
+        /^hl\.device\(\{$/ { indev = 1; name = ""; sens = ""; accel = ""; scroll = ""; next }
+        indev && /^\}\)$/ { printf "%s\037%s\037%s\037%s\n", name, sens, accel, scroll; indev = 0; next }
+        !indev { next }
+        /^    name = "/ {
+            v = $0
+            sub(/^    name = "/, "", v)
+            sub(/",$/, "", v)
+            name = v
+            next
+        }
+        /^    sensitivity = / {
+            v = $0
+            sub(/^    sensitivity = /, "", v)
+            sub(/,$/, "", v)
+            sens = v
+            next
+        }
+        /^    accel_profile = "/ {
+            v = $0
+            sub(/^    accel_profile = "/, "", v)
+            sub(/",$/, "", v)
+            accel = v
+            next
+        }
+        /^    scroll_factor = / {
+            v = $0
+            sub(/^    scroll_factor = /, "", v)
+            sub(/,$/, "", v)
+            scroll = v
+            next
+        }
+    ' "$target")
+}
+
 save_state() {
-    local repo host target tmp region diff_out backup dest install_copy=0
+    local host target tmp region diff_out backup dest install_copy=0
     local begins ends choice begin_line=0 end_line=0
 
-    repo="$(detect_repo || true)"
     host="$HOST"
-
-    if [[ -n $repo ]]; then
-        target="$repo/hosts/$host/input.lua"
-    else
-        target="$HOME/.config/hypr/input.lua"
-    fi
+    target="$(target_file)"
 
     if [[ -z ${SENS:-}${ACCEL:-}${FNA:-}${SCROLL:-} ]] && ! ((SHOW_TOUCHPAD)) && (($(devices_with_settings | wc -l) == 0)); then
         warn "nothing to save"
@@ -749,6 +818,9 @@ GESTURES_DIRTY=0
 declare -A DEV_SENS=()
 declare -A DEV_ACCEL=()
 declare -A DEV_SCROLL=()
+# Carry the per-device overrides of previous sessions into this one, so an
+# untouched save keeps the hl.device blocks the managed block already holds.
+seed_device_overrides
 
 if ((SHOW_ONLY)); then
     printf 'host:            %s\n' "$HOST"
