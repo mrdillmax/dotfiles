@@ -125,9 +125,13 @@ fi
 
 # ------------------------------------------------- machine-specific WARN ----
 # Test fixtures intentionally contain synthetic examples, so skip them.
-# The lookbehind keeps repository-relative paths such as modules/hypr/home/...
-# from being treated as absolute user home directories.
-warn_re='(?<![A-Za-z0-9._/-])/home/[A-Za-z0-9._-]+/|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
+# The lookbehinds keep repository-relative paths — modules/hypr/home/...,
+# glob modules/*/home/... and placeholder <name>/home/... — from being
+# treated as absolute user home directories. The second lookbehind exempts
+# only `<word>` placeholders; a bare `>` before /home/ (a redirect into the
+# user's home directory) must stay flagged, so `<>` stay out of the first
+# class.
+warn_re='(?<![A-Za-z0-9._/*-])(?<![a-z]>)/home/[A-Za-z0-9._-]+/|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
 warnings=()
 
 while IFS= read -r hit; do
