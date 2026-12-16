@@ -10,27 +10,20 @@ export DOTFILES_DIR
 source "$DOTFILES_DIR/lib/secrets.sh"
 # shellcheck source=lib/common.sh
 source "$DOTFILES_DIR/lib/common.sh"
+# shellcheck source=lib/diag.sh
+source "$DOTFILES_DIR/lib/diag.sh"
 # shellcheck source=lib/kernel.sh
 source "$DOTFILES_DIR/lib/kernel.sh"
-
-if [[ -t 1 ]]; then
-    C_RESET=$'\033[0m' C_BOLD=$'\033[1m'
-    C_RED=$'\033[31m' C_GREEN=$'\033[32m' C_YELLOW=$'\033[33m' C_BLUE=$'\033[34m'
-else
-    C_RESET="" C_BOLD="" C_RED="" C_GREEN="" C_YELLOW="" C_BLUE=""
-fi
 
 PASS=0
 WARN=0
 FAIL=0
 
-section() { printf '\n%s== %s ==%s\n' "$C_BOLD" "$1" "$C_RESET"; }
-pass()    { PASS=$((PASS + 1)); printf '%sPASS%s %s\n' "$C_GREEN" "$C_RESET" "$*"; }
-warn()    { WARN=$((WARN + 1)); printf '%sWARN%s %s\n' "$C_YELLOW" "$C_RESET" "$*"; }
-fail()    { FAIL=$((FAIL + 1)); printf '%sFAIL%s %s\n' "$C_RED" "$C_RESET" "$*"; }
-note()    { printf '%snote%s %s\n' "$C_BLUE" "$C_RESET" "$*"; }
-
-has() { command -v "$1" >/dev/null 2>&1; }
+# Section headers, note lines, has() and the recording/printing core live in
+# lib/diag.sh; audit prints levels unpadded and has no JSON or gum mode.
+pass() { diag_record PASS "$*"; }
+warn() { diag_record WARN "$*"; }
+fail() { diag_record FAIL "$*"; }
 
 # Sandbox marker (ai-box; see AGENTS.md): the sandbox hides the live $HOME.
 # Unit verification is the only check that FAILs on the missing paths there

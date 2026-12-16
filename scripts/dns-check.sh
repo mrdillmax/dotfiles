@@ -10,6 +10,8 @@ export ASSUME_YES=1
 
 # shellcheck source=lib/common.sh
 source "$DOTFILES_DIR/lib/common.sh"
+# shellcheck source=lib/diag.sh
+source "$DOTFILES_DIR/lib/diag.sh"
 # shellcheck source=lib/dns.sh
 source "$DOTFILES_DIR/lib/dns.sh"
 
@@ -42,13 +44,6 @@ if [[ -t 1 && $JSON -eq 0 ]]; then
 else
     C_OK="" C_WARN="" C_FAIL="" C_RESET=""
 fi
-
-json_escape() {
-    local value="$1"
-    value="${value//\\/\\\\}"
-    value="${value//\"/\\\"}"
-    printf '%s' "$value"
-}
 
 ok=0
 warn=0

@@ -13,6 +13,8 @@ export ASSUME_YES=1
 
 # shellcheck source=lib/common.sh
 source "$DOTFILES_DIR/lib/common.sh"
+# shellcheck source=lib/diag.sh
+source "$DOTFILES_DIR/lib/diag.sh"
 
 REAL_HOME="$(real_home)"
 # shellcheck source=lib/modules.sh
@@ -44,92 +46,31 @@ EOF
     shift
 done
 
-if [[ -t 1 ]]; then
-    C_BOLD=$'\033[1m'
-    C_RESET=$'\033[0m'
-    C_RED=$'\033[31m'
-    C_GREEN=$'\033[32m'
-    C_YELLOW=$'\033[33m'
-    C_BLUE=$'\033[34m'
-    C_DIM=$'\033[2m'
-else
-    C_BOLD="" C_RESET="" C_RED="" C_GREEN="" C_YELLOW="" C_BLUE="" C_DIM=""
-fi
-
 GUM=0
 if (( !JSON )) && [[ -t 1 ]] && command -v gum >/dev/null 2>&1; then
     GUM=1
 fi
 
+# lib/diag.sh prints nothing for sections and result lines in these modes;
+# note() still prints under gum (it is not a result line) and goes quiet
+# only under --json.
+DIAG_JSON=$JSON
+DIAG_GUM=$GUM
+DIAG_ARRAYS=1
+
 OK=0
 WARN=0
 FAIL=0
 SKIPPED=0
-SECTION="General"
-R_LEVEL=()
-R_AREA=()
-R_CHECK=()
 
-section() {
-    SECTION="$1"
-    if (( !JSON && !GUM )); then
-        printf '\n%s== %s ==%s\n' "$C_BOLD" "$1" "$C_RESET"
-    fi
-}
-
-record() {
-    local level="$1" message="$2"
-
-    case "$level" in
-        OK)      OK=$((OK + 1)) ;;
-        WARN)    WARN=$((WARN + 1)) ;;
-        FAIL)    FAIL=$((FAIL + 1)) ;;
-        SKIPPED) SKIPPED=$((SKIPPED + 1)) ;;
-    esac
-
-    R_LEVEL+=("$level")
-    R_AREA+=("$SECTION")
-    R_CHECK+=("$message")
-
-    ((JSON)) && return 0
-    ((GUM)) && return 0
-
-    local color=""
-    case "$level" in
-        OK)      color="$C_GREEN" ;;
-        WARN)    color="$C_YELLOW" ;;
-        FAIL)    color="$C_RED" ;;
-        SKIPPED) color="$C_DIM" ;;
-    esac
-    printf '%s%-7s%s %s\n' "$color" "$level" "$C_RESET" "$message"
-}
+# record() is diag_record with doctor's 7-column level padding; diag.sh
+# counts, records into R_* and applies the JSON/gum gates.
+record() { diag_record "$1" "$2" 7; }
 
 ok()   { record OK "$*"; }
 warn() { record WARN "$*"; }
 fail() { record FAIL "$*"; }
 skip() { record SKIPPED "$*"; }
-note() {
-    ((JSON)) && return 0
-    printf '%snote%s %s\n' "$C_BLUE" "$C_RESET" "$*"
-}
-
-has() { command -v "$1" >/dev/null 2>&1; }
-
-json_escape() {
-    local json_value="$1"
-    json_value="${json_value//\\/\\\\}"
-    json_value="${json_value//\"/\\\"}"
-    json_value="${json_value//$'\n'/\\n}"
-    json_value="${json_value//$'\t'/\\t}"
-    json_value="${json_value//$'\r'/\\r}"
-    printf '%s' "$json_value"
-}
-
-csv_escape() {
-    local csv_value="$1"
-    csv_value="${csv_value//\"/\"\"}"
-    printf '"%s"' "$csv_value"
-}
 
 # ---------------------------------------------------------------- repository --
 

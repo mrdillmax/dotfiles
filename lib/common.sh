@@ -8,15 +8,17 @@ _DOTFILES_COMMON=1
 : "${ASSUME_YES:=0}"
 : "${VERBOSE:=0}"
 
+# shellcheck disable=SC2034 # C_BOLD is read by the diagnostic scripts (section headers, summaries)
 if [[ -t 1 ]]; then
     C_RESET=$'\033[0m'
     C_DIM=$'\033[2m'
+    C_BOLD=$'\033[1m'
     C_RED=$'\033[31m'
     C_GREEN=$'\033[32m'
     C_YELLOW=$'\033[33m'
     C_BLUE=$'\033[34m'
 else
-    C_RESET="" C_DIM="" C_RED="" C_GREEN="" C_YELLOW="" C_BLUE=""
+    C_RESET="" C_DIM="" C_BOLD="" C_RED="" C_GREEN="" C_YELLOW="" C_BLUE=""
 fi
 
 log() {
