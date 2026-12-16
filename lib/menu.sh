@@ -46,7 +46,6 @@ menu_title_for() {
         system)      printf 'System (/etc, sudo required)' ;;
         kernel)      printf 'Kernel' ;;
         maintenance) printf 'Maintenance' ;;
-        theme)       printf 'Wallpaper and theme' ;;
         idle)        printf 'Idle and lock' ;;
         lid)         printf 'Lid switch' ;;
         gamemode)    printf 'Game mode' ;;
@@ -79,7 +78,6 @@ menu_items_for() {
                 'monitors|Monitors|detect and write the monitor layout' \
                 'mouse|Mouse and touchpad|interactive sensitivity tuner' \
                 'cursor|Cursor|theme and size' \
-                'menu:theme|Wallpaper and theme|set wallpaper, regenerate colours' \
                 'autostart|Autostart|manage applications started at login' \
                 'menu:idle|Idle and lock|laptop power profiles' \
                 'menu:lid|Lid switch|actions when the lid closes or opens' \
@@ -111,12 +109,6 @@ menu_items_for() {
                 'uninstall|Uninstall all|remove every installed file and restore originals' \
                 'menu:sync|Sync|status, diff, pull or packages' \
                 'hooks|Git hooks|install the repository pre-commit hook'
-            ;;
-        theme)
-            printf '%s\n' \
-                'wallpaper|Set wallpaper|store a path and apply it' \
-                'theme-generate|Regenerate colours|matugen from the current wallpaper' \
-                'theme-menu|Theme menu|wallpaper, mode and scheme in one menu'
             ;;
         idle)
             printf '%s\n' \
@@ -247,14 +239,6 @@ menu_action_profile() {
     info "profile: $host / $gpu"
 }
 
-menu_action_wallpaper() {
-    local current='' path
-    [[ -r $REAL_HOME/.config/hypr/wallpaper.path ]] && current="$(<"$REAL_HOME/.config/hypr/wallpaper.path")"
-    path="$(tui_input 'Wallpaper path' "$current")" || return 0
-    [[ -n $path ]] || return 0
-    set_wallpaper "$path"
-}
-
 menu_action_restore_date() {
     local date
     date="$(tui_input 'Backup date (YYYY-MM-DD_HHMMSS)' '')" || return 0
@@ -340,9 +324,6 @@ menu_action() {
         monitors)         configure_monitors; configure_dock_layout ;;
         mouse)            bash "$DOTFILES_DIR/modules/mouse-sensitivity/home/.local/bin/mouse-tune.sh" --repo "$DOTFILES_DIR" ;;
         cursor)           menu_action_cursor ;;
-        wallpaper)        menu_action_wallpaper ;;
-        theme-generate)   generate_theme ;;
-        theme-menu)       menu_run_script "$DOTFILES_DIR/modules/theme-menu/home/.local/bin/theme-menu.sh" ;;
         autostart)        menu_run_script "$DOTFILES_DIR/modules/autostart/home/.local/bin/autostart.sh" pick ;;
         idle-status)      menu_run_script "$DOTFILES_DIR/modules/idle/home/.local/bin/idle-tune.sh" status ;;
         idle-apply)       menu_run_script "$DOTFILES_DIR/modules/idle/home/.local/bin/idle-tune.sh" apply ;;

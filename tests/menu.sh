@@ -16,14 +16,13 @@ printf 'DESCRIPTION="tools"\nPACKAGES=(tool-pkg)\nSERVICES=()\nREQUIRES=()\n' \
     >"$work/repo/modules/hyprtools/module.conf"
 printf '#!/bin/sh\nprintf "doctor|%%s\\n" "$*" >"%s"\n' "$work/doctor-args" \
     >"$work/repo/scripts/doctor.sh"
-mkdir -p "$work/repo/modules/theme-menu/home/.local/bin"
-printf '#!/bin/sh\nprintf "%%s\\n" "$*" >"%s"\n' "$work/theme-menu-args" \
-    >"$work/repo/modules/theme-menu/home/.local/bin/theme-menu.sh"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >"%s"\n' "$work/hooks-args" \
+    >"$work/repo/scripts/install-hooks.sh"
 # A surviving install.sh child would prove the menu still shells out.
 printf '#!/bin/sh\nprintf invoked >"%s"\n' "$work/install-called" \
     >"$work/repo/install.sh"
 chmod +x "$work/repo/scripts/doctor.sh" \
-    "$work/repo/modules/theme-menu/home/.local/bin/theme-menu.sh" \
+    "$work/repo/scripts/install-hooks.sh" \
     "$work/repo/install.sh"
 
 export DOTFILES_DIR="$work/repo"
@@ -65,13 +64,13 @@ else
     fail "doctor action: $(cat "$work/doctor-args" 2>/dev/null)"
 fi
 
-# The dry-run toggle reaches module scripts as --dry-run.
+# The dry-run toggle reaches module and helper scripts as --dry-run.
 DRY_RUN=1
-menu_action theme-menu >/dev/null 2>&1
-if grep -qx -- '--dry-run' "$work/theme-menu-args" 2>/dev/null; then
-    pass "the menu forwards --dry-run to module scripts"
+menu_action hooks >/dev/null 2>&1
+if grep -qx -- '--dry-run' "$work/hooks-args" 2>/dev/null; then
+    pass "the menu forwards --dry-run to helper scripts"
 else
-    fail "dry-run forwarding: $(cat "$work/theme-menu-args" 2>/dev/null)"
+    fail "dry-run forwarding: $(cat "$work/hooks-args" 2>/dev/null)"
 fi
 # shellcheck disable=SC2034 # read by menu actions
 DRY_RUN=0
