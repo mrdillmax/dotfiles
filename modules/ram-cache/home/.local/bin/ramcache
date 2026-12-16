@@ -55,9 +55,9 @@ human_bytes() {
     local mib=$((kib * 1024))
     local gib=$((mib * 1024))
     if ((bytes >= gib)); then
-        awk -v b="$bytes" 'BEGIN { printf "%.1f GiB", b / gib }'
+        awk -v b="$bytes" -v d="$gib" 'BEGIN { printf "%.1f GiB", b / d }'
     elif ((bytes >= mib)); then
-        awk -v b="$bytes" 'BEGIN { printf "%.1f MiB", b / mib }'
+        awk -v b="$bytes" -v d="$mib" 'BEGIN { printf "%.1f MiB", b / d }'
     else
         printf '%s KiB' "$((bytes / kib))"
     fi
@@ -234,11 +234,13 @@ Config: ~/.config/dotfiles/ram-cache.conf
 EOF
 }
 
-case "${1:-}" in
-    status) status ;;
-    warm)   shift; warm "$@" ;;
-    run)    shift; run_command "$@" ;;
-    -h|--help) usage ;;
-    "")     usage >&2; exit 2 ;;
-    *)      die "unknown command: $1 (see --help)" ;;
-esac
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+    case "${1:-}" in
+        status) status ;;
+        warm)   shift; warm "$@" ;;
+        run)    shift; run_command "$@" ;;
+        -h|--help) usage ;;
+        "")     usage >&2; exit 2 ;;
+        *)      die "unknown command: $1 (see --help)" ;;
+    esac
+fi
