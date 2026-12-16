@@ -2305,6 +2305,282 @@ if cmp -s "$ml_l_preset" "$stub/ml-cancel-before" &&
 else
     fail "layout cancel: setsid=$(cat "$stub/ml-setsid" 2>/dev/null) notify=$(cat "$stub/ml-notify" 2>/dev/null)"
 fi
+# The setsid stub shadows the real setsid for every later test in this file;
+# drop it once the last monitor-layout test ran.
+rm -f "$stub/setsid"
+
+# --- Display page value cache (task 136) --------------------------------------
+
+# The four percentage rows are i2c reads. The page must not wait for them:
+# with a ddc-display.sh stub whose get blocks forever, the menu still appears
+# (cold cache: four "?" rows) and the background probe starts on its own.
+# shellcheck disable=SC2016 # the stub expands $* and ${DDC_BLOCK_LOG} at run time
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"${DDC_BLOCK_LOG}"\nexec sleep 300\n' \
+    >"$stub/ddc-display.sh"
+chmod +x "$stub/ddc-display.sh"
+
+rm -rf "$stub/disp-cold-state" "$stub/disp-block-rows" "$stub/disp-block-pgid"
+rm -f "$stub/disp-block-calls"
+export DDC_BLOCK_LOG="$stub/disp-block-calls"
+setsid bash -c '
+    source "$1"
+    stub_dir=$2
+    printf "%s\n" "$$" >"$stub_dir/disp-block-pgid"
+    STATE_DIR="$stub_dir/disp-cold-state"
+    pick_icon() { printf "%s\n" "$@" >"$stub_dir/disp-block-rows"; return 1; }
+    notify() { :; }
+    display_page
+' _ "$CC" "$stub" &
+page_pid=""
+for _ in {1..200}; do
+    [[ -z $page_pid && -e $stub/disp-block-pgid ]] && page_pid=$(<"$stub/disp-block-pgid")
+    [[ -n $page_pid ]] && [[ -e $stub/disp-block-rows ]] && break
+    sleep 0.1
+done
+# The menu is up; give the background probe a moment to log its first read.
+for _ in {1..20}; do
+    [[ -s $stub/disp-block-calls ]] && break
+    sleep 0.1
+done
+if [[ -e $stub/disp-block-rows ]] &&
+    grep -q 'Brightness: ? %' "$stub/disp-block-rows" &&
+    grep -q 'Contrast: ? %' "$stub/disp-block-rows" &&
+    grep -q 'Sharpness: ? %' "$stub/disp-block-rows" &&
+    grep -q 'Audio volume: ? %' "$stub/disp-block-rows" &&
+    [[ -s $stub/disp-block-calls ]]; then
+    pass "the Display page opens with ? rows while the VCP reads hang"
+else
+    fail "display cold open: rows=$(cat "$stub/disp-block-rows" 2>/dev/null) calls=$(cat "$stub/disp-block-calls" 2>/dev/null)"
+fi
+[[ -n $page_pid ]] && kill -- "-$page_pid" 2>/dev/null
+[[ -n $page_pid ]] && wait "$page_pid" 2>/dev/null
+rm -f "$stub/disp-block-pgid" "$stub/disp-block-calls"
+
+# A warm cache answers the rows instantly, again without touching ddcutil.
+rm -rf "$stub/disp-warm-state" "$stub/disp-warm-rows" "$stub/disp-warm-pgid"
+mkdir -p "$stub/disp-warm-state/ddc-values"
+printf '10 75\n12 40\n87 50\n62 30\n' >"$stub/disp-warm-state/ddc-values/all"
+setsid bash -c '
+    source "$1"
+    stub_dir=$2
+    printf "%s\n" "$$" >"$stub_dir/disp-warm-pgid"
+    STATE_DIR="$stub_dir/disp-warm-state"
+    pick_icon() { printf "%s\n" "$@" >"$stub_dir/disp-warm-rows"; return 1; }
+    notify() { :; }
+    display_page
+' _ "$CC" "$stub" &
+page_pid=""
+for _ in {1..200}; do
+    [[ -z $page_pid && -e $stub/disp-warm-pgid ]] && page_pid=$(<"$stub/disp-warm-pgid")
+    [[ -n $page_pid ]] && [[ -e $stub/disp-warm-rows ]] && break
+    sleep 0.1
+done
+if [[ -e $stub/disp-warm-rows ]] &&
+    grep -q 'Brightness: 75 %' "$stub/disp-warm-rows" &&
+    grep -q 'Contrast: 40 %' "$stub/disp-warm-rows" &&
+    grep -q 'Sharpness: 50 %' "$stub/disp-warm-rows" &&
+    grep -q 'Audio volume: 30 %' "$stub/disp-warm-rows" &&
+    ! grep -q '? %' "$stub/disp-warm-rows"; then
+    pass "the Display page serves the warm value cache without ddcutil"
+else
+    fail "display warm open: rows=$(cat "$stub/disp-warm-rows" 2>/dev/null)"
+fi
+[[ -n $page_pid ]] && kill -- "-$page_pid" 2>/dev/null
+[[ -n $page_pid ]] && wait "$page_pid" 2>/dev/null
+
+# A cold menu shows "?" while the background probe fills the cache from the
+# monitor reads.
+# shellcheck disable=SC2016 # the stub expands $2 and ${DDC_QUICK_LOG} at run time
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"${DDC_QUICK_LOG}"\ncase "$2" in\n  10) echo 60 ;;\n  12) echo 40 ;;\n  87) echo 50 ;;\n  62) echo 30 ;;\nesac\n' \
+    >"$stub/ddc-display.sh"
+chmod +x "$stub/ddc-display.sh"
+rm -rf "$stub/disp-fill-state" "$stub/disp-fill-rows"
+rm -f "$stub/disp-fill-calls"
+export DDC_QUICK_LOG="$stub/disp-fill-calls"
+(
+    STATE_DIR="$stub/disp-fill-state"
+    # shellcheck disable=SC2329
+    pick_icon() { printf '%s\n' "$@" >"$stub/disp-fill-rows"; return 1; }
+    # shellcheck disable=SC2329
+    notify() { :; }
+    display_page
+)
+fill_cache="$stub/disp-fill-state/ddc-values/all"
+for _ in {1..50}; do
+    [[ $(cat "$fill_cache" 2>/dev/null) == $'10 60\n12 40\n87 50\n62 30' ]] && break
+    sleep 0.1
+done
+if grep -q 'Brightness: ? %' "$stub/disp-fill-rows" &&
+    [[ $(cat "$fill_cache" 2>/dev/null) == $'10 60\n12 40\n87 50\n62 30' ]]; then
+    pass "the background probe fills the value cache behind the ? menu"
+else
+    fail "display fill: rows=$(cat "$stub/disp-fill-rows" 2>/dev/null) cache=$(cat "$fill_cache" 2>/dev/null)"
+fi
+
+# A successful set rewrites its cache entry right away, and a probe still
+# reading older values must not clobber it: the probe re-checks the file and
+# skips when a set changed it mid-flight. The in-flight guard keeps the page
+# at one probe: exactly four get reads for the two renders.
+# shellcheck disable=SC2016 # the stub expands $1/$2 and ${DDC_SET_LOG} at run time
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"${DDC_SET_LOG}"\nif [ "$1" = get ]; then\n  sleep 0.4\n  case "$2" in\n    10) echo 60 ;;\n    12) echo 40 ;;\n    87) echo 50 ;;\n    62) echo 30 ;;\n  esac\nfi\nexit 0\n' \
+    >"$stub/ddc-display.sh"
+chmod +x "$stub/ddc-display.sh"
+rm -rf "$stub/disp-set-state" "$stub/disp-set-picks"
+mkdir -p "$stub/disp-set-state/ddc-values"
+printf '10 75\n12 40\n87 50\n62 30\n' >"$stub/disp-set-state/ddc-values/all"
+rm -f "$stub/disp-set-calls" "$stub/disp-set-notes" "$stub/disp-set-rows"
+export DDC_SET_LOG="$stub/disp-set-calls"
+(
+    STATE_DIR="$stub/disp-set-state"
+    # shellcheck disable=SC2329
+    pick_icon() {
+        local n; n=$(cat "$stub/disp-set-picks" 2>/dev/null || echo 0); n=$((n + 1))
+        echo "$n" >"$stub/disp-set-picks"
+        printf '%s\n' "$@" >"$stub/disp-set-rows"
+        if ((n == 1)); then printf '%s\n' "Brightness: 75 %"; return 0; fi
+        return 1
+    }
+    # shellcheck disable=SC2329
+    ask_text() { printf '%s\n' "42"; }
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/disp-set-notes"; }
+    display_page
+)
+# Wait past the slow probe (4 x 0.4 s) so a clobbering probe would have written.
+sleep 2.2
+set_cache="$stub/disp-set-state/ddc-values/all"
+get_count="$(grep -c '^get ' "$stub/disp-set-calls" 2>/dev/null || true)"
+if grep -qxF 'set 10 42' "$stub/disp-set-calls" &&
+    grep -qx '10 42' "$set_cache" &&
+    grep -qx '12 40' "$set_cache" &&
+    grep -qx '87 50' "$set_cache" &&
+    grep -qx '62 30' "$set_cache" &&
+    grep -q 'Brightness: 42%' "$stub/disp-set-notes" &&
+    grep -q 'Brightness: 42 %' "$stub/disp-set-rows" &&
+    [[ $get_count == 4 ]]; then
+    pass "a successful set stores its value and the mid-probe set wins"
+else
+    fail "display set: calls=$(cat "$stub/disp-set-calls" 2>/dev/null) cache=$(cat "$set_cache" 2>/dev/null) notes=$(cat "$stub/disp-set-notes" 2>/dev/null) rows=$(cat "$stub/disp-set-rows" 2>/dev/null) gets=$get_count"
+fi
+
+# A probe that cannot read a code keeps that code's cached line: a transient
+# i2c failure must not erase a known value.
+# shellcheck disable=SC2016 # the stub expands $2 and ${DDC_QUICK_LOG} at run time
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"${DDC_QUICK_LOG}"\ncase "$2" in\n  10) exit 1 ;;\n  12) echo 60 ;;\n  87) echo 50 ;;\n  62) echo 30 ;;\nesac\n' \
+    >"$stub/ddc-display.sh"
+chmod +x "$stub/ddc-display.sh"
+rm -rf "$stub/disp-keep-state" "$stub/disp-keep-rows"
+mkdir -p "$stub/disp-keep-state/ddc-values"
+printf '10 75\n12 40\n87 50\n62 30\n' >"$stub/disp-keep-state/ddc-values/all"
+rm -f "$stub/disp-keep-calls"
+export DDC_QUICK_LOG="$stub/disp-keep-calls"
+(
+    STATE_DIR="$stub/disp-keep-state"
+    # shellcheck disable=SC2329
+    pick_icon() { printf '%s\n' "$@" >"$stub/disp-keep-rows"; return 1; }
+    # shellcheck disable=SC2329
+    notify() { :; }
+    display_page
+)
+keep_cache="$stub/disp-keep-state/ddc-values/all"
+for _ in {1..50}; do
+    grep -qx '12 60' "$keep_cache" 2>/dev/null && break
+    sleep 0.1
+done
+if grep -qx '10 75' "$keep_cache" &&
+    grep -qx '12 60' "$keep_cache" &&
+    grep -qx '87 50' "$keep_cache" &&
+    grep -qx '62 30' "$keep_cache"; then
+    pass "a probe that cannot read a code keeps its cached line"
+else
+    fail "display keep: cache=$(cat "$keep_cache" 2>/dev/null)"
+fi
+
+# The cache is per monitor target: picking a monitor re-reads that target's
+# file, and the probe for a single display passes --display to get.
+rm -rf "$stub/disp-target-state" "$stub/disp-target-rows" "$stub/disp-target-picks"
+mkdir -p "$stub/disp-target-state/ddc-values"
+printf '10 11\n12 22\n87 33\n62 44\n' >"$stub/disp-target-state/ddc-values/all"
+printf '10 66\n12 55\n87 44\n62 33\n' >"$stub/disp-target-state/ddc-values/2"
+# shellcheck disable=SC2016 # the stub expands $1/$2 and ${DDC_QUICK_LOG} at run time
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"${DDC_QUICK_LOG}"\ncase "$1" in\n  list) printf "2\\tDEL:DELL P2411H\\n" ;;\nesac\ncase "$2" in\n  10) echo 60 ;;\n  12) echo 40 ;;\n  87) echo 50 ;;\n  62) echo 30 ;;\nesac\n' \
+    >"$stub/ddc-display.sh"
+chmod +x "$stub/ddc-display.sh"
+rm -f "$stub/disp-target-calls"
+export DDC_QUICK_LOG="$stub/disp-target-calls"
+(
+    STATE_DIR="$stub/disp-target-state"
+    # shellcheck disable=SC2329
+    pick_icon() {
+        local n; n=$(cat "$stub/disp-target-picks" 2>/dev/null || echo 0); n=$((n + 1))
+        echo "$n" >"$stub/disp-target-picks"
+        printf '%s\n' "$@" >"$stub/disp-target-rows"
+        case "$n" in
+            1) printf '%s\n' "Monitor: All monitors" ;;
+            2) printf '%s\n' "DEL:DELL P2411H" ;;
+            *) return 1 ;;
+        esac
+    }
+    # shellcheck disable=SC2329
+    notify() { :; }
+    display_page
+)
+if grep -q 'Monitor: DEL:DELL P2411H' "$stub/disp-target-rows" &&
+    grep -q 'Brightness: 66 %' "$stub/disp-target-rows" &&
+    grep -q 'Contrast: 55 %' "$stub/disp-target-rows" &&
+    ! grep -q 'Brightness: 11 %' "$stub/disp-target-rows"; then
+    pass "the Display page reads the per-target value cache"
+else
+    fail "display target: rows=$(cat "$stub/disp-target-rows" 2>/dev/null)"
+fi
+
+# The probe of a single display writes that target's file and passes
+# --display through to every get.
+rm -rf "$stub/disp-unit-state"
+rm -f "$stub/disp-unit-calls"
+export DDC_QUICK_LOG="$stub/disp-unit-calls"
+(
+    STATE_DIR="$stub/disp-unit-state"
+    # shellcheck disable=SC2034 # read by display_refresh_bg in the sourced script
+    DDC_VALUES_BG=""
+    display_refresh_bg 2 10 12 87 62
+    for _ in {1..50}; do
+        [[ -s "$STATE_DIR/ddc-values/2" ]] && break
+        sleep 0.1
+    done
+)
+if grep -qxF 'get 10 --display 2' "$stub/disp-unit-calls" &&
+    grep -qxF 'get 62 --display 2' "$stub/disp-unit-calls" &&
+    [[ $(cat "$stub/disp-unit-state/ddc-values/2" 2>/dev/null) == $'10 60\n12 40\n87 50\n62 30' ]]; then
+    pass "display_refresh_bg probes one display and writes its own cache file"
+else
+    fail "display refresh unit: calls=$(cat "$stub/disp-unit-calls" 2>/dev/null) cache=$(cat "$stub/disp-unit-state/ddc-values/2" 2>/dev/null)"
+fi
+
+# The cache helpers round-trip values, replace a code's line in place and
+# reject garbage without corrupting the file.
+rm -rf "$stub/disp-cache-unit"
+(
+    STATE_DIR="$stub/disp-cache-unit"
+    file="$(display_cache_file all)"
+    [[ $file == "$STATE_DIR/ddc-values/all" ]] || exit 11
+    [[ $(display_cache_file 2) == "$STATE_DIR/ddc-values/2" ]] || exit 12
+    display_cache_store "$file" 10 42 || exit 13
+    display_cache_store "$file" 12 55 || exit 14
+    display_cache_store "$file" 10 77 || exit 15
+    [[ $(display_cache_get "$file" 10) == 77 ]] || exit 16
+    [[ $(display_cache_get "$file" 12) == 55 ]] || exit 17
+    [[ -z $(display_cache_get "$file" 87) ]] || exit 18
+    display_cache_store "$file" 87 abc || exit 19
+    [[ -z $(display_cache_get "$file" 87) ]] || exit 20
+    [[ $(cat "$file") == $'10 77\n12 55' ]] || exit 21
+)
+rc=$?
+if ((rc == 0)); then
+    pass "display cache helpers round-trip and reject garbage"
+else
+    fail "display cache helpers failed at step $rc"
+fi
 
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))

@@ -2190,17 +2190,108 @@ record_page() {
 
 # External monitors over DDC/CI. Every action applies to all monitors unless a
 # single one is picked. Internal panels are handled by the brightness keys.
+
+# The four percentage rows are i2c reads (one ddcutil getvcp each), and
+# reading them synchronously delays the menu by seconds (task 136). The page
+# answers from a small per-target cache instead: a cold cache shows "?", one
+# background probe per render fills it, and a successful set rewrites its
+# entry right away so the next render never shows a stale number after an
+# explicit change. The cache is display-only state — plain ddc-display.sh
+# get stays fresh for panel-brightness.sh.
+DDC_VALUES_BG=""
+
+# One cache file per monitor target: "all" for every monitor, the display
+# number for a single one. Lines are "<vcp> <percent>".
+display_cache_file() {
+    printf '%s/ddc-values/%s' "$STATE_DIR" "${1:-all}"
+}
+
+# The cached percent for one VCP code; empty when the cache holds no valid
+# value (the row shows "?" then).
+display_cache_get() {
+    local file="$1" code="$2" line_code line_value value=""
+    [[ -r $file ]] || return 0
+    while IFS=' ' read -r line_code line_value; do
+        if [[ $line_code == "$code" ]]; then
+            value="$line_value"
+            break
+        fi
+    done <"$file"
+    [[ $value =~ ^[0-9]+$ ]] || return 0
+    printf '%s' "$value"
+}
+
+# Rewrite one code's line, keeping the others: a successful set must be
+# visible on the next render even before the next probe lands.
+display_cache_store() {
+    local file="$1" code="$2" percent="$3" line_code line_value matched=0
+    local -a lines=()
+    [[ $percent =~ ^[0-9]+$ ]] || return 0
+    mkdir -p -- "${file%/*}" 2>/dev/null || return 1
+    if [[ -r $file ]]; then
+        while IFS=' ' read -r line_code line_value; do
+            if [[ $line_code == "$code" ]]; then
+                lines+=("$code $percent")
+                matched=1
+            else
+                lines+=("$line_code $line_value")
+            fi
+        done <"$file"
+    fi
+    ((matched)) || lines+=("$code $percent")
+    printf '%s\n' "${lines[@]}" >"$file" 2>/dev/null || true
+}
+
+# Refresh one target's cache in the background: the four i2c reads leave the
+# open path. The first argument is the picked display number, empty for all
+# monitors. A probe already in flight means this process is reading the
+# values right now, so the render skips the spawn. The probe re-checks the
+# cache file before writing and skips when it changed mid-probe: a set that
+# landed during the probe rewrites the cache and must win over values the
+# probe read before the change.
+display_refresh_bg() {
+    local picked="${1:-}" file before code current
+    local -a extra=() codes=("${@:2}") values=()
+    local i
+    [[ -n $picked ]] && extra=(--display "$picked")
+    file="$(display_cache_file "${picked:-all}")"
+    if [[ -n $DDC_VALUES_BG ]] && kill -0 "$DDC_VALUES_BG" 2>/dev/null; then
+        return 0
+    fi
+    # %.Y, not %Y: a set landing in the same second must still change the
+    # stamp, or the guard below would miss exactly the race it exists for.
+    before="$(stat -c %.Y "$file" 2>/dev/null || true)"
+    (
+        for code in "${codes[@]}"; do
+            current="$(ddc-display.sh get "$code" "${extra[@]}" 2>/dev/null || true)"
+            values+=("$current")
+        done
+        # The file changed while the probe ran: a set landed, its values are
+        # newer, leave them alone.
+        [[ $(stat -c %.Y "$file" 2>/dev/null || true) == "$before" ]] || exit 0
+        # Merge into the cache: a code the probe could not read keeps its
+        # cached line, so a transient i2c failure never erases a known value.
+        for i in "${!codes[@]}"; do
+            [[ -n ${values[$i]} ]] || continue
+            display_cache_store "$file" "${codes[$i]}" "${values[$i]}"
+        done
+    ) &
+    DDC_VALUES_BG=$!
+}
+
 display_page() {
-    local choice value target_label="All monitors" display name label index code current
+    local choice value target_label="All monitors"
+    local display name label index code current cache_file
     local -a target_args=()
     local percent_codes=(10 12 87 62)
     local percent_names=("Brightness" "Contrast" "Sharpness" "Audio volume")
 
     while :; do
         local -a specs=()
+        cache_file="$(display_cache_file "${display:-all}")"
         specs+=($'\uf108|Monitor: '"$target_label")
         for index in "${!percent_codes[@]}"; do
-            current="$(ddc-display.sh get "${percent_codes[$index]}" "${target_args[@]}" 2>/dev/null)"
+            current="$(display_cache_get "$cache_file" "${percent_codes[$index]}")"
             specs+=($'\uf042|'"${percent_names[$index]}"': '"${current:-?}"' %')
         done
         specs+=(
@@ -2208,6 +2299,7 @@ display_page() {
             $'\uf0c9|Input source'
             $'\uf013|Other VCP code…'
         )
+        display_refresh_bg "${display:-}" "${percent_codes[@]}"
         choice="$(pick_icon "Display" "${specs[@]}")" || return 0
         case "$choice" in
             "Monitor:"*)
@@ -2240,6 +2332,10 @@ display_page() {
                 value="$(ask_text "$label (0-100)")" || continue
                 [[ $value =~ ^[0-9]+$ ]] || continue
                 if ddc-display.sh set "$code" "$value" "${target_args[@]}" >/dev/null 2>&1; then
+                    # The set is the new truth: store it right away so the
+                    # next render shows it even before the next probe lands.
+                    display_cache_store "$(display_cache_file "${display:-all}")" \
+                        "$code" "$value"
                     notify "$label: ${value}%"
                 else
                     notify "Could not set ${label,,} (check the i2c group)"
