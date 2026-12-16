@@ -24,9 +24,7 @@ theme_source_args() {
 theme_wallpaper_path() {
     local candidate=""
 
-    if [[ -n ${WALLPAPER_ARG:-} ]]; then
-        candidate="$WALLPAPER_ARG"
-    elif [[ -r $REAL_HOME/.config/hypr/wallpaper.path ]]; then
+    if [[ -r $REAL_HOME/.config/hypr/wallpaper.path ]]; then
         candidate="$(<"$REAL_HOME/.config/hypr/wallpaper.path")"
     elif [[ -r $REAL_HOME/.config/hypr/colors.lua ]]; then
         candidate="$(awk -F'"' '/^[[:space:]]*image[[:space:]]*=/{print $2; exit}' \

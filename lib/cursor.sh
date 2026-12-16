@@ -300,15 +300,13 @@ install_cursor() {
     local theme size archive
 
     load_cursor_conf
-    theme="${CURSOR_THEME_ARG:-$CURSOR_THEME}"
-    size="${CURSOR_SIZE_ARG:-$CURSOR_SIZE}"
+    theme="$CURSOR_THEME"
+    size="$CURSOR_SIZE"
     cursor_validate_size "$size"
 
-    if [[ -z $CURSOR_ARCHIVE_ARG ]] && cursor_repo_theme_dir >/dev/null; then
+    if cursor_repo_theme_dir >/dev/null; then
         cursor_install_repo_theme "$theme" || true
         archive=""
-    elif [[ -n $CURSOR_ARCHIVE_ARG ]]; then
-        archive="$CURSOR_ARCHIVE_ARG"
     else
         archive="$(cursor_archive_default || true)"
     fi

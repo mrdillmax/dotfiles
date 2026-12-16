@@ -24,12 +24,6 @@ GPU_PROFILE="${GPU_PROFILE:-$(detect_gpu_profile)}"
 ALL=0
 # shellcheck disable=SC2034
 ASSUME_YES=0
-# shellcheck disable=SC2034
-PACKAGES_ARG=""
-# shellcheck disable=SC2034
-CATEGORY_ARG=""
-# shellcheck disable=SC2034
-APPS_ARG=""
 
 printf 'repository: %s\n' "$DOTFILES_DIR"
 printf 'commit:     %s\n' "$(git -C "$DOTFILES_DIR" rev-parse --short HEAD 2>/dev/null || printf 'unknown')"

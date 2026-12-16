@@ -29,19 +29,15 @@ DRY_RUN=0
 ASSUME_YES=0
 VERBOSE=0
 # Internal state read by the lib functions; the CLI sets none of these.
+# DO_SYSTEM and FORCE have no production setter; tests/uninstall.sh pins them.
 DO_SYSTEM=0
 FORCE=0
 REMOVE_PACKAGES=0
 MODULES_ARG=""
-# Selection/argument overrides the lib functions accept; the menu leaves them
-# empty and picks interactively.
-CATEGORY_ARG=""
-APPS_ARG=""
-PACKAGES_ARG=""
-CURSOR_ARCHIVE_ARG=""
-CURSOR_THEME_ARG=""
-CURSOR_SIZE_ARG=""
-WALLPAPER_ARG=""
+# Argument overrides the lib functions accept; the menu leaves them empty.
+# IFACE_ARG and AUTOLOGIN_USER_ARG are the seams for applying /etc files
+# through the lib functions directly; KERNEL_LEVEL_ARG falls back to the CPU
+# level and is pinned by tests/kernel.sh.
 IFACE_ARG=""
 AUTOLOGIN_USER_ARG=""
 KERNEL_LEVEL_ARG=""

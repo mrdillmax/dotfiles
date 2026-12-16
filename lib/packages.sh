@@ -81,16 +81,6 @@ catalog_default_packages() {
     done < <(catalog_lines)
 }
 
-catalog_default_packages_for_category() {
-    local category="$1"
-    local pkg _category _role default host gpu _description
-    while IFS=$'\t' read -r pkg _category _role default host gpu _description; do
-        [[ $default == yes ]] || continue
-        catalog_applicable "$host" "$gpu" || continue
-        printf '%s\n' "$pkg"
-    done < <(catalog_rows_for_category "$category")
-}
-
 package_manager() {
     if command -v pacman >/dev/null 2>&1; then
         printf 'pacman\n'
@@ -162,22 +152,7 @@ select_categories() {
     SELECTED_CATEGORIES=()
     mapfile -t categories < <(catalog_categories)
 
-    [[ -n ${PACKAGES_ARG:-} ]] && return 0
     ((${#categories[@]} == 0)) && return 0
-
-    if [[ -n ${CATEGORY_ARG:-} ]]; then
-        local -a names=()
-        IFS=',' read -r -a names <<<"$CATEGORY_ARG"
-        local name
-        for name in "${names[@]}"; do
-            [[ -n $name ]] || continue
-            if ! printf '%s\n' "${categories[@]}" | grep -Fxq -- "$name"; then
-                die "unknown package category: $name"
-            fi
-            SELECTED_CATEGORIES+=("$name")
-        done
-        return 0
-    fi
 
     # Non-interactive mode: install no packages.
     if (( ASSUME_YES )) || [[ ! -t 0 ]]; then
@@ -202,27 +177,8 @@ select_categories() {
 select_apps() {
     SELECTED_APPLICATIONS=()
 
-    if [[ -n ${PACKAGES_ARG:-} ]]; then
-        IFS=',' read -r -a SELECTED_APPLICATIONS <<<"$PACKAGES_ARG"
-        return 0
-    fi
-
-    if [[ -n ${APPS_ARG:-} ]]; then
-        IFS=',' read -r -a SELECTED_APPLICATIONS <<<"$APPS_ARG"
-        return 0
-    fi
-
     if (( ASSUME_YES )) || [[ ! -t 0 ]]; then
-        # A category without a terminal selects its defaults. With no category
-        # the caller asked for nothing.
-        if [[ -n ${CATEGORY_ARG:-} ]]; then
-            local category
-            for category in "${SELECTED_CATEGORIES[@]}"; do
-                while IFS= read -r pkg; do
-                    SELECTED_APPLICATIONS+=("$pkg")
-                done < <(catalog_default_packages_for_category "$category")
-            done
-        fi
+        # Non-interactive mode: nothing was selected, so nothing installs.
         return 0
     fi
 
