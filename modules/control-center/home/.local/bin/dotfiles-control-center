@@ -562,6 +562,8 @@ notifications_label() {
     fi
 }
 
+# Mirrors idle-tune.sh's state: idle-tune.sh owns idle.conf and defaults to
+# enabled, so only an explicit ENABLED=0 reads as off.
 idle_label() {
     if grep -q '^ENABLED=0' "$STATE_DIR/idle.conf" 2>/dev/null; then
         printf 'Enable idle'
@@ -573,6 +575,8 @@ idle_toggle() {
     if have idle-tune.sh; then
         idle-tune.sh toggle >/dev/null 2>&1 || true
     elif [[ -r $STATE_DIR/idle.conf ]]; then
+        # Defensive fallback: both callers gate on idle-tune.sh, so this only
+        # runs when the helper vanished mid-session; flip the file directly.
         if grep -q '^ENABLED=0' "$STATE_DIR/idle.conf" 2>/dev/null; then
             sed -i 's/^ENABLED=0/ENABLED=1/' "$STATE_DIR/idle.conf"
         else
@@ -699,6 +703,11 @@ nightlight_page() {
     done
 }
 
+# Mirrors idle-tune.sh's load_state: the same eight numeric keys, the same
+# defaults and the same numeric check (idle_label reads the ENABLED flag
+# separately). idle.conf is owned by idle-tune.sh — keep both in sync when
+# its format changes (the values here are display-only; idle-tune.sh
+# validates stored values on read and CLI values on set).
 idle_load_state() {
     local key val
     BATTERY_DIM=150
@@ -805,6 +814,9 @@ idle_page() {
     done
 }
 
+# The state file exists only while game mode is on: gamemode.sh writes it on
+# enable and removes it on disable (its toggle keys off the same check), so
+# the row mirrors the file's existence.
 gamemode_label() {
     if [[ -r $STATE_DIR/gamemode.conf ]]; then
         printf 'Disable game mode'
