@@ -152,14 +152,20 @@ grep -rnE 'HDMI-A-[0-9]|DP-[0-9]|eDP-[0-9]|HEADLESS-[0-9]' \
 
 section "Hardcoded paths"
 
-home_hits="$(grep -rnP '(?<![A-Za-z0-9._/-])/home/[A-Za-z0-9._-]+/' \
+# The lookbehind mirrors hooks/pre-commit's warn_re (task 122; the copies
+# must stay in sync): repo-relative glob/placeholder paths
+# (modules/*/home/, <name>/home/) stay exempt while a redirect into a user
+# home directory stays flagged. The hook skips itself in its own scan; skip
+# it here too — its comments document the regex with example paths.
+home_hits="$(grep -rnP '(?<![A-Za-z0-9._/*-])(?<![a-z]>)/home/[A-Za-z0-9._-]+/' \
     "$DOTFILES_DIR" \
     --exclude-dir=.git \
     --exclude-dir=.superpowers \
     --exclude-dir=personal \
     --exclude-dir=tests \
     --exclude='*.md' \
-    --exclude=.gitignore 2>/dev/null || true)"
+    --exclude=.gitignore \
+    --exclude=pre-commit 2>/dev/null || true)"
 if [[ -z $home_hits ]]; then
     pass "no hardcoded user home paths"
 else
