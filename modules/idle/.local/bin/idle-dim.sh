@@ -15,7 +15,7 @@ find_panel() {
     local candidate
     for candidate in \
         "$SELF_DIR/panel-brightness.sh" \
-        "$SELF_DIR/../../../../hypr/home/.local/bin/panel-brightness.sh"; do
+         "$SELF_DIR/../../../hypr/.local/bin/panel-brightness.sh"; do
         [[ -x $candidate ]] && { printf '%s' "$candidate"; return 0; }
     done
     candidate="$(command -v panel-brightness.sh 2>/dev/null)" && [[ -n $candidate ]] &&

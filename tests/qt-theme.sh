@@ -53,7 +53,7 @@ fi
 test_color="#123456"
 mkdir -p "$work/.config/qt5ct"
 sed -E "s/\{\{colors\.[a-z_]+\.default\.hex\}\}/$test_color/g" \
-    "$ROOT/modules/matugen/home/.config/matugen/templates/kde_scheme.colors" \
+    "$ROOT/modules/matugen/.config/matugen/templates/kde_scheme.colors" \
     >"$work/Matugen-test.colors"
 if grep -q '{{' "$work/Matugen-test.colors" ||
         ! grep -q "$test_color" "$work/Matugen-test.colors"; then

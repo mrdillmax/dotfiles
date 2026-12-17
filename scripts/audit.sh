@@ -125,9 +125,8 @@ section "Monitor portability"
 # lines that only start with a comment marker (#, --, *) cannot break
 # portability; the pass message below covers the preset and the docs.
 # docs/ is filtered by full path rather than --exclude-dir, which would
-# also skip a shipped modules/<name>/home/.../docs/ subtree (home/ trees
-# are stowed wholesale). docs/ itself never ships: nothing links it into
-# $HOME.
+# also skip a shipped modules/<name>/.../docs/ subtree (module trees are
+# stowed wholesale). docs/ itself never ships: nothing links it into $HOME.
 monitor_hits="$(grep -rnE 'HDMI-A-[0-9]|DP-[0-9]|eDP-[0-9]|HEADLESS-[0-9]' \
     "$DOTFILES_DIR" \
     --exclude-dir=.git \

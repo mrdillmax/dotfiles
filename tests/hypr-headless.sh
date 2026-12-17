@@ -17,7 +17,7 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-HYPR_CONF="$ROOT/modules/hypr/home/.config/hypr"
+HYPR_CONF="$ROOT/modules/hypr/.config/hypr"
 DRM_DIR="${HYPR_SMOKE_DRM_DIR:-/dev/dri}"
 PASS=0
 FAIL=0

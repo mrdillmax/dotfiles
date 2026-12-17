@@ -8,7 +8,7 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CC="$ROOT/modules/control-center/home/.local/bin/dotfiles-control-center"
+CC="$ROOT/modules/control-center/.local/bin/dotfiles-control-center"
 PASS=0
 FAIL=0
 
@@ -27,7 +27,7 @@ XDG_CACHE_HOME="$work/cache"
 XDG_STATE_HOME="$work/state"
 mkdir -p "$HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME" "$work/bin" \
     "$work/xdg/rofi" "$work/sysfs-net" "$work/sysfs-bt"
-cp "$ROOT/modules/control-center/home/.config/rofi/control-center.rasi" \
+cp "$ROOT/modules/control-center/.config/rofi/control-center.rasi" \
     "$XDG_CONFIG_HOME/rofi/control-center.rasi"
 export HOME XDG_CONFIG_HOME XDG_CACHE_HOME XDG_STATE_HOME
 # Hardware probes read sysfs; empty roots hide the radio rows deterministically.

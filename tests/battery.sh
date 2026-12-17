@@ -3,7 +3,7 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SCRIPT="$ROOT/modules/battery/home/.local/bin/battery-alert.sh"
+SCRIPT="$ROOT/modules/battery/.local/bin/battery-alert.sh"
 PASS=0
 FAIL=0
 pass() { PASS=$((PASS + 1)); printf 'PASS %s\n' "$*"; }

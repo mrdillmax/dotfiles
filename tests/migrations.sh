@@ -138,5 +138,44 @@ else
     fail "0001 changed an already-upgraded manifest"
 fi
 
+# The real 0002 rewrites the source column out of the old modules/<name>/home/
+# layout: this repository's old sources move up one level, every other column
+# and every other source stays, and a second run changes nothing.
+old_source="$ROOT/modules/hypr/home/.config/hypr/colors.lua"
+new_source="$ROOT/modules/hypr/.config/hypr/colors.lua"
+kept_source="$ROOT/modules/apps/.config/mozilla/firefox/p/user.css"
+nested_source="$ROOT/modules/apps/.config/app/home/deep.conf"
+printf 'link\t/home/x/.config/a\t%s\t-\t-\ncopy\t/home/x/.config/b\t%s\tabc\t-\nlink\t/home/x/.config/c\t-\t-\t-\nlink\t/home/x/.config/d\t%s\t-\t-\n' \
+    "$old_source" "$kept_source" "$nested_source" >"$STATE_FILE"
+manifest_before="$(wc -l <"$BACKUP_DIR/manifest.tsv")"
+env DOTFILES_DIR="$ROOT" REAL_HOME="$REAL_HOME" STATE_DIR="$STATE_DIR" \
+    STATE_FILE="$STATE_FILE" BACKUP_DIR="$BACKUP_DIR" \
+    bash "$ROOT/migrations/0002-stow-classic-layout.sh"
+if [[ $(awk -F'\t' 'NR==1{print $3}' "$STATE_FILE") == "$new_source" ]] &&
+    [[ $(awk -F'\t' 'NR==2{print $3}' "$STATE_FILE") == "$kept_source" ]] &&
+    [[ $(awk -F'\t' 'NR==3{print $3}' "$STATE_FILE") == "-" ]] &&
+    [[ $(awk -F'\t' 'NR==4{print $3}' "$STATE_FILE") == "$nested_source" ]] &&
+    [[ $(awk -F'\t' 'NR==1{print $2"|"$4"|"$5}' "$STATE_FILE") == "/home/x/.config/a|-|-" ]]; then
+    pass "0002 rewrites only this repo's old source column"
+else
+    fail "0002 rewrite: $(cat "$STATE_FILE")"
+fi
+if [[ $(wc -l <"$BACKUP_DIR/manifest.tsv") == "$((manifest_before + 1))" ]]; then
+    pass "0002 backs the manifest up before editing"
+else
+    fail "0002 backup: $(wc -l <"$BACKUP_DIR/manifest.tsv") vs $manifest_before"
+fi
+before="$(sha256sum "$STATE_FILE" | cut -d' ' -f1)"
+manifest_before="$(wc -l <"$BACKUP_DIR/manifest.tsv")"
+env DOTFILES_DIR="$ROOT" REAL_HOME="$REAL_HOME" STATE_DIR="$STATE_DIR" \
+    STATE_FILE="$STATE_FILE" BACKUP_DIR="$BACKUP_DIR" \
+    bash "$ROOT/migrations/0002-stow-classic-layout.sh"
+if [[ $(sha256sum "$STATE_FILE" | cut -d' ' -f1) == "$before" &&
+    $(wc -l <"$BACKUP_DIR/manifest.tsv") == "$manifest_before" ]]; then
+    pass "0002 is idempotent"
+else
+    fail "0002 changed an already-migrated manifest"
+fi
+
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))

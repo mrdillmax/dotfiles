@@ -46,7 +46,7 @@ end
 return M
 EOF
 
-cp "$ROOT"/modules/hypr/home/.config/hypr/*.lua "$work/home/.config/hypr/"
+cp "$ROOT"/modules/hypr/.config/hypr/*.lua "$work/home/.config/hypr/"
 
 # Strip Hyprland's ANSI colors so the greps stay readable.
 run_verify() {

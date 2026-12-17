@@ -169,7 +169,7 @@ files are installed, and after the kernel step installs a new kernel.
 install.sh            installer: interactive menu, plus --dry-run
 bootstrap.sh          fresh-machine prerequisites, then the installer
 lib/                  shared installer functions
-modules/<name>/       one module each: module.conf + home/ config files
+modules/<name>/       one module each: module.conf + config files
 hosts/<host>/         per-host: monitors, input, appearance, environment
 profiles/gpu/         GPU profile templates (nvidia, amd, …)
 system/               opt-in /etc files (menu → System configuration)

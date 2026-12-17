@@ -4,7 +4,7 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CC="$ROOT/modules/control-center/home/.local/bin/dotfiles-control-center"
+CC="$ROOT/modules/control-center/.local/bin/dotfiles-control-center"
 PASS=0
 FAIL=0
 
@@ -1989,14 +1989,14 @@ ml_repo="$stub/ml-repo"
 ml_home="$stub/ml-home"
 ml_state="$stub/ml-state"
 mkdir -p "$ml_repo/hosts/test" \
-    "$ml_repo/modules/control-center/home/.local/bin" \
+    "$ml_repo/modules/control-center/.local/bin" \
     "$ml_home" "$ml_state"
 cp -R "$ml_src/lib" "$ml_repo/lib"
 printf '#!/bin/sh\nexit 0\n' >"$ml_repo/install.sh"
 chmod +x "$ml_repo/install.sh"
-cp "$ml_src/modules/control-center/home/.local/bin/dotfiles-monitor-layout.sh" \
-    "$ml_repo/modules/control-center/home/.local/bin/"
-ml_helper="$ml_repo/modules/control-center/home/.local/bin/dotfiles-monitor-layout.sh"
+cp "$ml_src/modules/control-center/.local/bin/dotfiles-monitor-layout.sh" \
+    "$ml_repo/modules/control-center/.local/bin/"
+ml_helper="$ml_repo/modules/control-center/.local/bin/dotfiles-monitor-layout.sh"
 
 # The Configuration page lists Monitor layout on desktop and laptop hosts
 # (the entry is not laptop-gated) and hides it without a repository; the row
@@ -2057,7 +2057,7 @@ rm -f "$stub/ml-cfg-rows" "$stub/ml-cfg-rows-laptop" "$stub/ml-cfg-rows-norepo" 
 if grep -q '|Monitor layout' "$stub/ml-cfg-rows" 2>/dev/null &&
     grep -q '|Monitor layout' "$stub/ml-cfg-rows-laptop" 2>/dev/null &&
     ! grep -q '|Monitor layout' "$stub/ml-cfg-rows-norepo" 2>/dev/null &&
-    grep -qF "$ml_src/modules/control-center/home/.local/bin/dotfiles-monitor-layout.sh layout" "$stub/ml-route" 2>/dev/null; then
+    grep -qF "$ml_src/modules/control-center/.local/bin/dotfiles-monitor-layout.sh layout" "$stub/ml-route" 2>/dev/null; then
     pass "Configuration lists and routes the Monitor layout entry on both host types"
 else
     fail "Monitor layout entry: desktop=$(cat "$stub/ml-cfg-rows" 2>/dev/null) laptop=$(cat "$stub/ml-cfg-rows-laptop" 2>/dev/null) norepo=$(cat "$stub/ml-cfg-rows-norepo" 2>/dev/null) route=$(cat "$stub/ml-route" 2>/dev/null)"
@@ -2069,12 +2069,12 @@ fi
 ml_wd_repo="$stub/ml-wd-repo"
 ml_wd_home="$stub/ml-wd-home"
 mkdir -p "$ml_wd_repo/hosts/test" \
-    "$ml_wd_repo/modules/control-center/home/.local/bin" \
+    "$ml_wd_repo/modules/control-center/.local/bin" \
     "$ml_wd_home" "$stub/ml-state2"
 cp -R "$ml_src/lib" "$ml_wd_repo/lib"
 cp "$ml_repo/install.sh" "$ml_wd_repo/install.sh"
-cp "$ml_helper" "$ml_wd_repo/modules/control-center/home/.local/bin/"
-ml_wd_helper="$ml_wd_repo/modules/control-center/home/.local/bin/dotfiles-monitor-layout.sh"
+cp "$ml_helper" "$ml_wd_repo/modules/control-center/.local/bin/"
+ml_wd_helper="$ml_wd_repo/modules/control-center/.local/bin/dotfiles-monitor-layout.sh"
 ml_preset="$ml_wd_repo/hosts/test/monitors.conf.sh"
 cat >"$ml_preset" <<'EOF'
 MON_COUNT=2
@@ -2161,12 +2161,12 @@ fi
 ml_l_repo="$stub/ml-l-repo"
 ml_l_home="$stub/ml-l-home"
 mkdir -p "$ml_l_repo/hosts/test" \
-    "$ml_l_repo/modules/control-center/home/.local/bin" \
+    "$ml_l_repo/modules/control-center/.local/bin" \
     "$ml_l_home" "$stub/ml-state3"
 cp -R "$ml_src/lib" "$ml_l_repo/lib"
 cp "$ml_repo/install.sh" "$ml_l_repo/install.sh"
-cp "$ml_helper" "$ml_l_repo/modules/control-center/home/.local/bin/"
-ml_l_helper="$ml_l_repo/modules/control-center/home/.local/bin/dotfiles-monitor-layout.sh"
+cp "$ml_helper" "$ml_l_repo/modules/control-center/.local/bin/"
+ml_l_helper="$ml_l_repo/modules/control-center/.local/bin/dotfiles-monitor-layout.sh"
 cat >>"$ml_l_repo/lib/tui.sh" <<'EOF'
 
 # Test stubs appended by tests/control-center.sh: canned TUI answers.

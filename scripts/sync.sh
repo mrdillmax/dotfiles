@@ -24,6 +24,11 @@ ASSUME_YES=0
 source "$DOTFILES_DIR/lib/common.sh"
 # shellcheck source=lib/secrets.sh
 source "$DOTFILES_DIR/lib/secrets.sh"
+# The stow ignore tails: sync must skip the same repo-only files the
+# installer never links. Sourcing lib/install.sh only defines functions
+# (plus its own source guard).
+# shellcheck source=lib/install.sh
+source "$DOTFILES_DIR/lib/install.sh"
 # shellcheck source=lib/tui.sh
 source "$DOTFILES_DIR/lib/tui.sh"
 
@@ -153,18 +158,21 @@ sync_live_rel() {
 # Print "module<TAB>repo_rel<TAB>live_rel<TAB>template" for every pullable file.
 sync_entries() {
     local module="$1"
-    local root="$DOTFILES_DIR/modules/$module/home"
+    local root="$DOTFILES_DIR/modules/$module"
     local src rel repo_rel template
 
     [[ -d $root ]] || return 0
 
     while IFS= read -r src; do
         rel="${src#"$root"/}"
-        repo_rel="modules/$module/home/$rel"
+        repo_rel="modules/$module/$rel"
 
         case "$repo_rel" in
             personal/*|*/personal/*) continue ;;
         esac
+        # Repo-only files (module.conf, uwsm env fragments, the plugin tree)
+        # are never linked into $HOME, so there is no live copy to pull.
+        stow_repo_only "$rel" && continue
         is_generated_output_path "$repo_rel" && continue
         is_forbidden_path "$repo_rel" && continue
         is_forbidden_path "$rel" && continue

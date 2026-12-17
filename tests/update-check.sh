@@ -4,7 +4,7 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CHECK="$ROOT/modules/control-center/home/.local/bin/dotfiles-update-check.sh"
+CHECK="$ROOT/modules/control-center/.local/bin/dotfiles-update-check.sh"
 PASS=0
 FAIL=0
 

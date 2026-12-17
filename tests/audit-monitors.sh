@@ -34,8 +34,8 @@ printf '| `monitor` | open on monitor (`"1"`, `"DP-1"`) |\n' \
 printf 'The laptop panel is eDP-1.\n' >"$repo/docs/system.md"
 printf 'External monitor: HDMI-A-1.\n' >"$repo/README.md"
 printf 'MON_NAME=("eDP-1")\n' >"$repo/hosts/laptop/monitors.conf.sh"
-mkdir -p "$repo/modules/comment/home/.config"
-printf '  # example: DP-1\n' >"$repo/modules/comment/home/.config/comment.conf"
+mkdir -p "$repo/modules/comment/.config"
+printf '  # example: DP-1\n' >"$repo/modules/comment/.config/comment.conf"
 
 # Stubs: nothing installed, no live Hyprland, fake passwd entry for real_home.
 # shellcheck disable=SC2016 # the stub expands its own $FAKE_HOME at run time
@@ -61,11 +61,11 @@ else
 fi
 
 # --- shipped files still fail --------------------------------------------------
-# home/ trees are stowed wholesale, so a nested docs/ directory under a
+# Module trees are stowed wholesale, so a nested docs/ directory under a
 # module ships too: the docs exemption must anchor to the top-level docs/.
-mkdir -p "$repo/modules/guard/home/.config/app/docs"
-printf 'monitor = "DP-1"\n' >"$repo/modules/guard/home/.config/guard.conf"
-printf 'panel = "eDP-1"\n' >"$repo/modules/guard/home/.config/app/docs/panel.conf"
+mkdir -p "$repo/modules/guard/.config/app/docs"
+printf 'monitor = "DP-1"\n' >"$repo/modules/guard/.config/guard.conf"
+printf 'panel = "eDP-1"\n' >"$repo/modules/guard/.config/app/docs/panel.conf"
 printf 'guard = "HDMI-A-1"\n' >"$repo/lib/guard-lib.sh"
 run_audit "$work/out-hit"
 hits="$(awk '/hardcoded monitor names found:/{f=1;next} f && /monitor names still present/{exit} f' \

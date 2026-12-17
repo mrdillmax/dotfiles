@@ -4,8 +4,8 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SCRIPT="$ROOT/modules/idle/home/.local/bin/idle-tune.sh"
-STATIC="$ROOT/modules/idle/home/.config/hypr/hypridle.conf.in"
+SCRIPT="$ROOT/modules/idle/.local/bin/idle-tune.sh"
+STATIC="$ROOT/modules/idle/.config/hypr/hypridle.conf.in"
 PASS=0
 FAIL=0
 pass() { PASS=$((PASS + 1)); printf 'PASS %s\n' "$*"; }
@@ -182,7 +182,7 @@ fi
 
 # --- resume guard -----------------------------------------------------------
 
-LOCK="$ROOT/modules/hypr/home/.local/bin/lock-screen.sh"
+LOCK="$ROOT/modules/hypr/.local/bin/lock-screen.sh"
 mkdir -p "$work/lock-state/dotfiles"
 date +%s >"$work/lock-state/dotfiles/resumed-at"
 if ! XDG_STATE_HOME="$work/lock-state" "$LOCK" can-dpms-off; then
@@ -257,7 +257,7 @@ fi
 
 # --- brightness dim ---------------------------------------------------------
 
-DIM="$ROOT/modules/idle/home/.local/bin/idle-dim.sh"
+DIM="$ROOT/modules/idle/.local/bin/idle-dim.sh"
 mkdir -p "$work/dim-bin" "$work/dim-state" "$work/empty-bin"
 ln -s "$(command -v bash)" "$work/empty-bin/bash"
 cat >"$work/dim-bin/brightnessctl" <<'DIMSTUB'

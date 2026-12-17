@@ -9,7 +9,7 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-TUNE="$ROOT/modules/mouse-sensitivity/home/.local/bin/mouse-tune.sh"
+TUNE="$ROOT/modules/mouse-sensitivity/.local/bin/mouse-tune.sh"
 PASS=0
 FAIL=0
 

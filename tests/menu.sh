@@ -83,7 +83,7 @@ else
 fi
 
 mkdir -p "$work/state/dotfiles"
-printf 'link\t/home/x/.config/a\t%s/modules/demo/home/.config/a\t-\t-\n' "$work/repo" \
+printf 'link\t/home/x/.config/a\t%s/modules/demo/.config/a\t-\t-\n' "$work/repo" \
     >"$work/state/dotfiles/managed.tsv"
 (
     capture="$work/remove-args"

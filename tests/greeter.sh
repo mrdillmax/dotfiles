@@ -3,7 +3,7 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SCRIPT="$ROOT/modules/greeter/home/.local/bin/greeter.sh"
+SCRIPT="$ROOT/modules/greeter/.local/bin/greeter.sh"
 PASS=0
 FAIL=0
 pass() { PASS=$((PASS + 1)); printf 'PASS %s\n' "$*"; }
@@ -49,7 +49,7 @@ fi
 # autostart can race it.
 if command -v lua >/dev/null 2>&1; then
     out="$(HOME="$work" XDG_CONFIG_HOME="$work/config" XDG_RUNTIME_DIR="$work/run" \
-        GREETER_LUA="$ROOT/modules/greeter/home/.config/hypr/greeter.lua" lua - <<'LUA'
+        GREETER_LUA="$ROOT/modules/greeter/.config/hypr/greeter.lua" lua - <<'LUA'
 HOME = os.getenv("HOME")
 local starts = 0
 hl = {
@@ -69,10 +69,10 @@ fi
 
 # autostart must wait for the greeter: while the marker is up, no entry may
 # start; removing the marker releases the queue.
-AUTOSTART="$ROOT/modules/autostart/home/.local/bin/autostart.sh"
+AUTOSTART="$ROOT/modules/autostart/.local/bin/autostart.sh"
 autostart_home="$work/autostart-home"
 mkdir -p "$autostart_home/.local/state/dotfiles" "$work/config/hypr"
-cp "$ROOT/modules/greeter/home/.config/hypr/greeter.lua" "$work/config/hypr/greeter.lua"
+cp "$ROOT/modules/greeter/.config/hypr/greeter.lua" "$work/config/hypr/greeter.lua"
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/uwsm.args"\n' "$work" >"$work/bin/uwsm"
 printf '#!/bin/sh\nexit 0\n' >"$work/bin/waybar"
 chmod +x "$work/bin/uwsm" "$work/bin/waybar"

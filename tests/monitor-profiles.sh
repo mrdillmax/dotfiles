@@ -11,7 +11,7 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-HELPER="$ROOT/modules/monitor-profiles/home/.local/bin/monitor-profiles.sh"
+HELPER="$ROOT/modules/monitor-profiles/.local/bin/monitor-profiles.sh"
 PASS=0
 FAIL=0
 pass() { PASS=$((PASS + 1)); printf 'PASS %s\n' "$*"; }

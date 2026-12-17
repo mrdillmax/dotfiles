@@ -15,7 +15,7 @@ STATE_DIR="${XDG_STATE_HOME:-$REAL_HOME/.local/state}/dotfiles"
 # Resolve the repository through the installed symlink. A copy without the
 # repository loses only the installer shortcuts.
 SELF="$(readlink -f -- "${BASH_SOURCE[0]}")"
-ROOT="$(cd -- "$(dirname -- "$SELF")/../../../../.." 2>/dev/null && pwd || true)"
+ROOT="$(cd -- "$(dirname -- "$SELF")/../../../.." 2>/dev/null && pwd || true)"
 if [[ -z $ROOT || ! -x $ROOT/install.sh ]]; then
     ROOT=""
 fi
@@ -1816,7 +1816,7 @@ monitors_page() {
 # new layout is applied, and a detached watchdog restores the previous one
 # when no keep answer arrives within the window (task 121).
 monitor_layout_page() {
-    run_terminal --hold "$(printf '%q' "$ROOT/modules/control-center/home/.local/bin/dotfiles-monitor-layout.sh") layout"
+    run_terminal --hold "$(printf '%q' "$ROOT/modules/control-center/.local/bin/dotfiles-monitor-layout.sh") layout"
 }
 
 # Workspace layout editor (task 113): per-monitor workspace ranges picked

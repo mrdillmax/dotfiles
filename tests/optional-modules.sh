@@ -56,13 +56,13 @@ if [[ -r $osd/module.conf ]] && grep -qx 'OPTIONAL=1' "$osd/module.conf"; then
 else
     fail "osd module missing or required"
 fi
-if luac -p "$osd/home/.config/hypr/osd.lua" 2>/dev/null; then
+if luac -p "$osd/.config/hypr/osd.lua" 2>/dev/null; then
     pass "osd.lua compiles"
 else
     fail "osd.lua does not compile"
 fi
 # The binds osd registers are asserted at runtime by lua-binds.sh.
-unit="$osd/home/.config/systemd/user/swayosd-server.service"
+unit="$osd/.config/systemd/user/swayosd-server.service"
 if grep -q 'ExecStart=/usr/bin/swayosd-server' "$unit" &&
     grep -q 'After=graphical-session.target' "$unit" &&
     grep -q 'WantedBy=graphical-session.target' "$unit" &&
@@ -81,13 +81,13 @@ for package in swayosd brightnessctl; do
 done
 
 nightlight="$ROOT/modules/nightlight"
-if [[ -x $nightlight/home/.local/bin/nightlight.sh ]] &&
+if [[ -x $nightlight/.local/bin/nightlight.sh ]] &&
     grep -qx 'OPTIONAL=1' "$nightlight/module.conf"; then
     pass "nightlight helper and optional marker are present"
 else
     fail "nightlight module is incomplete"
 fi
-if luac -p "$nightlight/home/.config/hypr/nightlight.lua" 2>/dev/null; then
+if luac -p "$nightlight/.config/hypr/nightlight.lua" 2>/dev/null; then
     pass "nightlight.lua compiles"
 else
     fail "nightlight.lua does not compile"
@@ -104,7 +104,7 @@ if [[ -r $udisks/module.conf ]] && ! grep -qx 'OPTIONAL=1' "$udisks/module.conf"
 else
     fail "udisks is still optional or missing"
 fi
-unit="$udisks/home/.config/systemd/user/udiskie.service"
+unit="$udisks/.config/systemd/user/udiskie.service"
 if grep -q 'ExecStart=/usr/bin/udiskie --automount --notify --tray' "$unit"; then
     pass "udiskie unit automounts and shows the tray icon"
 else
@@ -117,13 +117,13 @@ else
 fi
 
 recorder="$ROOT/modules/recorder"
-if [[ -x $recorder/home/.local/bin/record.sh ]] &&
+if [[ -x $recorder/.local/bin/record.sh ]] &&
     grep -qx 'OPTIONAL=1' "$recorder/module.conf"; then
     pass "recorder helper and optional marker are present"
 else
     fail "recorder module is incomplete"
 fi
-if luac -p "$recorder/home/.config/hypr/recorder.lua" 2>/dev/null; then
+if luac -p "$recorder/.config/hypr/recorder.lua" 2>/dev/null; then
     pass "recorder.lua compiles"
 else
     fail "recorder.lua does not compile"
@@ -141,7 +141,7 @@ if [[ -r $emoji/module.conf ]] && grep -qx 'OPTIONAL=1' "$emoji/module.conf"; th
 else
     fail "emoji module missing or required"
 fi
-if luac -p "$emoji/home/.config/hypr/emoji.lua" 2>/dev/null; then
+if luac -p "$emoji/.config/hypr/emoji.lua" 2>/dev/null; then
     pass "emoji.lua compiles"
 else
     fail "emoji.lua does not compile"
@@ -169,32 +169,32 @@ for package in hyprshutdown hyprsysteminfo; do
 done
 
 hyprfloat="$ROOT/modules/hypr-float"
-if [[ -x $hyprfloat/home/.local/bin/hypr-float.sh ]] &&
+if [[ -x $hyprfloat/.local/bin/hypr-float.sh ]] &&
     grep -qx 'OPTIONAL=1' "$hyprfloat/module.conf" &&
     grep -qx 'REQUIRES=(hypr)' "$hyprfloat/module.conf"; then
     pass "hypr-float helper and optional marker are present"
 else
     fail "hypr-float module is incomplete"
 fi
-if luac -p "$hyprfloat/home/.config/hypr/hypr-float.lua" 2>/dev/null; then
+if luac -p "$hyprfloat/.config/hypr/hypr-float.lua" 2>/dev/null; then
     pass "hypr-float.lua compiles"
 else
     fail "hypr-float.lua does not compile"
 fi
-if [[ -x $hyprfloat/home/.local/bin/hypr-float-titlebar.py ]]; then
+if [[ -x $hyprfloat/.local/bin/hypr-float-titlebar.py ]]; then
     pass "hypr-float titlebar helper is present and executable"
 else
     fail "hypr-float titlebar helper is missing or not executable"
 fi
-if [[ -x $hyprfloat/home/.local/bin/hypr-float-window.sh ]] &&
-    [[ -r $hyprfloat/home/.config/waybar/float.jsonc ]]; then
+if [[ -x $hyprfloat/.local/bin/hypr-float-window.sh ]] &&
+    [[ -r $hyprfloat/.config/waybar/float.jsonc ]]; then
     pass "hypr-float taskbar helper and config are present"
 else
     fail "hypr-float taskbar helper or config is missing"
 fi
 if command -v python3 >/dev/null 2>&1; then
     if python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' \
-        "$hyprfloat/home/.local/bin/hypr-float-titlebar.py" 2>/dev/null; then
+        "$hyprfloat/.local/bin/hypr-float-titlebar.py" 2>/dev/null; then
         pass "hypr-float-titlebar.py parses"
     else
         fail "hypr-float-titlebar.py does not parse"

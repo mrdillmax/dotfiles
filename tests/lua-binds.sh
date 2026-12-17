@@ -96,24 +96,24 @@ reject() {
     fi
 }
 
-check "emoji.lua" "$ROOT/modules/emoji/home/.config/hypr/emoji.lua" $'BIND\tSUPER + period'
-check "emoji.lua command" "$ROOT/modules/emoji/home/.config/hypr/emoji.lua" $'CMD\trofimoji --action type'
-check "recorder.lua" "$ROOT/modules/recorder/home/.config/hypr/recorder.lua" $'BIND\tSUPER + ALT + R'
-check "hypr-float.lua" "$ROOT/modules/hypr-float/home/.config/hypr/hypr-float.lua" $'RULE\thypr-float-all'
-check "osd.lua" "$ROOT/modules/osd/home/.config/hypr/osd.lua" $'BIND\tXF86AudioRaiseVolume'
-check "osd.lua mute" "$ROOT/modules/osd/home/.config/hypr/osd.lua" $'BIND\tXF86AudioMute'
-check "osd.lua brightness" "$ROOT/modules/osd/home/.config/hypr/osd.lua" $'BIND\tXF86MonBrightnessUp'
+check "emoji.lua" "$ROOT/modules/emoji/.config/hypr/emoji.lua" $'BIND\tSUPER + period'
+check "emoji.lua command" "$ROOT/modules/emoji/.config/hypr/emoji.lua" $'CMD\trofimoji --action type'
+check "recorder.lua" "$ROOT/modules/recorder/.config/hypr/recorder.lua" $'BIND\tSUPER + ALT + R'
+check "hypr-float.lua" "$ROOT/modules/hypr-float/.config/hypr/hypr-float.lua" $'RULE\thypr-float-all'
+check "osd.lua" "$ROOT/modules/osd/.config/hypr/osd.lua" $'BIND\tXF86AudioRaiseVolume'
+check "osd.lua mute" "$ROOT/modules/osd/.config/hypr/osd.lua" $'BIND\tXF86AudioMute'
+check "osd.lua brightness" "$ROOT/modules/osd/.config/hypr/osd.lua" $'BIND\tXF86MonBrightnessUp'
 # The lid module owns its switch binds; they must execute like every other
 # optional snippet (hyprland.lua dofile's lid.lua, laptop hosts only).
-check "lid.lua closed" "$ROOT/modules/lid/home/.config/hypr/lid.lua" $'BIND\tswitch:on:Lid Switch'
-check "lid.lua open" "$ROOT/modules/lid/home/.config/hypr/lid.lua" $'BIND\tswitch:off:Lid Switch'
-check "lid.lua closed command" "$ROOT/modules/lid/home/.config/hypr/lid.lua" $'CMD\tlid-handler.sh closed'
-check "lid.lua open command" "$ROOT/modules/lid/home/.config/hypr/lid.lua" $'CMD\tlid-handler.sh open'
+check "lid.lua closed" "$ROOT/modules/lid/.config/hypr/lid.lua" $'BIND\tswitch:on:Lid Switch'
+check "lid.lua open" "$ROOT/modules/lid/.config/hypr/lid.lua" $'BIND\tswitch:off:Lid Switch'
+check "lid.lua closed command" "$ROOT/modules/lid/.config/hypr/lid.lua" $'CMD\tlid-handler.sh closed'
+check "lid.lua open command" "$ROOT/modules/lid/.config/hypr/lid.lua" $'CMD\tlid-handler.sh open'
 # Starting hyprsunset here raced nightlight.sh restore and could leave two
 # daemons on the same IPC socket; the helper owns the daemon lifecycle.
-reject "nightlight.lua daemon" "$ROOT/modules/nightlight/home/.config/hypr/nightlight.lua" $'CMD\thyprsunset'
-check "nightlight.lua restore" "$ROOT/modules/nightlight/home/.config/hypr/nightlight.lua" $'CMD\tnightlight.sh restore'
-check "nightlight.lua watch" "$ROOT/modules/nightlight/home/.config/hypr/nightlight.lua" $'CMD\tnightlight.sh watch'
+reject "nightlight.lua daemon" "$ROOT/modules/nightlight/.config/hypr/nightlight.lua" $'CMD\thyprsunset'
+check "nightlight.lua restore" "$ROOT/modules/nightlight/.config/hypr/nightlight.lua" $'CMD\tnightlight.sh restore'
+check "nightlight.lua watch" "$ROOT/modules/nightlight/.config/hypr/nightlight.lua" $'CMD\tnightlight.sh watch'
 check "input.lua" "$ROOT/hosts/laptop/input.lua" $'GESTURE\t3\thorizontal\tworkspace'
 check "input.lua window move" "$ROOT/hosts/laptop/input.lua" $'GESTURE\t4\thorizontal\ttable'
 check "input.lua distance" "$ROOT/hosts/laptop/input.lua" $'CONFIG\tworkspace_swipe_distance\t300'
@@ -138,17 +138,17 @@ guard_case() {
     rm -f "$XDG_STATE_HOME/dotfiles/$feature.conf"
 }
 
-guard_case "osd.lua" osd "$ROOT/modules/osd/home/.config/hypr/osd.lua" $'BIND\tXF86AudioRaiseVolume'
-guard_case "emoji.lua" emoji "$ROOT/modules/emoji/home/.config/hypr/emoji.lua" $'BIND\tSUPER + period'
-guard_case "recorder.lua" recorder "$ROOT/modules/recorder/home/.config/hypr/recorder.lua" $'BIND\tSUPER + ALT + R'
-guard_case "lid.lua" lid-feature "$ROOT/modules/lid/home/.config/hypr/lid.lua" $'BIND\tswitch:on:Lid Switch'
+guard_case "osd.lua" osd "$ROOT/modules/osd/.config/hypr/osd.lua" $'BIND\tXF86AudioRaiseVolume'
+guard_case "emoji.lua" emoji "$ROOT/modules/emoji/.config/hypr/emoji.lua" $'BIND\tSUPER + period'
+guard_case "recorder.lua" recorder "$ROOT/modules/recorder/.config/hypr/recorder.lua" $'BIND\tSUPER + ALT + R'
+guard_case "lid.lua" lid-feature "$ROOT/modules/lid/.config/hypr/lid.lua" $'BIND\tswitch:on:Lid Switch'
 
 # The greeter guard has no bind to show: it writes the startup marker when
 # enabled and removes a stale one when disabled (autostart.sh waits for it).
 mkdir -p "$XDG_STATE_HOME/dotfiles"
 printf 'ENABLED=0\n' >"$XDG_STATE_HOME/dotfiles/greeter.conf"
 : >"$XDG_RUNTIME_DIR/dotfiles-greeter.lock"
-if harness "$ROOT/modules/greeter/home/.config/hypr/greeter.lua" >/dev/null 2>&1 &&
+if harness "$ROOT/modules/greeter/.config/hypr/greeter.lua" >/dev/null 2>&1 &&
     [[ ! -e $XDG_RUNTIME_DIR/dotfiles-greeter.lock ]]; then
     pass "greeter.lua disabled removes the stale marker"
 else
@@ -156,7 +156,7 @@ else
 fi
 rm -f "$XDG_STATE_HOME/dotfiles/greeter.conf" \
     "$XDG_RUNTIME_DIR/dotfiles-greeter.lock"
-if harness "$ROOT/modules/greeter/home/.config/hypr/greeter.lua" >/dev/null 2>&1 &&
+if harness "$ROOT/modules/greeter/.config/hypr/greeter.lua" >/dev/null 2>&1 &&
     [[ -e $XDG_RUNTIME_DIR/dotfiles-greeter.lock ]]; then
     pass "greeter.lua enabled writes the marker"
 else

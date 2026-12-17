@@ -28,10 +28,10 @@ chmod +x "$work/bin"/*
 # udisks is installed (its row points at an existing file); battery has only a
 # stale row whose file is gone, like a unit whose module was later deselected.
 printf 'link\t%s\t%s\t-\t-\n' "$work/home/udiskie.service" \
-    "$ROOT/modules/udisks/home/.config/systemd/user/udiskie.service" \
+    "$ROOT/modules/udisks/.config/systemd/user/udiskie.service" \
     >"$work/state/dotfiles/managed.tsv"
 printf 'link\t%s\t%s\t-\t-\n' "$work/home/removed-unit" \
-    "$ROOT/modules/battery/home/.local/bin/battery-alert.sh" \
+    "$ROOT/modules/battery/.local/bin/battery-alert.sh" \
     >>"$work/state/dotfiles/managed.tsv"
 : >"$work/home/udiskie.service"
 

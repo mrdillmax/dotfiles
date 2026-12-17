@@ -35,7 +35,7 @@ restore_module_for_target() {
     rel="${target#"$REAL_HOME"/}"
     for m in "$DOTFILES_DIR"/modules/*/; do
         m="$(basename "$m")"
-        if [[ -e "$DOTFILES_DIR/modules/$m/home/$rel" ]]; then
+        if [[ -e "$DOTFILES_DIR/modules/$m/$rel" ]]; then
             printf '%s' "$m"
             return 0
         fi

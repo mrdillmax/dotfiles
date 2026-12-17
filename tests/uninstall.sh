@@ -16,10 +16,10 @@ REAL_HOME="$work/home"
 STATE_DIR="$work/state"
 STATE_FILE="$STATE_DIR/managed.tsv"
 BACKUP_DIR="$work/backup"
-mkdir -p "$DOTFILES_DIR/modules/demo/home/.config" "$REAL_HOME/.config" \
+mkdir -p "$DOTFILES_DIR/modules/demo/.config" "$REAL_HOME/.config" \
     "$STATE_DIR" "$BACKUP_DIR"
 printf 'target\tbackup\n' >"$BACKUP_DIR/manifest.tsv"
-printf 'repo file\n' >"$DOTFILES_DIR/modules/demo/home/.config/repo.conf"
+printf 'repo file\n' >"$DOTFILES_DIR/modules/demo/.config/repo.conf"
 printf 'original link target\n' >"$work/original-link"
 printf 'original copy\n' >"$work/original-copy"
 printf 'original edited\n' >"$work/original-edited"
@@ -33,7 +33,7 @@ source "$ROOT/lib/restore.sh"
 # shellcheck source=/dev/null
 source "$ROOT/lib/uninstall.sh"
 
-ln -s "$DOTFILES_DIR/modules/demo/home/.config/repo.conf" "$REAL_HOME/.config/repo.conf"
+ln -s "$DOTFILES_DIR/modules/demo/.config/repo.conf" "$REAL_HOME/.config/repo.conf"
 ln -s "$work/external-theme" "$REAL_HOME/.config/theme-link"
 ln -s "$work/external-theme" "$REAL_HOME/.config/not-ours"
 printf 'managed copy\n' >"$REAL_HOME/.config/copy.conf"
@@ -41,15 +41,15 @@ printf 'edited by user\n' >"$REAL_HOME/.config/edited.conf"
 
 {
     printf 'link\t%s\t%s\t-\t%s\n' "$REAL_HOME/.config/repo.conf" \
-        "$DOTFILES_DIR/modules/demo/home/.config/repo.conf" "$work/original-link"
+        "$DOTFILES_DIR/modules/demo/.config/repo.conf" "$work/original-link"
     printf 'link\t%s\t%s\t-\t-\n' "$REAL_HOME/.config/theme-link" "$work/external-theme"
     printf 'link\t%s\t%s\t-\t-\n' "$REAL_HOME/.config/not-ours" "$work/other-theme"
     printf 'copy\t%s\t%s\t%s\t%s\n' "$REAL_HOME/.config/copy.conf" \
-        "$DOTFILES_DIR/modules/demo/home/.config/repo.conf" \
+        "$DOTFILES_DIR/modules/demo/.config/repo.conf" \
         "$(sha256sum "$REAL_HOME/.config/copy.conf" | cut -d' ' -f1)" "$work/original-copy"
     printf 'copy\t%s\t%s\t%s\t%s\n' "$REAL_HOME/.config/edited.conf" \
-        "$DOTFILES_DIR/modules/demo/home/.config/repo.conf" \
-        "$(sha256sum "$DOTFILES_DIR/modules/demo/home/.config/repo.conf" | cut -d' ' -f1)" "$work/original-edited"
+        "$DOTFILES_DIR/modules/demo/.config/repo.conf" \
+        "$(sha256sum "$DOTFILES_DIR/modules/demo/.config/repo.conf" | cut -d' ' -f1)" "$work/original-edited"
     printf 'system\t%s\t%s\t-\t-\n' "$work/system.conf" \
         "$DOTFILES_DIR/system/demo.conf"
 } >"$STATE_FILE"
@@ -117,8 +117,8 @@ fi
 # FORCE=1 restores an edited copy instead of keeping it.
 printf 'edited by user\n' >"$REAL_HOME/.config/edited.conf"
 printf 'copy\t%s\t%s\t%s\t%s\n' "$REAL_HOME/.config/edited.conf" \
-    "$DOTFILES_DIR/modules/demo/home/.config/repo.conf" \
-    "$(sha256sum "$DOTFILES_DIR/modules/demo/home/.config/repo.conf" | cut -d' ' -f1)" \
+    "$DOTFILES_DIR/modules/demo/.config/repo.conf" \
+    "$(sha256sum "$DOTFILES_DIR/modules/demo/.config/repo.conf" | cut -d' ' -f1)" \
     "$work/original-edited" >"$STATE_FILE"
 ASSUME_YES=1 DRY_RUN=0 DO_SYSTEM=0 FORCE=1 uninstall_run "" >/dev/null 2>&1
 if [[ $(cat "$REAL_HOME/.config/edited.conf") == "original edited" ]]; then
@@ -128,11 +128,11 @@ else
 fi
 
 # Module filtering leaves the other module's files alone.
-ln -sfn "$DOTFILES_DIR/modules/demo/home/.config/repo.conf" "$REAL_HOME/.config/repo.conf"
+ln -sfn "$DOTFILES_DIR/modules/demo/.config/repo.conf" "$REAL_HOME/.config/repo.conf"
 ln -sfn "$work/external-theme" "$REAL_HOME/.config/theme-link"
 {
     printf 'link\t%s\t%s\t-\t-\n' "$REAL_HOME/.config/repo.conf" \
-        "$DOTFILES_DIR/modules/demo/home/.config/repo.conf"
+        "$DOTFILES_DIR/modules/demo/.config/repo.conf"
     printf 'link\t%s\t%s\t-\t-\n' "$REAL_HOME/.config/theme-link" "$work/external-theme"
 } >"$STATE_FILE"
 ASSUME_YES=1 DRY_RUN=0 DO_SYSTEM=0 FORCE=0 uninstall_run "other" >/dev/null 2>&1

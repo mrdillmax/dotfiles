@@ -6,10 +6,10 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-HYPR_DIR="$ROOT/modules/hypr/home/.config/hypr"
+HYPR_DIR="$ROOT/modules/hypr/.config/hypr"
 HYPR="$HYPR_DIR/hyprland.lua"
 LOOK="$HYPR_DIR/look-and-feel.lua"
-MATUGEN="$ROOT/modules/matugen/home/.config/matugen"
+MATUGEN="$ROOT/modules/matugen/.config/matugen"
 PASS=0
 FAIL=0
 
@@ -131,9 +131,9 @@ fi
 themes=()
 while IFS= read -r theme; do
     themes+=("$theme")
-done < <(find "$ROOT"/modules/*/home/.config/rofi -maxdepth 1 -name '*.rasi' | sort)
+done < <(find "$ROOT"/modules/*/.config/rofi -maxdepth 1 -name '*.rasi' | sort)
 if ((${#themes[@]} == 0)); then
-    fail "no rofi theme found under modules/*/home/.config/rofi"
+    fail "no rofi theme found under modules/*/.config/rofi"
 else
     unstyled=()
     for theme in "${themes[@]}"; do

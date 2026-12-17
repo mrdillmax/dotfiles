@@ -46,10 +46,10 @@ generate() {
         [[ ${optional:-0} == 1 ]] && purpose+=" (optional)"
         packages="$(printf '%s' "$packages" | tr ' ' '\n' | awk 'NF' | paste -sd, - | sed 's/,/, /g')"
         names=()
-        if [[ -d $dir/home/.local/bin ]]; then
+        if [[ -d $dir/.local/bin ]]; then
             while IFS= read -r file; do
                 names+=("$(basename "$file")")
-            done < <(find "$dir/home/.local/bin" -maxdepth 1 -type f | sort)
+            done < <(find "$dir/.local/bin" -maxdepth 1 -type f | sort)
         fi
         binaries="$(printf '%s' "${names[*]}" | tr ' ' '\n' | awk 'NF' | paste -sd, - | sed 's/,/, /g')"
         # shellcheck disable=SC2016 # backticks are Markdown.

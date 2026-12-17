@@ -5,9 +5,9 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CHEATSHEET="$ROOT/modules/binds-cheatsheet/home/.local/bin/binds-cheatsheet.sh"
-HYPR="$ROOT/modules/hypr/home/.config/hypr/hyprland.lua"
-LID_LUA="$ROOT/modules/lid/home/.config/hypr/lid.lua"
+CHEATSHEET="$ROOT/modules/binds-cheatsheet/.local/bin/binds-cheatsheet.sh"
+HYPR="$ROOT/modules/hypr/.config/hypr/hyprland.lua"
+LID_LUA="$ROOT/modules/lid/.config/hypr/lid.lua"
 PASS=0
 FAIL=0
 

@@ -6,9 +6,9 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-WIN="$ROOT/modules/hypr-float/home/.local/bin/hypr-float-window.sh"
-HELPER="$ROOT/modules/hypr-float/home/.local/bin/hypr-float.sh"
-FLOATCFG="$ROOT/modules/hypr-float/home/.config/waybar/float.jsonc"
+WIN="$ROOT/modules/hypr-float/.local/bin/hypr-float-window.sh"
+HELPER="$ROOT/modules/hypr-float/.local/bin/hypr-float.sh"
+FLOATCFG="$ROOT/modules/hypr-float/.config/waybar/float.jsonc"
 PASS=0
 FAIL=0
 pass() { PASS=$((PASS + 1)); printf 'PASS %s\n' "$*"; }

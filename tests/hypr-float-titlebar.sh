@@ -5,8 +5,8 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-TB="$ROOT/modules/hypr-float/home/.local/bin/hypr-float-titlebar.py"
-HELPER="$ROOT/modules/hypr-float/home/.local/bin/hypr-float.sh"
+TB="$ROOT/modules/hypr-float/.local/bin/hypr-float-titlebar.py"
+HELPER="$ROOT/modules/hypr-float/.local/bin/hypr-float.sh"
 PASS=0
 FAIL=0
 pass() { PASS=$((PASS + 1)); printf 'PASS %s\n' "$*"; }

@@ -4,4 +4,4 @@
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-exec "$repo/modules/mouse-sensitivity/home/.local/bin/mouse-tune.sh" --repo "$repo" "$@"
+exec "$repo/modules/mouse-sensitivity/.local/bin/mouse-tune.sh" --repo "$repo" "$@"

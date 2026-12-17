@@ -23,22 +23,22 @@ is_excluded() {
 
 # Files edited by hand. Generated output and third-party copies are excluded.
 CONFIGS=(
-    modules/hypr/home/.config/hypr/hyprland.lua
-    modules/hypr/home/.config/hypr/look-and-feel.lua
-    modules/waybar/home/.config/waybar/config.jsonc
-    modules/waybar/home/.config/waybar/style.css
-    modules/hypr-float/home/.config/waybar/float.jsonc
-    modules/rofi/home/.config/rofi/config.rasi
-    modules/rofi/home/.config/rofi/launcher.rasi
-    modules/rofi/home/.config/rofi/powermenu.rasi
-    modules/idle/home/.config/hypr/hypridle.conf.in
-    modules/idle/home/.config/hypr/hyprlock.conf.in
-    modules/fish/home/.config/fish/config.fish
-    modules/matugen/home/.config/matugen/config.toml.in
-    modules/matugen/home/.config/matugen/templates/hyprlock.conf
-    modules/matugen/home/.config/matugen/templates/fastfetch.jsonc
-    modules/theming/home/.config/gtk-3.0/gtk.css
-    modules/theming/home/.config/gtk-4.0/gtk.css.in
+    modules/hypr/.config/hypr/hyprland.lua
+    modules/hypr/.config/hypr/look-and-feel.lua
+    modules/waybar/.config/waybar/config.jsonc
+    modules/waybar/.config/waybar/style.css
+    modules/hypr-float/.config/waybar/float.jsonc
+    modules/rofi/.config/rofi/config.rasi
+    modules/rofi/.config/rofi/launcher.rasi
+    modules/rofi/.config/rofi/powermenu.rasi
+    modules/idle/.config/hypr/hypridle.conf.in
+    modules/idle/.config/hypr/hyprlock.conf.in
+    modules/fish/.config/fish/config.fish
+    modules/matugen/.config/matugen/config.toml.in
+    modules/matugen/.config/matugen/templates/hyprlock.conf
+    modules/matugen/.config/matugen/templates/fastfetch.jsonc
+    modules/theming/.config/gtk-3.0/gtk.css
+    modules/theming/.config/gtk-4.0/gtk.css.in
     system/grub/99-dotfiles.cfg
     system/mkinitcpio/99-dotfiles.conf
     system/unbound/pi-hole.conf
@@ -127,7 +127,7 @@ done < <(git -C "$ROOT" ls-files)
 # third-party spicetify theme; the pihole.toml.example header states it is
 # managed by pihole-FTL).
 WS_EXCLUDE=(
-    modules/apps/home/.config/spicetify/Themes/Sleek/user.css
+    modules/apps/.config/spicetify/Themes/Sleek/user.css
     system/pihole/pihole.toml.example
     system/grub/themes/win-tux-dualboot-fullscreen/licenses/terminus/COPYING
 )
@@ -148,7 +148,7 @@ done < <(git -C "$ROOT" ls-files)
 
 # --- script names ---------------------------------------------------------
 kebab='^[a-z0-9]+(-[a-z0-9]+)*(\.[a-z0-9]+)?$'
-for dir in "$ROOT"/modules/*/home/.local/bin "$ROOT/scripts"; do
+for dir in "$ROOT"/modules/*/.local/bin "$ROOT/scripts"; do
     [[ -d $dir ]] || continue
     while IFS= read -r file; do
         base="$(basename "$file")"

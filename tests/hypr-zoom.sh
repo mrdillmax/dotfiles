@@ -15,7 +15,7 @@ if ! command -v lua >/dev/null 2>&1; then
     exit 0
 fi
 
-out="$(lua - "$ROOT/modules/hypr/home/.config/hypr/hyprland.lua" <<'LUA'
+out="$(lua - "$ROOT/modules/hypr/.config/hypr/hyprland.lua" <<'LUA'
 local file = arg[1]
 
 local f = assert(io.open(file, "r"))

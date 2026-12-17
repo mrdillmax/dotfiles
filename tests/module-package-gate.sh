@@ -70,9 +70,9 @@ fi
 # assertion holds whatever pacman reports: with the gate the pair never appears,
 # without it the backlight-less host (where brightnessctl is genuinely absent)
 # lists osd:brightnessctl.
-ln -s "$ROOT/modules/osd/home/.config/hypr/osd.lua" "$work/home/.config/osd.lua"
+ln -s "$ROOT/modules/osd/.config/hypr/osd.lua" "$work/home/.config/osd.lua"
 printf 'link\t%s\t%s\t-\t-\n' "$work/home/.config/osd.lua" \
-    "$ROOT/modules/osd/home/.config/hypr/osd.lua" >"$work/state/dotfiles/managed.tsv"
+    "$ROOT/modules/osd/.config/hypr/osd.lua" >"$work/state/dotfiles/managed.tsv"
 
 # shellcheck disable=SC2016 # the stub expands its own $FAKE_HOME
 printf '#!/bin/sh\nprintf "user:x:1000:1000::%s:/bin/bash\\n" "$FAKE_HOME"\n' \

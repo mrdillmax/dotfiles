@@ -17,35 +17,52 @@ obsidian_vault() {
     printf 'Obsidian\n'
 }
 
-# The files stow must not link, as path tails: a package-relative file is
-# skipped when it ends in one of these or when a directory above it does
-# (stow prunes an ignored directory with its whole subtree). Generated
-# content cannot be stowed: .in templates are rendered, and the @FOO@
-# placeholder paths resolve to values only this host knows. One array feeds
-# the stow --ignore arguments, the conflict prepass and the recording pass,
-# so the render/link split cannot drift.
-STOW_IGNORE_TAILS=(
+# Files that stay in the repo and are never linked, as path tails: the module
+# metadata, the uwsm env fragments render_uwsm composes, and the plugin tree
+# install_module_files links separately. A file is repo-only when it ends in
+# one of these or when a directory above it does.
+STOW_REPO_ONLY_TAILS=(
+    'module.conf'
+    '.common'
+    'plugin'
+)
+
+# Generated content stow cannot express: .in templates are rendered, and the
+# @FOO@ placeholder paths resolve to values only this host knows. Same tail
+# semantics as above.
+STOW_GENERATED_TAILS=(
     '.in'
     '@FIREFOX_PROFILE_DIR@'
     '@OBSIDIAN_VAULT@'
 )
 
-# True when stow must skip rel: the file itself or a directory above it ends
-# in an ignore tail. This mirrors stow --ignore, which matches every path and
-# directory node it walks against qr{($regex)\z} (verified in the stow 2.4.1
-# source and by hand).
-stow_ignored() {
-    local rel="$1" tail prefix="" part
+# The union feeds the stow --ignore arguments, the conflict prepass and the
+# recording pass, so the render/link split cannot drift.
+STOW_IGNORE_TAILS=(
+    "${STOW_REPO_ONLY_TAILS[@]}"
+    "${STOW_GENERATED_TAILS[@]}"
+)
+
+# True when rel or a directory above it ends in one of the named tail array's
+# entries. This mirrors stow --ignore, which matches every path and directory
+# node it walks against qr{($regex)\z} (verified in the stow 2.4.1 source and
+# by hand).
+stow_path_matches() {
+    local rel="$1" tails_name="$2" tail part prefix=""
+    local -n tails="$tails_name"
     local -a parts=()
     IFS=/ read -r -a parts <<<"$rel"
     for part in "${parts[@]}"; do
         prefix="${prefix:+$prefix/}$part"
-        for tail in "${STOW_IGNORE_TAILS[@]}"; do
+        for tail in "${tails[@]}"; do
             [[ $prefix == *"$tail" ]] && return 0
         done
     done
     return 1
 }
+
+stow_ignored()   { stow_path_matches "$1" STOW_IGNORE_TAILS; }
+stow_repo_only() { stow_path_matches "$1" STOW_REPO_ONLY_TAILS; }
 
 # The stow --ignore regex for an ignore tail. stow end-anchors it itself, so
 # only the regex characters need escaping: a bare dot would match any
@@ -57,9 +74,9 @@ stow_ignore_regex() {
     printf '%s' "${tail//@/\\@}"
 }
 
-# Link a module's plain files with stow: one package per module (the tree
-# modules/<name>/home, package name "home"), target $REAL_HOME, relative
-# symlinks. Three phases:
+# Link a module's plain files with stow: one package per module — the classic
+# Stow layout, the tree modules/<name> with the package name "<name>" —
+# target $REAL_HOME, relative symlinks. Three phases:
 #   1. prepass: back up and clear every conflict stow would abort on — stow
 #      aborts ALL operations on any conflict ("All operations aborted.",
 #      rc=1, target untouched, verified), so they are removed first, exactly
@@ -137,7 +154,7 @@ stow_module_files() {
 
     local stow_out=""
     if ! stow_out="$(stow --no-folding "${ignore_args[@]}" \
-        -d "$DOTFILES_DIR/modules/$name" -t "$REAL_HOME" home 2>&1)"; then
+        -d "$DOTFILES_DIR/modules" -t "$REAL_HOME" "$name" 2>&1)"; then
         [[ -n $stow_out ]] && err "$stow_out"
         die "stow failed for module $name"
     fi
@@ -151,10 +168,10 @@ stow_module_files() {
 
 install_module_files() {
     local name="$1"
-    local root="$DOTFILES_DIR/modules/$name/home"
+    local root="$DOTFILES_DIR/modules/$name"
     local src rel dst firefox_profile
 
-    # Plugin variant: no home/ files; link the plugin directory instead.
+    # Plugin variant: no stow package files; link the plugin directory instead.
     if [[ $name == split-monitor-workspaces ]]; then
         local plugin_src="$DOTFILES_DIR/modules/$name/plugin"
         if [[ -d $plugin_src ]]; then
@@ -185,10 +202,12 @@ install_module_files() {
 
     # Generated content stow cannot express: templates are rendered, and the
     # @FOO@ placeholder paths resolve on this host only. They keep the old
-    # per-file handling.
+    # per-file handling. Repo-only files (module.conf, uwsm env fragments,
+    # the plugin tree) are skipped here too: they never reach $HOME.
     while IFS= read -r src; do
         rel="${src#"$root"/}"
         stow_ignored "$rel" || continue
+        stow_repo_only "$rel" && continue
         local templated=0
         if [[ $rel == *@FIREFOX_PROFILE_DIR@* ]]; then
             if ! firefox_profile="$(firefox_profile_dir)"; then
@@ -394,7 +413,7 @@ cleanup_deselected_module_units() {
             # A plain file is only stale when it is a byte-identical copy of a
             # repo unit; a user-modified unit is never touched.
             for mod_dir in "$DOTFILES_DIR"/modules/*/; do
-                candidate="${mod_dir}home/.config/systemd/user/$unit_name"
+                candidate="${mod_dir}.config/systemd/user/$unit_name"
                 [[ -f $candidate ]] && cmp -s -- "$candidate" "$unit" && {
                     rel="${candidate#"$DOTFILES_DIR"/modules/}"
                     break
@@ -564,7 +583,7 @@ install_selected_modules() {
     # saved profile so a custom one survives, and restart hypridle so the
     # running daemon picks up the new listeners instead of the old file.
     if [[ " ${MODULES[*]} " == *" idle "* ]]; then
-        run bash "$DOTFILES_DIR/modules/idle/home/.local/bin/idle-tune.sh" apply ||
+        run bash "$DOTFILES_DIR/modules/idle/.local/bin/idle-tune.sh" apply ||
             warn "could not apply the idle profile; run idle-tune.sh apply later"
     fi
 }

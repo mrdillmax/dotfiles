@@ -3,7 +3,7 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BIN="$ROOT/modules/waybar/home/.local/bin"
+BIN="$ROOT/modules/waybar/.local/bin"
 PASS=0
 FAIL=0
 pass() { PASS=$((PASS + 1)); printf 'PASS %s\n' "$*"; }
@@ -102,7 +102,7 @@ else
 fi
 
 # The streaming modules read their own events; Waybar must not poll them.
-CONFIG="$ROOT/modules/waybar/home/.config/waybar/config.jsonc"
+CONFIG="$ROOT/modules/waybar/.config/waybar/config.jsonc"
 config_json="$(sed -E 's#^[[:space:]]*//.*$##' "$CONFIG")"
 if jq -e '."custom/battery" | has("interval") | not' >/dev/null <<<"$config_json" &&
     jq -e '."custom/brightness" | has("interval") | not' >/dev/null <<<"$config_json" &&
@@ -171,7 +171,7 @@ else
     fail "the workspace app indicator is missing or misconfigured"
 fi
 
-STYLE="$ROOT/modules/waybar/home/.config/waybar/style.css"
+STYLE="$ROOT/modules/waybar/.config/waybar/style.css"
 if ! grep -q 'Font Awesome 7 Free' "$STYLE" &&
     grep -q '#custom-battery' "$STYLE" &&
     grep -q '#custom-brightness' "$STYLE" &&
@@ -185,7 +185,7 @@ else
 fi
 
 # Old autostart entries must move to the explicit managed config path.
-AUTOSTART="$ROOT/modules/autostart/home/.local/bin/autostart.sh"
+AUTOSTART="$ROOT/modules/autostart/.local/bin/autostart.sh"
 mkdir -p "$work/home/.local/state/dotfiles" "$work/autostart-bin" "$work/run"
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/uwsm.args"\n' "$work" >"$work/autostart-bin/uwsm"
 printf '#!/bin/sh\nexit 0\n' >"$work/autostart-bin/waybar"

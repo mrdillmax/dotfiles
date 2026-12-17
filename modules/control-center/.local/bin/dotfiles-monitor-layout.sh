@@ -24,7 +24,7 @@ LAYOUT_KEEP_SECONDS=15
 # Resolve the repository through the installed symlink, like the control
 # center does: the helper drives the installer libs from the repo.
 SELF="$(readlink -f -- "${BASH_SOURCE[0]}")"
-ROOT="$(cd -- "$(dirname -- "$SELF")/../../../../.." 2>/dev/null && pwd || true)"
+ROOT="$(cd -- "$(dirname -- "$SELF")/../../../.." 2>/dev/null && pwd || true)"
 if [[ -z $ROOT || ! -x $ROOT/install.sh ]]; then
     printf 'monitor-layout: no dotfiles repository found next to %s\n' "$SELF" >&2
     exit 1

@@ -24,7 +24,7 @@ run_case() {
     local name="$1" mon_src="$2" plugin="$3" setup_mode="$4"
     local out rc before_pass before_fail line
     out="$(lua - "$name" "$mon_src" "$plugin" "$setup_mode" \
-        "$ROOT/modules/hypr/home/.config/hypr/hyprland.lua" <<'LUA'
+        "$ROOT/modules/hypr/.config/hypr/hyprland.lua" <<'LUA'
 local name, mon_src, use_plugin, setup_mode, file =
     arg[1], arg[2], arg[3] == "1", arg[4], arg[5]
 

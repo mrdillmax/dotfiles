@@ -4,9 +4,9 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-HELPER="$ROOT/modules/hypr-float/home/.local/bin/hypr-float.sh"
-LUAF="$ROOT/modules/hypr-float/home/.config/hypr/hypr-float.lua"
-HYPRCONF="$ROOT/modules/hypr/home/.config/hypr/hyprland.lua"
+HELPER="$ROOT/modules/hypr-float/.local/bin/hypr-float.sh"
+LUAF="$ROOT/modules/hypr-float/.config/hypr/hypr-float.lua"
+HYPRCONF="$ROOT/modules/hypr/.config/hypr/hyprland.lua"
 PASS=0
 FAIL=0
 pass() { PASS=$((PASS + 1)); printf 'PASS %s\n' "$*"; }

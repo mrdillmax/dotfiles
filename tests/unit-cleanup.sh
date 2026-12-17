@@ -35,7 +35,7 @@ printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/systemctl.log"\n' "$work" \
     >"$work/bin/systemctl"
 chmod +x "$work/bin/systemctl"
 
-UNIT_REPO="$ROOT/modules/battery/home/.config/systemd/user/battery-alert.service"
+UNIT_REPO="$ROOT/modules/battery/.config/systemd/user/battery-alert.service"
 UNIT_LINK="$work/home/.config/systemd/user/battery-alert.service"
 
 run_cleanup() { # run_cleanup MODULES_CSV DRY_RUN [MODULES_ARG]

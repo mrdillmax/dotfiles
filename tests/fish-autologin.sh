@@ -6,7 +6,7 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CONFIG_FISH="$ROOT/modules/fish/home/.config/fish/config.fish"
+CONFIG_FISH="$ROOT/modules/fish/.config/fish/config.fish"
 PASS=0
 FAIL=0
 

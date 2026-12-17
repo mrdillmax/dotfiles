@@ -11,8 +11,8 @@
 # Changing a mode here requires the same change in
 # dotfiles-control-center (record_page function). The three files that
 # share this enum are:
-#   modules/recorder/home/.local/bin/record.sh
-#   modules/control-center/home/.local/bin/dotfiles-control-center
+#   modules/recorder/.local/bin/record.sh
+#   modules/control-center/.local/bin/dotfiles-control-center
 #   tests/record.sh
 set -uo pipefail
 

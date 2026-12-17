@@ -3,8 +3,8 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CC="$ROOT/modules/control-center/home/.local/bin/dotfiles-control-center"
-POWERMENU="$ROOT/modules/rofi/home/.local/bin/powermenu.sh"
+CC="$ROOT/modules/control-center/.local/bin/dotfiles-control-center"
+POWERMENU="$ROOT/modules/rofi/.local/bin/powermenu.sh"
 PASS=0
 FAIL=0
 pass() { PASS=$((PASS + 1)); printf 'PASS %s\n' "$*"; }

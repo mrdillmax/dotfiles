@@ -18,7 +18,7 @@ done < <(find "$ROOT/modules" -path '*/.config/*' -type f)
 
 for name in powermenu.sh dunst-history.sh; do
     found=0
-    for candidate in "$ROOT"/modules/*/home/.local/bin/"$name"; do
+    for candidate in "$ROOT"/modules/*/.local/bin/"$name"; do
         [[ -x $candidate ]] && found=1
     done
     if ((found)); then

@@ -165,7 +165,7 @@ configuration**). Кожен файл показується та підтвер
 install.sh            інсталятор: інтерактивне меню + --dry-run
 bootstrap.sh          передумови нової машини, далі інсталятор
 lib/                  спільні функції інсталятора
-modules/<name>/       кожен модуль: module.conf + home/… конфіги
+modules/<name>/       кожен модуль: module.conf + конфіги
 hosts/<host>/         для конкретного хоста: монітори, ввід, вигляд, середовище
 profiles/gpu/         шаблони GPU-профілів (nvidia, amd, …)
 system/               опційні /etc-файли (меню → System configuration)

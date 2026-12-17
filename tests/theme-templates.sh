@@ -4,7 +4,7 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-TPL="$ROOT/modules/matugen/home/.config/matugen/templates"
+TPL="$ROOT/modules/matugen/.config/matugen/templates"
 PASS=0
 FAIL=0
 

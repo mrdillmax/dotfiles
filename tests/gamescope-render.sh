@@ -24,8 +24,8 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ROFI_CONF="$ROOT/modules/rofi/home/.config/rofi"
-WAYBAR_CONF="$ROOT/modules/waybar/home/.config/waybar"
+ROFI_CONF="$ROOT/modules/rofi/.config/rofi"
+WAYBAR_CONF="$ROOT/modules/waybar/.config/waybar"
 EGL_MESA=/usr/share/glvnd/egl_vendor.d/50_mesa.json
 PASS=0
 FAIL=0
