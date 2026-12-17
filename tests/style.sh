@@ -106,7 +106,9 @@ for rel in "${CONFIGS[@]}"; do
     fi
 done
 
-# --- final newline, every tracked text file -------------------------------
+# --- final newline, every text file ----------------------------------------
+# Untracked files are included (the enumeration matches the Makefile lint):
+# a new file must not escape the check until its first commit.
 found=0
 while IFS= read -r rel; do
     file="$ROOT/$rel"
@@ -118,10 +120,10 @@ while IFS= read -r rel; do
         fail "$rel has no final newline"
         found=1
     fi
-done < <(git -C "$ROOT" ls-files)
-((found)) || pass "every tracked text file ends with a newline"
+done < <(git -C "$ROOT" ls-files --cached --others --exclude-standard)
+((found)) || pass "every text file ends with a newline"
 
-# --- trailing whitespace, every tracked text file -------------------------
+# --- trailing whitespace, every text file ---------------------------------
 # Vendored copies are excluded: the repo does not own them, so a cleanup
 # would be lost on the next refresh from upstream (Sleek user.css is a
 # third-party spicetify theme; the pihole.toml.example header states it is
@@ -143,8 +145,25 @@ while IFS= read -r rel; do
         fail "$rel has trailing whitespace"
         found=1
     fi
-done < <(git -C "$ROOT" ls-files)
-((found)) || pass "every tracked text file has no trailing whitespace (vendored copies excluded)"
+done < <(git -C "$ROOT" ls-files --cached --others --exclude-standard)
+((found)) || pass "every text file has no trailing whitespace (vendored copies excluded)"
+
+# --- one script per word in Ukrainian docs ---------------------------------
+# A Cyrillic letter directly adjacent to an ASCII letter inside one token is
+# a typo: a Latin letter typed inside a Ukrainian word (центрi). Words are
+# separated by spaces, hyphens or punctuation, so the in-token adjacency is
+# the signal; English terms in their own words ("Super + Space") do not match.
+mixed_script_re='[\p{Cyrillic}][A-Za-z]|[A-Za-z][\p{Cyrillic}]'
+found=0
+while IFS= read -r rel; do
+    file="$ROOT/$rel"
+    [[ -f $file ]] || continue
+    if hits="$(grep -nP "$mixed_script_re" "$file")"; then
+        fail "$rel mixes Cyrillic and Latin letters in one word: $(head -n1 <<<"$hits")"
+        found=1
+    fi
+done < <(git -C "$ROOT" ls-files --cached --others --exclude-standard -- '*.uk.md')
+((found)) || pass "Ukrainian docs keep one script per word"
 
 # --- script names ---------------------------------------------------------
 kebab='^[a-z0-9]+(-[a-z0-9]+)*(\.[a-z0-9]+)?$'
