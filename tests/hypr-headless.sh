@@ -87,6 +87,22 @@ if [[ -z $node ]]; then
     exit 0
 fi
 
+# The proprietary nvidia driver has no software-rendering path for a second
+# private compositor: CBackend::create() fails on nvidia-drm with and without
+# LIBGL_ALWAYS_SOFTWARE (observed 2026-12-17 on a GTX 1060 host that already
+# runs a live session). Skip green with the reason instead of a permanent
+# FAIL (task 162); open-driver hosts keep the software-rendering path below.
+node_driver=""
+sysfs_driver="/sys/class/drm/$(basename "$node")/device/driver"
+if [[ -e $sysfs_driver ]]; then
+    node_driver="$(basename "$(readlink "$sysfs_driver")" 2>/dev/null)"
+fi
+if [[ $node_driver == nvidia ]]; then
+    pass "render node $node is nvidia-drm with no software-rendering path; headless smoke test skipped"
+    finish
+    exit 0
+fi
+
 # --- private config tree and runtime dir ----------------------------------------
 
 mkdir -p "$work/home/.config/hypr" "$work/rt"
