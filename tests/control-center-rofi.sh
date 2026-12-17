@@ -47,7 +47,9 @@ cat >"$work/bin/rofi" <<'ROFI'
 n=$(( $(cat "$ROFI_STUB_N" 2>/dev/null || echo 0) + 1 ))
 printf '%s\n' "$n" >"$ROFI_STUB_N"
 printf '%s\n' "$*" >>"$ROFI_STUB_LOG"
-cat >>"$ROFI_STUB_LOG.$n"
+# Drain piped rows, but never the terminal: message() calls rofi -e without a
+# stdin redirect, so an interactive session would block here forever.
+[ -t 0 ] || cat >>"$ROFI_STUB_LOG.$n"
 case " $* " in
     *" -v "*) printf 'Version: 1.7.5\n'; exit 0 ;;
 esac
