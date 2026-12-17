@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Desktop caches are refreshed and mpv only fills an empty video association.
+# Desktop caches are refreshed with the Arch menu prefix, mpv only fills an
+# empty video association, and the session env exports the prefix.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -16,7 +17,7 @@ printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/xdg.log"\ncase "$1" in query) exit
 # shellcheck disable=SC2016 # the stub expands $1 at its own runtime
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/update.log"\n' "$work" >"$work/bin/update-desktop-database"
 # shellcheck disable=SC2016 # the stub expands $1 at its own runtime
-printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/sycoca.log"\n' "$work" >"$work/bin/kbuildsycoca6"
+printf '#!/bin/sh\nprintf "%%s XDG_MENU_PREFIX=%%s\\n" "$*" "${XDG_MENU_PREFIX:-}" >>"%s/sycoca.log"\n' "$work" >"$work/bin/kbuildsycoca6"
 printf '#!/bin/sh\nexit 0\n' >"$work/bin/mpv"
 chmod +x "$work/bin"/*
 PATH="$work/bin:$PATH"
@@ -37,6 +38,18 @@ if grep -q -- '--noincremental' "$work/sycoca.log" && [[ -s $work/update.log ]];
     pass "desktop and KDE caches are refreshed"
 else
     fail "desktop caches were not refreshed"
+fi
+if grep -q 'XDG_MENU_PREFIX=arch-' "$work/sycoca.log"; then
+    pass "the KDE cache is rebuilt with the Arch menu prefix"
+else
+    fail "kbuildsycoca6 ran without XDG_MENU_PREFIX=arch-: $(cat "$work/sycoca.log" 2>/dev/null)"
+fi
+# The session environment must export the prefix too: the autostart
+# kbuildsycoca6 entry and the KDE apps inherit it from there.
+if grep -q '^export XDG_MENU_PREFIX=arch-$' "$ROOT/modules/uwsm/env.common"; then
+    pass "the session environment exports XDG_MENU_PREFIX=arch-"
+else
+    fail "modules/uwsm/env.common does not export XDG_MENU_PREFIX=arch-"
 fi
 
 : >"$work/xdg.log"
