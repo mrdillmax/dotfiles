@@ -24,7 +24,10 @@ chmod +x "$work/bin"/*
 PATH="$work/bin:$PATH"
 XDG_CONFIG_HOME="$work/config"
 XDG_RUNTIME_DIR="$work/run"
-export PATH XDG_CONFIG_HOME XDG_RUNTIME_DIR
+# XDG_STATE_HOME must not leak from the host session: greeter.sh logs there
+# and greeter.lua reads a live greeter.conf (ENABLED=0 would skip the lock).
+XDG_STATE_HOME="$work/state"
+export PATH XDG_CONFIG_HOME XDG_RUNTIME_DIR XDG_STATE_HOME
 marker="$work/run/dotfiles-greeter.lock"
 
 : >"$marker"

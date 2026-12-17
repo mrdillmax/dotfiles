@@ -11,6 +11,16 @@ FAIL=0
 pass() { PASS=$((PASS + 1)); printf 'PASS %s\n' "$*"; }
 fail() { FAIL=$((FAIL + 1)); printf 'FAIL %s\n' "$*"; }
 
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+# The host session exports the XDG base directories: a live feature toggle
+# (e.g. greeter.conf ENABLED=0) or the stowed rofi theme would otherwise
+# steer the functions under test. The source below computes
+# STATE_DIR/CONFIG_HOME/CACHE_DIR from the environment, so pin them first.
+export XDG_STATE_HOME="$work/state" \
+    XDG_CONFIG_HOME="$work/config" \
+    XDG_CACHE_HOME="$work/cache"
+
 # shellcheck source=/dev/null
 source "$CC"
 
@@ -36,8 +46,8 @@ else
     fail "Maintenance help still exists"
 fi
 
-stub="$(mktemp -d)"
-trap 'rm -rf "$stub"' EXIT
+stub="$work/stub"
+mkdir -p "$stub"
 PATH="$stub:$PATH"
 
 # Detection reads the kernel's sysfs. Pin the roots so the results do not

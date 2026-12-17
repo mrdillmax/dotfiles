@@ -70,6 +70,13 @@ esac
 ROFI
 printf '#!/bin/sh\nprintf "ethernet\\nloopback\\n"\n' >"$work/bin/nmcli"
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/notify"\n' "$work" >"$work/bin/notify-send"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/notify"\n' "$work" >"$work/bin/dunstify"
+# The Update row must never reach the host's dotfiles-update-check.sh: a cold
+# cache there spawns a background GitHub check, and notify() prefers the host's
+# dunstify — a live notification during the test run. Answer from a stubbed
+# warm cache; the background refresh path is covered in tests/control-center.sh.
+# shellcheck disable=SC2016 # the stub expands $* and $1 at its own runtime
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/update-check.calls"\n[ "$1" = --cached ] && echo "up to date"\n' "$work" >"$work/bin/dotfiles-update-check.sh"
 printf '#!/bin/sh\nprintf "called\\n" >>"%s/powermenu.calls"\n' "$work" >"$work/bin/powermenu.sh"
 chmod +x "$work/bin/"*
 PATH="$work/bin:$PATH"
@@ -102,6 +109,14 @@ for page in docs_page menu_page features_page style_page configuration_page \
         sed 's/^/    /' "$work/page.out" 2>/dev/null | head -5
     fi
 done
+
+# The Update row must consume the stubbed check, never the host's: a stub
+# regression would silently re-open the live GitHub check and dunstify popup.
+if grep -qx -- '--cached' "$work/update-check.calls" 2>/dev/null; then
+    pass "the Update row answers from the stubbed check"
+else
+    fail "the Update row did not use the stubbed check: $(cat "$work/update-check.calls" 2>/dev/null)"
+fi
 
 # The theme is applied when the rasi is readable (XDG_CONFIG_HOME holds a copy
 # of the module's real control-center.rasi in this test).
