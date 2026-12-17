@@ -13,7 +13,7 @@ DOTFILES_DIR := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
 help:
 	@printf '%s\n' \
 	  'Developer targets:' \
-	  '  make lint     bash -n + shellcheck + md trailing newlines' \
+	  '  make lint     bash -n + shellcheck + text trailing newlines' \
 	  '  make test     shell test suite (temporary HOME, live files untouched)' \
 	  '  make check    lint + test + audit + doctor' \
 	  '  make audit    read-only repository audit' \
@@ -30,6 +30,11 @@ help:
 # purpose: `git grep -l` would also match shebang-looking lines buried in
 # code blocks, and carla.desktop's first line is `#!/usr/bin/env xdg-open`.
 # hooks/pre-commit applies the same rule to staged files.
+#
+# The final-newline pass below covers every text file (the rule
+# hooks/pre-commit blocks on and tests/style.sh checks): same enumeration
+# (tracked + untracked, git-ignored excluded), grep -qI skips binaries, an
+# empty file has no last line.
 lint:
 	@scripts=$$(git ls-files --cached --others --exclude-standard | while IFS= read -r f; do \
 	  case $$f in \
@@ -40,8 +45,9 @@ lint:
 	if [ -n "$$scripts" ]; then \
 	  printf '%s\n' "$$scripts" | xargs -r -n1 bash -n && shellcheck -x $$scripts; \
 	fi
-	@bad=$$(git ls-files --cached --others --exclude-standard '*.md' | \
+	@bad=$$(git ls-files --cached --others --exclude-standard | \
 	while IFS= read -r f; do \
+	  grep -qI . "$$f" 2>/dev/null || continue; \
 	  if [ -n "$$(tail -c1 "$$f")" ]; then printf '%s\n' "$$f"; fi; \
 	done); \
 	if [ -n "$$bad" ]; then \
