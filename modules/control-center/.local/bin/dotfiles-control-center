@@ -1810,14 +1810,15 @@ monitors_page() {
     done
 }
 
-# The installer's configure_monitors drives its own terminal TUI (the radio
-# and confirm prompts need a TTY), so this entry runs it in a terminal like
-# Mouse and Tide do. dotfiles-monitor-layout.sh wraps the flow in the
-# apply-first keep/restore watchdog: the previous host preset is kept, the
-# new layout is applied, and a detached watchdog restores the previous one
-# when no keep answer arrives within the window (task 121).
+# The Monitor layout entry (task 121) ran the installer's configure_monitors
+# in a terminal because its radio and confirm prompts need a TTY. The helper
+# picks the layout through rofi itself (task 164), so the control center runs
+# it directly — no terminal hop. The apply-first keep/restore watchdog is
+# unchanged: the previous host preset is kept, the new layout is applied, and
+# a detached watchdog (setsid) restores the previous one when no keep answer
+# arrives within the window.
 monitor_layout_page() {
-    run_terminal --hold "$(printf '%q' "$ROOT/modules/control-center/.local/bin/dotfiles-monitor-layout.sh") layout"
+    "$ROOT/modules/control-center/.local/bin/dotfiles-monitor-layout.sh" layout
 }
 
 # Workspace layout editor (task 113): per-monitor workspace ranges picked
