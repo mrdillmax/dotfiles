@@ -211,7 +211,7 @@ for package in python-gobject gtk-layer-shell; do
     fi
 done
 # lua-binds.sh asserts the hypr-float-all rule; hypr-float.sh asserts
-# hyprland.lua loads the file before the window rules.
+# hyprland.lua loads the file before it loads window-rules.lua.
 if grep -Eq '\| .*hypr-float.* \| .*\(optional\)' "$ROOT/docs/modules.md"; then
     pass "docs/modules.md marks hypr-float optional"
 else

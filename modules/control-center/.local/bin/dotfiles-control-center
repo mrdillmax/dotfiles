@@ -906,8 +906,9 @@ menu_page() {
 # state file read by the module's own lua guard, a systemd --user unit, or
 # the workspace plugin symlink. Nothing here installs anything.
 
-# The plugin symlink is the runtime truth hyprland.lua detects (070): its
-# presence selects the plugin workspace variant, its absence the native one.
+# The plugin symlink is the runtime truth the repo config detects (070, via
+# workspaces.lua loaded from hyprland.lua): its presence selects the plugin
+# workspace variant, its absence the native one.
 ws_plugin_link() {
     printf '%s' "$REAL_HOME/.config/hypr/plugins/split-monitor-workspaces"
 }

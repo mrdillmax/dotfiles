@@ -8,6 +8,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HYPR_DIR="$ROOT/modules/hypr/.config/hypr"
 HYPR="$HYPR_DIR/hyprland.lua"
+WR="$HYPR_DIR/window-rules.lua"
 LOOK="$HYPR_DIR/look-and-feel.lua"
 MATUGEN="$ROOT/modules/matugen/.config/matugen"
 PASS=0
@@ -33,7 +34,7 @@ fi
 
 # hyprland.lua is orchestration: a section file nobody loads would silently
 # drop its settings, so keep every call site checked.
-for section in autostart look-and-feel input-config binds workspaces; do
+for section in autostart look-and-feel input-config binds workspaces window-rules; do
     if grep -q "load_section(\"$section\"" "$HYPR"; then
         pass "hyprland.lua loads $section.lua"
     else
@@ -54,13 +55,15 @@ else
 fi
 
 # --- every window rule carries a reason ------------------------------------
+# The rules live in window-rules.lua inside the section function, so the
+# rule line and its reason comment may be indented.
 missing=()
 while IFS=: read -r line _; do
-    previous="$(sed -n "$((line - 1))p" "$HYPR")"
-    if [[ $previous != --* ]]; then
+    previous="$(sed -n "$((line - 1))p" "$WR")"
+    if ! [[ $previous =~ ^[[:space:]]*-- ]]; then
         missing+=("$line")
     fi
-done < <(grep -nE '(^|local [A-Za-z]+ = )hl\.window_rule\(' "$HYPR")
+done < <(grep -nE '^[[:space:]]*(local [A-Za-z]+ = )?hl\.window_rule\(' "$WR")
 if ((${#missing[@]} == 0)); then
     pass "every window rule has a reason on the line above"
 else

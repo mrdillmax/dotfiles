@@ -7,6 +7,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HELPER="$ROOT/modules/hypr-float/.local/bin/hypr-float.sh"
 LUAF="$ROOT/modules/hypr-float/.config/hypr/hypr-float.lua"
 HYPRCONF="$ROOT/modules/hypr/.config/hypr/hyprland.lua"
+HYPR_RULES="$ROOT/modules/hypr/.config/hypr/window-rules.lua"
 PASS=0
 FAIL=0
 pass() { PASS=$((PASS + 1)); printf 'PASS %s\n' "$*"; }
@@ -268,13 +269,17 @@ else
 fi
 
 # The rule must be registered before the main window rules, so later
-# anonymous rules can override it per effect.
+# anonymous rules can override it per effect. The main rules live in
+# window-rules.lua, so the check spans two files: the hypr-float.lua hook in
+# hyprland.lua must come before the window-rules section load, and that
+# section must actually carry rules.
 hook="$(grep -n 'hypr-float.lua' "$HYPRCONF" | head -1 | cut -d: -f1)"
-first_rule="$(grep -n 'hl.window_rule(' "$HYPRCONF" | head -1 | cut -d: -f1)"
-if [[ -n $hook && -n $first_rule ]] && ((hook < first_rule)); then
-    pass "hyprland.lua loads hypr-float.lua before the window rules"
+rules_load="$(grep -n 'load_section("window-rules"' "$HYPRCONF" | head -1 | cut -d: -f1)"
+first_rule="$(grep -n 'hl.window_rule(' "$HYPR_RULES" | head -1 | cut -d: -f1)"
+if [[ -n $hook && -n $rules_load && -n $first_rule ]] && ((hook < rules_load)); then
+    pass "hyprland.lua loads hypr-float.lua before window-rules.lua"
 else
-    fail "hypr-float.lua hook is missing or comes after the window rules"
+    fail "hypr-float.lua hook missing, or it does not precede the window-rules load"
 fi
 
 # --- css gap data: Hyprland 0.57 stores gaps as CCssGapData ------------------

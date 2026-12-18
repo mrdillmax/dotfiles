@@ -5,7 +5,7 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CSS="$ROOT/modules/theming/.config/gtk-4.0/gtk.css.in"
-HYPR="$ROOT/modules/hypr/.config/hypr/hyprland.lua"
+HYPR="$ROOT/modules/hypr/.config/hypr/window-rules.lua"
 MODULE="$ROOT/modules/hyprtools/module.conf"
 CATALOG="$ROOT/packages/catalog.tsv"
 DOCS="$ROOT/docs/modules.md"
