@@ -21,10 +21,15 @@ case "$1" in
 esac
 STUB
 chmod +x "$work/bin/brightnessctl"
-export BRIGHT_CALLS="$work/calls"
+cat >"$work/bin/swayosd-client" <<'STUB'
+#!/bin/sh
+printf '%s\n' "$*" >>"$OSD_CALLS"
+STUB
+chmod +x "$work/bin/swayosd-client"
+export BRIGHT_CALLS="$work/calls" OSD_CALLS="$work/osd-calls"
 
 run() {
-    BRIGHT_PERCENT="$1" PATH="$work/bin:$PATH" "$HELPER" "$2"
+    BRIGHT_PERCENT="$1" PATH="$work/bin:$PATH" "$HELPER" "$2" "${@:3}"
 }
 
 run 6 down
@@ -56,6 +61,22 @@ if grep -qx 'set 100%' "$work/calls"; then
     pass "up from 100% stays at 100%"
 else
     fail "up from 100%: $(cat "$work/calls" 2>/dev/null)"
+fi
+
+run 35 up --osd
+osd="$(cat "$work/osd-calls" 2>/dev/null)"
+if [[ $osd == *'--custom-progress 0.40'* ]]; then
+    pass "--osd sends --custom-progress as a 0.0-1.0 fraction"
+else
+    fail "OSD call without a fraction: $osd"
+fi
+
+: >"$work/osd-calls"
+run 35 up
+if [[ ! -s $work/osd-calls ]]; then
+    pass "a run without --osd does not call swayosd-client"
+else
+    fail "swayosd-client called without --osd: $(cat "$work/osd-calls")"
 fi
 
 rm -f "$work/calls"

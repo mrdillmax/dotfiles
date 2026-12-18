@@ -43,7 +43,9 @@ fi
 "$PANEL" set "$next" >/dev/null 2>&1 || exit 1
 
 if ((OSD)) && command -v swayosd-client >/dev/null 2>&1; then
+    # --custom-progress takes a 0.0-1.0 fraction, not a percent.
+    frac="$(awk -v v="$next" 'BEGIN { printf "%.2f", v / 100 }')"
     swayosd-client --custom-message "Brightness ${next}%" \
-        --custom-icon display-brightness-symbolic --progress "$next" \
+        --custom-icon display-brightness-symbolic --custom-progress "$frac" \
         >/dev/null 2>&1 || true
 fi
