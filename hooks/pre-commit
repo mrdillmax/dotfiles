@@ -7,6 +7,7 @@
 #   * shellcheck errors in staged shell scripts (*.sh or a shell shebang)
 #   * staged text files without a final newline (the tests/style.sh rule)
 #   * generated matugen output (templates are the source of truth)
+#   * task-file layout violations in personal/ (scripts/check-task-files.sh)
 #
 # Warns (asks for confirmation):
 #   * hardcoded /home/<user> paths
@@ -68,6 +69,18 @@ done
 # -------------------------------------------------------------- secrets ----
 if ! scan_staged_secrets "$REPO_ROOT"; then
     block "secret patterns found in the staged content (see matches above)"
+fi
+
+# ----------------------------------------------------------- task files ----
+# personal/ is git-ignored, so task files never ride a commit; the layout
+# check scans the working tree on every commit instead, catching a duplicate
+# id or a broken meta block before the next session inherits it. A repository
+# without the checker skips the check.
+if [[ -x $REPO_ROOT/scripts/check-task-files.sh ]]; then
+    if ! task_layout="$("$REPO_ROOT/scripts/check-task-files.sh" 2>&1)"; then
+        printf '%s\n' "$task_layout"
+        block "task files violate the personal/ layout (scripts/check-task-files.sh)"
+    fi
 fi
 
 # ------------------------------------------------------- final newline ----

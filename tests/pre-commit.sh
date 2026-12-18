@@ -9,6 +9,8 @@
 #     .desktop xdg-open case) are not shell scripts
 #   * the machine-specific WARN regex: repo-relative glob and placeholder
 #     paths pass; /home/<user> paths and redirects to them block off-tty
+#   * the task-file layout check (scripts/check-task-files.sh) on personal/:
+#     duplicate ids block; a valid layout and a missing personal/ pass
 # The hook resolves the repository from its own location and sources the real
 # secret scanner, so hooks/pre-commit and lib/secrets.sh are copied in.
 set -uo pipefail
@@ -24,15 +26,17 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 REPO="$work/repo"
-mkdir -p "$REPO/hooks" "$REPO/lib"
+mkdir -p "$REPO/hooks" "$REPO/lib" "$REPO/scripts"
 git -C "$REPO" init -q
 git -C "$REPO" config user.email test@example.test
 git -C "$REPO" config user.name test
 git -C "$REPO" commit -q --allow-empty -m initial
 # The hook resolves the repository from its own location and sources the real
-# secret scanner, so both files are copied into the throwaway repository.
+# secret scanner and task-file checker, so those files are copied into the
+# throwaway repository.
 cp "$ROOT/hooks/pre-commit" "$REPO/hooks/pre-commit"
 cp "$ROOT/lib/secrets.sh" "$REPO/lib/secrets.sh"
+cp "$ROOT/scripts/check-task-files.sh" "$REPO/scripts/check-task-files.sh"
 
 # Suite convention (fish-autologin.sh): a missing tool records a pass and
 # skips, it does not fail the suite. The block scenarios need shellcheck; the
@@ -78,6 +82,7 @@ clean_case() {
     git -C "$REPO" reset -q
     local f
     for f in "${FIXTURES[@]}"; do rm -f "$REPO/$f"; done
+    rm -rf "$REPO/personal"
 }
 
 # $1: fragment the block message must name; $2: label.
@@ -206,6 +211,28 @@ printf 'sync >/home/testuser/x\n' >"$REPO/warn-home.txt"
 git -C "$REPO" add warn-home.txt
 run_hook_notty
 expect_block "machine-specific" "blocks staged content with a /home/<user> redirect path off-tty"
+clean_case
+
+# --- task-file layout ----------------------------------------------------------
+# personal/ is git-ignored, so the hook checks the working tree, not staged
+# blobs: a duplicate id left by an earlier session blocks the next commit.
+# Every earlier scenario ran with personal/ absent, which the checker passes.
+mkdir -p "$REPO/personal"/{todo,doing,unverified,blocked,done}
+printf '# Sample task\nDo the thing.\n' >"$REPO/personal/todo/001-sample.md"
+printf '# Sample task\nDo the other thing.\n' >"$REPO/personal/done/002-other.md"
+printf 'staged\n' >"$FIXTURE"
+git -C "$REPO" add fixture.txt
+run_hook
+expect_ok "passes a valid personal/ task layout"
+clean_case
+
+mkdir -p "$REPO/personal"/{todo,doing,unverified,blocked,done}
+printf '# Sample task\nDo the thing.\n' >"$REPO/personal/todo/001-sample.md"
+printf '# Sample task\nDo the other thing.\n' >"$REPO/personal/done/001-duplicate.md"
+printf 'staged\n' >"$FIXTURE"
+git -C "$REPO" add fixture.txt
+run_hook
+expect_block "duplicate ids" "blocks duplicate task-file ids across personal/ folders"
 clean_case
 
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
