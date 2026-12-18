@@ -2,13 +2,26 @@
 # Run the shell test suite.
 #
 # Every test uses temporary HOME/XDG directories and stub system tools; no live
-# configuration, package database or monitor is touched.
+# configuration, package database or monitor is touched. run.sh additionally
+# pins HOME and the XDG state dirs into a throwaway tree for the whole run, so
+# a test that forgets its own pin writes there instead of into the live state.
 #
 # Usage: tests/run.sh [pattern...] [-v|--verbose] [--list]
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT" || exit 1
+
+# Suite-wide backstop: tests that build their own temp tree override these,
+# `env -i` tests ignore them. XDG_RUNTIME_DIR stays as the session set it: it
+# is volatile runtime state, not configuration.
+suite_home="$(mktemp -d)"
+trap 'rm -rf "$suite_home"' EXIT
+export HOME="$suite_home"
+export XDG_CONFIG_HOME="$suite_home/.config"
+export XDG_STATE_HOME="$suite_home/.local/state"
+export XDG_DATA_HOME="$suite_home/.local/share"
+export XDG_CACHE_HOME="$suite_home/.cache"
 
 VERBOSE=0
 PATTERNS=()
