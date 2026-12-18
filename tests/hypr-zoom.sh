@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Cursor zoom in hyprland.lua: SUPER+SHIFT+Z toggles 1 <-> 1.5, the mouse
-# wheel steps by 0.5, and every change stays inside MIN_ZOOM..MAX_ZOOM.
+# Cursor zoom in binds.lua: SUPER+SHIFT+Z toggles 1 <-> 1.5, the mouse wheel
+# steps by 0.5, and every change stays inside MIN_ZOOM..MAX_ZOOM. The test
+# loads the section file and calls it with a stub ctx, the way hyprland.lua's
+# load_section does.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -15,22 +17,12 @@ if ! command -v lua >/dev/null 2>&1; then
     exit 0
 fi
 
-out="$(lua - "$ROOT/modules/hypr/.config/hypr/hyprland.lua" <<'LUA'
+out="$(lua - "$ROOT/modules/hypr/.config/hypr/binds.lua" <<'LUA'
 local file = arg[1]
 
-local f = assert(io.open(file, "r"))
-local src = f:read("a")
-f:close()
-
--- The section between the markers is the code under test; the rest of
--- hyprland.lua needs the full Hyprland API.
-local start = src:find("-- --- CURSOR ZOOM", 1, true)
-local stop = src:find("-- --- SWITCH WORKSPACES", 1, true)
-if not start or not stop or stop <= start then
-    io.stderr:write("zoom section markers not found\n")
-    os.exit(2)
-end
-
+-- binds.lua registers every keybind, so the harness stubs the parts of the
+-- Hyprland API the file touches; only the zoom binds carry the behavior
+-- under test.
 local binds = {}
 local zoom_value = 1
 hl = {
@@ -46,11 +38,39 @@ hl = {
     bind = function(key, action)
         binds[#binds + 1] = { key = key, action = action }
     end,
+    dsp = {
+        exec_cmd = function(cmd) return cmd end,
+        focus = function() end,
+        layout = function() end,
+        window = {
+            close = function() end,
+            float = function() end,
+            fullscreen = function() end,
+            resize = function() end,
+            move = function() end,
+            drag = function() end,
+        },
+        workspace = { toggle_special = function() end },
+    },
 }
-mainMod = "SUPER"
 
-local chunk = assert(load(src:sub(start, stop - 1), "zoom-section"))
-local ok, err = pcall(chunk)
+-- The context table hyprland.lua passes: the modifier and the command
+-- variables. The fixture home path is synthetic.
+local ctx = {
+    mainMod     = "SUPER",
+    terminal    = "kitty",
+    fileManager = "dolphin",
+    dmenu       = "rofi -show drun",
+    menu        = "rofi -show run",
+    powermenu   = "/home/testuser/.local/bin/powermenu.sh",
+    history     = "/home/testuser/.local/bin/dunst-history.sh",
+    picker      = "hyprpicker -a",
+    calc        = "qalculate-gtk",
+    procsmng    = "kitty btop",
+}
+
+local section = assert(dofile(file))
+local ok, err = pcall(section, ctx)
 if not ok then
     io.stderr:write(tostring(err) .. "\n")
     os.exit(2)
@@ -66,9 +86,22 @@ local function check(cond, msg)
     end
 end
 
-check(#binds == 3, "three zoom binds registered")
+-- The zoom binds are three of the file's many binds; count them among all
+-- registered so a duplicate or a missing key fails.
+local zoom_keys = {
+    ["SUPER + SHIFT + Z"] = true,
+    ["SUPER + SHIFT + mouse_up"] = true,
+    ["SUPER + SHIFT + mouse_down"] = true,
+}
+local zoom_count = 0
 local keys = {}
-for i, b in ipairs(binds) do keys[b.key] = i end
+for i, b in ipairs(binds) do
+    keys[b.key] = i
+    if zoom_keys[b.key] then
+        zoom_count = zoom_count + 1
+    end
+end
+check(zoom_count == 3, "three zoom binds registered")
 check(keys["SUPER + SHIFT + Z"] ~= nil, "toggle is on SUPER + SHIFT + Z")
 check(keys["SUPER + SHIFT + mouse_up"] ~= nil, "zoom in is on SUPER + SHIFT + scroll up")
 check(keys["SUPER + SHIFT + mouse_down"] ~= nil, "zoom out is on SUPER + SHIFT + scroll down")

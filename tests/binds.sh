@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# `--add` must write valid Lua: `--` comments and the new bind inside the binds
-# section, not after the window rules.
+# `--add` must write valid Lua into the file that owns the binds (binds.lua):
+# `--` comments and the new bind inside the binds section, not into
+# hyprland.lua and not after the window rules.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRIPT="$ROOT/modules/binds-cheatsheet/.local/bin/binds-cheatsheet.sh"
-SOURCE="$ROOT/modules/hypr/.config/hypr/hyprland.lua"
+HYPR_SOURCE="$ROOT/modules/hypr/.config/hypr/hyprland.lua"
+BINDS_SOURCE="$ROOT/modules/hypr/.config/hypr/binds.lua"
 PASS=0
 FAIL=0
 
@@ -14,68 +16,97 @@ fail() { FAIL=$((FAIL + 1)); printf 'FAIL %s\n' "$*"; }
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-cfg="$work/hyprland.lua"
-cp "$SOURCE" "$cfg"
+mkdir -p "$work/.config/hypr"
+cp "$HYPR_SOURCE" "$work/.config/hypr/hyprland.lua"
+cp "$BINDS_SOURCE" "$work/.config/hypr/binds.lua"
 HOME="$work"
 export HOME
 
-last_bind_before="$(grep -n 'hl\.bind(' "$cfg" | tail -n1 | cut -d: -f1)"
-rules_before="$(grep -c 'window_rule' "$cfg")"
+binds="$work/.config/hypr/binds.lua"
+last_bind_before="$(grep -n 'hl\.bind(' "$binds" | tail -n1 | cut -d: -f1)"
 
-if "$SCRIPT" --file "$cfg" --add "SHIFT + X" "notify-send hello" >"$work/out" 2>"$work/err"; then
+if add_out="$("$SCRIPT" --add "SHIFT + X" "notify-send hello" 2>"$work/err")"; then
     pass "add exits successfully"
 else
     fail "add failed: $(cat "$work/err")"
 fi
 
-new_line="$(grep -n 'hl\.bind(mainMod .. " + SHIFT + X"' "$cfg" | cut -d: -f1)"
+if [[ $add_out == "$binds:"* ]]; then
+    pass "add writes into the bind file, not hyprland.lua"
+else
+    fail "add reported ${add_out:-nothing}, expected $binds:<line>"
+fi
+
+new_line="$(grep -n 'hl\.bind(mainMod .. " + SHIFT + X"' "$binds" | cut -d: -f1)"
 if [[ -n $new_line && $new_line == "$((last_bind_before + 2))" ]]; then
     pass "bind lands right after the last existing bind"
 else
     fail "bind at ${new_line:-nowhere}, expected $((last_bind_before + 2))"
 fi
 
-if [[ $(sed -n "$((last_bind_before + 1))p" "$cfg") == '-- Added by binds-cheatsheet'* ]]; then
-    pass "comment uses Lua syntax"
+# The repo binds.lua keeps its binds inside the returned function; the
+# inserted comment and bind must carry the same indentation.
+if [[ $(sed -n "$((last_bind_before + 1))p" "$binds") == '    -- Added by binds-cheatsheet on '* ]]; then
+    pass "comment uses Lua syntax at the bind's indentation"
 else
-    fail "comment is not a Lua comment: $(sed -n "$((last_bind_before + 1))p" "$cfg")"
+    fail "comment is not a Lua comment: $(sed -n "$((last_bind_before + 1))p" "$binds")"
+fi
+if [[ $(sed -n "$((last_bind_before + 2))p" "$binds") == '    hl.bind(mainMod .. " + SHIFT + X"'* ]]; then
+    pass "new bind carries the binds section indentation"
+else
+    fail "new bind is not indented like the section: $(sed -n "$((last_bind_before + 2))p" "$binds")"
 fi
 
-if grep -q '^#' "$cfg"; then
+if grep -q '^#' "$binds"; then
     fail "file contains '#' comments, which Lua rejects"
 else
-    pass "no '#' comments in the config"
+    pass "no '#' comments in the bind file"
 fi
 
-if [[ $(grep -c 'window_rule' "$cfg") == "$rules_before" ]]; then
-    pass "window rules untouched"
+if cmp -s "$work/.config/hypr/hyprland.lua" "$HYPR_SOURCE"; then
+    pass "hyprland.lua untouched by --add"
 else
-    fail "window rules changed"
+    fail "--add wrote into hyprland.lua"
 fi
 
-if "$SCRIPT" --file "$cfg" --add "SHIFT + X" "true" >/dev/null 2>"$work/err2"; then
+if "$SCRIPT" --add "SHIFT + X" "true" >/dev/null 2>"$work/err2"; then
     fail "duplicate bind was accepted"
 else
     pass "duplicate bind is rejected"
 fi
 
-if [[ $(grep -c 'Added by binds-cheatsheet' "$cfg") == 1 ]]; then
+if [[ $(grep -c 'Added by binds-cheatsheet' "$binds") == 1 ]]; then
     pass "rejected duplicate did not write"
 else
     fail "a rejected duplicate still wrote to the file"
 fi
 
+# --delete in default mode removes the bind from the file that owns it.
+if "$SCRIPT" --delete "SUPER + SHIFT + X" >/dev/null 2>"$work/delerr"; then
+    del_msg="$(cat "$work/delerr")"
+    if [[ $del_msg != *"from $binds "* ]]; then
+        fail "--delete removed the bind from the wrong file: $del_msg"
+    elif grep -q 'SHIFT + X' "$binds"; then
+        fail "--delete left the bind in the bind file"
+    elif grep -q 'Added by binds-cheatsheet' "$binds"; then
+        fail "--delete left the Added-by comment behind"
+    else
+        pass "--delete removes the bind and its comment from the bind file"
+    fi
+else
+    fail "--delete failed: $(cat "$work/delerr")"
+fi
+
 if command -v luac >/dev/null 2>&1; then
-    if luac -p "$cfg" 2>/dev/null; then
-        pass "config is valid Lua"
+    if luac -p "$binds" 2>/dev/null && luac -p "$work/.config/hypr/hyprland.lua" 2>/dev/null; then
+        pass "configs are valid Lua after the add/delete round trip"
     else
         fail "luac rejected the config"
     fi
 fi
 
-# Optional module files next to the main config are part of the cheatsheet.
-mkdir -p "$work/.config/hypr"
-cp "$SOURCE" "$work/.config/hypr/hyprland.lua"
+# The bind section file and the optional module files next to the main config
+# are part of the cheatsheet.
 printf 'hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("swayosd-client --output-volume raise"))\n' \
     >"$work/.config/hypr/osd.lua"
 json="$(HOME="$work" "$SCRIPT" --json)"
@@ -83,6 +114,30 @@ if [[ $json == *XF86AudioRaiseVolume* ]]; then
     pass "binds from optional module files are listed"
 else
     fail "optional module binds are missing from the cheatsheet"
+fi
+
+# binds.lua carries no local command values: they resolve through the VAR
+# section hyprland.lua still owns.
+if [[ $json == *'"keybind":"SUPER + C","action":"exec: qalculate-gtk"'* ]]; then
+    pass "binds.lua command vars resolve through the main config"
+else
+    fail "binds.lua command vars did not resolve"
+fi
+
+# The workspace loop binds stay in hyprland.lua until workspaces.lua splits
+# out; the cheatsheet must still find them there.
+if [[ $json == *'"keybind":"SUPER + <dynamic>"'* ]]; then
+    pass "workspace loop binds in hyprland.lua are still listed"
+else
+    fail "hyprland.lua workspace binds are missing from the cheatsheet"
+fi
+
+# --file narrows the scan to one file: hyprland.lua's dynamic binds drop out.
+file_out="$(HOME="$work" "$SCRIPT" --file "$binds" --plain)"
+if [[ $file_out == *'<dynamic>'* ]]; then
+    fail "--file did not narrow the scan to one file"
+else
+    pass "--file narrows the scan to one file"
 fi
 
 # The zoom helper bind is a Lua function, not a dispatcher; it still needs a
@@ -243,7 +298,8 @@ fi
 
 # --add keeps a symlinked config a symlink and updates the target
 work3="$(mktemp -d)"
-trap 'rm -rf "$work" "$work2" "$work3"' EXIT
+work4="$(mktemp -d)"
+trap 'rm -rf "$work" "$work2" "$work3" "$work4"' EXIT
 mkdir -p "$work3/.config/hypr"
 real="$work3/real.lua"
 printf 'local mainMod = "SUPER"\nhl.bind(mainMod .. " + T", hl.dsp.exec_cmd("kitty"))\n' >"$real"
@@ -261,6 +317,21 @@ if HOME="$work3" "$SCRIPT" --add "SHIFT + Q" "notify-send hi" >/dev/null 2>&1; t
     fi
 else
     fail "--add on a symlinked config failed"
+fi
+
+# A section file without binds must not become the --add target: appending
+# after its "end" would not compile, so --add falls back to hyprland.lua.
+mkdir -p "$work4/.config/hypr"
+cp "$HYPR_SOURCE" "$work4/.config/hypr/hyprland.lua"
+printf 'return function(ctx)\nend\n' >"$work4/.config/hypr/binds.lua"
+if out4="$(HOME="$work4" "$SCRIPT" --add "SHIFT + X" "true" 2>"$work4/err")"; then
+    if [[ $out4 == "$work4/.config/hypr/hyprland.lua:"* ]]; then
+        pass "--add skips a bind file without binds"
+    else
+        fail "--add targeted ${out4:-nothing} for an empty bind file"
+    fi
+else
+    fail "--add failed on an empty bind file: $(cat "$work4/err")"
 fi
 
 # --rofi-delete: pick a bind, confirm Yes, the bind is gone; dynamic binds

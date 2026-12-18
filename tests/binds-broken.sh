@@ -7,6 +7,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CHEATSHEET="$ROOT/modules/binds-cheatsheet/.local/bin/binds-cheatsheet.sh"
 HYPR="$ROOT/modules/hypr/.config/hypr/hyprland.lua"
+BINDS="$ROOT/modules/hypr/.config/hypr/binds.lua"
 LID_LUA="$ROOT/modules/lid/.config/hypr/lid.lua"
 PASS=0
 FAIL=0
@@ -47,6 +48,7 @@ trap 'rm -rf "$work"' EXIT
 home="$work/desktop"
 mkdir -p "$home/.config/hypr" "$home/.local/bin" "$work/bin"
 cp "$HYPR" "$home/.config/hypr/hyprland.lua"
+cp "$BINDS" "$home/.config/hypr/binds.lua"
 
 # Stub every command the desktop binds reference; a bind pointing at a command
 # missing from this list is exactly the dead reference this test must catch.
@@ -96,6 +98,7 @@ fi
 lhome="$work/laptop"
 mkdir -p "$lhome/.config/hypr" "$lhome/.local/bin" "$work/laptopbin"
 cp "$HYPR" "$lhome/.config/hypr/hyprland.lua"
+cp "$BINDS" "$lhome/.config/hypr/binds.lua"
 stub_home_bins "$lhome"
 if [[ -r $LID_LUA ]]; then
     cp "$LID_LUA" "$lhome/.config/hypr/lid.lua"

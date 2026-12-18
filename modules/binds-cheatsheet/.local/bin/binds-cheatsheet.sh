@@ -2,8 +2,8 @@
 # Hyprland keybind cheatsheet generated from the Lua configuration.
 #
 # Hyprland 0.57 with Lua dispatchers reports opaque numeric arguments in
-# `hyprctl binds -j`, so the readable source is the config itself:
-#   ~/.config/hypr/hyprland.lua
+# `hyprctl binds -j`, so the readable source is the Lua configuration:
+#   ~/.config/hypr/hyprland.lua and its bind section files (binds.lua).
 #
 # Output: plain table (default), markdown, JSON, or a rofi menu.
 # Management: --add, --delete, --duplicates, --broken, --free-keys.
@@ -87,7 +87,10 @@ json_escape() {
     printf '%s' "$value"
 }
 
-# Variables from the [VAR] section, e.g. local terminal = "kitty".
+# Variables from the [VAR] section, e.g. local terminal = "kitty". Section
+# files (binds.lua) take their command values from the main config's context
+# table, so the default scan resolves them from here; --file parses a single
+# file on its own.
 declare -A VARS=()
 while IFS= read -r line; do
     if [[ $line =~ ^local[[:space:]]+([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*=[[:space:]]*\"(.*)\"[[:space:]]*$ ]]; then
@@ -289,19 +292,44 @@ collect_binds() {
     done <"$file"
 }
 
-collect_binds "$CONFIG"
+# The repo's bind section files live next to the main config and carry the
+# binds; workspaces.lua joins BIND_SECTIONS when its binds move out of
+# hyprland.lua. The first section file that exists and carries binds owns
+# them: --add writes into it instead of the main config. A section file is
+# a "return function" chunk, so a file without binds must not become the
+# target: appending after its end would not compile.
+BIND_SECTIONS=(binds)
 
-# Optional modules ship their own bind files next to the main config. They are
-# part of the cheatsheet unless --file narrows the source on purpose.
-if [[ -z $FILE_ARG ]]; then
+# Scan order in default mode: section files first (the main binds), then the
+# main config (the workspace binds stay there until workspaces.lua splits
+# out), then the optional module files, which ship their own bind files next
+# to the main config. --file narrows the scan and the write target to one.
+BIND_FILE="$CONFIG"
+scan_files=()
+if [[ -n $FILE_ARG ]]; then
+    scan_files=("$CONFIG")
+else
+    for section in "${BIND_SECTIONS[@]}"; do
+        section_file="${CONFIG%/*}/$section.lua"
+        [[ -r $section_file ]] || continue
+        scan_files+=("$section_file")
+        if [[ $BIND_FILE == "$CONFIG" ]] && grep -q 'hl\.bind(' "$section_file"; then
+            BIND_FILE="$section_file"
+        fi
+    done
+    scan_files+=("$CONFIG")
     for extra in osd recorder emoji nightlight lid; do
         extra_file="${CONFIG%/*}/$extra.lua"
-        [[ -r $extra_file ]] && collect_binds "$extra_file"
+        [[ -r $extra_file ]] && scan_files+=("$extra_file")
     done
 fi
 
+for scan_file in "${scan_files[@]}"; do
+    collect_binds "$scan_file"
+done
+
 if ((${#KEYS[@]} == 0)); then
-    die "no hl.bind() lines found in $CONFIG"
+    die "no hl.bind() lines found"
 fi
 
 # --------------------------------------------------------------- broken ------
@@ -367,37 +395,41 @@ add_bind() {
     escaped="${escaped//\"/\\\"}"
 
     # Insert after the last existing bind so the new line stays in the binds
-    # section instead of landing below the window rules at the end of the file.
-    local last_bind tmp
-    last_bind="$(grep -n 'hl\.bind(' "$CONFIG" | tail -n1)"
+    # section instead of landing below the window rules at the end of the
+    # file. Match the last bind's indentation: section files keep their binds
+    # inside the returned function.
+    local last_bind last_indent tmp
+    last_bind="$(grep -n 'hl\.bind(' "$BIND_FILE" | tail -n1)"
     last_bind="${last_bind%%:*}"
     tmp="$(mktemp)"
 
     if [[ -n $last_bind ]]; then
+        last_indent="$(sed -n "${last_bind}p" "$BIND_FILE")"
+        last_indent="${last_indent%%[![:space:]]*}"
         {
-            head -n "$last_bind" "$CONFIG"
-            printf -- '-- Added by binds-cheatsheet on %s\n' "$(date +%F)"
-            printf 'hl.bind(mainMod .. " + %s", hl.dsp.exec_cmd("%s"))\n\n' "$suffix" "$escaped"
-            tail -n "+$((last_bind + 1))" "$CONFIG"
+            head -n "$last_bind" "$BIND_FILE"
+            printf -- '%s-- Added by binds-cheatsheet on %s\n' "$last_indent" "$(date +%F)"
+            printf '%shl.bind(mainMod .. " + %s", hl.dsp.exec_cmd("%s"))\n\n' "$last_indent" "$suffix" "$escaped"
+            tail -n "+$((last_bind + 1))" "$BIND_FILE"
         } >"$tmp"
         line_no=$((last_bind + 2))
     else
         {
-            cat "$CONFIG"
-            [[ -s $CONFIG && -n "$(tail -c1 "$CONFIG")" ]] && printf '\n'
+            cat "$BIND_FILE"
+            [[ -s $BIND_FILE && -n "$(tail -c1 "$BIND_FILE")" ]] && printf '\n'
             printf -- '-- Added by binds-cheatsheet on %s\n' "$(date +%F)"
             printf 'hl.bind(mainMod .. " + %s", hl.dsp.exec_cmd("%s"))\n' "$suffix" "$escaped"
         } >"$tmp"
         line_no="$(wc -l <"$tmp")"
     fi
 
-    # Write through the destination so a symlinked config (install.sh links
-    # hyprland.lua from the repo) stays a symlink instead of being replaced.
-    cat -- "$tmp" >"$CONFIG"
+    # Write through the destination so a stow-linked file (the install links
+    # the repo files into $HOME) stays a symlink instead of being replaced.
+    cat -- "$tmp" >"$BIND_FILE"
     rm -f -- "$tmp"
 
     ok "added $candidate"
-    printf '%s:%s\n' "$CONFIG" "$line_no"
+    printf '%s:%s\n' "$BIND_FILE" "$line_no"
 }
 
 add_bind_prompt() {
@@ -451,9 +483,10 @@ delete_bind() {
     source="${SOURCES[$matched]}"
     line="${LINES[$matched]}"
     # Drop the "-- Added by binds-cheatsheet" comment together with the bind
-    # when the bind was added by this script.
+    # when the bind was added by this script. The comment carries the bind's
+    # indentation, so match it past leading whitespace.
     del_from="$line"
-    if ((line > 1)) && grep -q '^-- Added by binds-cheatsheet' <<< "$(sed -n "$((line - 1))p" "$source")"; then
+    if ((line > 1)) && grep -q '^[[:space:]]*-- Added by binds-cheatsheet' <<< "$(sed -n "$((line - 1))p" "$source")"; then
         del_from=$((line - 1))
     fi
 
