@@ -32,12 +32,13 @@ esac
 SYSTEMCTL
 chmod +x "$work/bin/systemctl"
 
-# `pgrep` / `pkill` are used by `idle-tune.sh` (is_running / fallback kill).
-# Stub early so they never touch the real process table.
+# `pgrep` / `pkill` are used by `idle-tune.sh` (is_running / restart kill).
+# Stub early so they never touch the real process table; PGREP_EXIT lets a
+# test simulate a stopped daemon.
 cat >"$work/bin/pgrep" <<'PGREP'
 #!/bin/sh
 printf '%s\n' "$*" >>"$PGREP_LOG"
-exit 0
+exit "${PGREP_EXIT:-0}"
 PGREP
 cat >"$work/bin/pkill" <<'PKILL'
 #!/bin/sh
@@ -60,6 +61,16 @@ export SERVICE_ENABLED=1
 export SERVICE_ACTIVE=1
 
 run_idle() { "$SCRIPT" "$@" >/dev/null 2>&1; }
+
+# A direct restart runs the hypridle stub in the background (setsid &): poll
+# for its start marker instead of racing the write.
+wait_for_restart() {
+    for _ in $(seq 1 50); do
+        [[ -e $work/direct-hypridle ]] && return 0
+        sleep 0.02
+    done
+    return 1
+}
 
 # --- rendered configuration -------------------------------------------------
 
@@ -178,6 +189,49 @@ if grep -q -- '--user restart hypridle.service' "$SYSTEMCTL_LOG"; then
     pass "applying a profile restarts the service"
 else
     fail "apply did not restart the service: $(cat "$SYSTEMCTL_LOG")"
+fi
+
+# Without the unit, apply must restart the running daemon instead of
+# signalling it: hypridle 0.1.8 registers no signal handlers, so SIGUSR1's
+# default action (Term) would kill it (task 160).
+: >"$PKILL_LOG"
+rm -f "$work/direct-hypridle"
+UNIT_EXISTS=0 run_idle apply --profile battery
+if wait_for_restart && grep -qx -- '-x hypridle' "$PKILL_LOG" &&
+    ! grep -q 'USR1' "$PKILL_LOG"; then
+    pass "apply without the unit restarts the running hypridle directly"
+else
+    fail "apply without the unit did not restart hypridle: pkill=$(tr '\n' ';' <"$PKILL_LOG")"
+fi
+
+# A stopped hypridle stays stopped: apply must not signal or start it.
+: >"$PKILL_LOG"
+rm -f "$work/direct-hypridle"
+UNIT_EXISTS=0 PGREP_EXIT=1 run_idle apply --profile ac
+if wait_for_restart || [[ -s $PKILL_LOG ]]; then
+    fail "apply touched a stopped hypridle: pkill=$(tr '\n' ';' <"$PKILL_LOG")"
+else
+    pass "apply leaves a stopped hypridle alone"
+fi
+
+# A running daemon whose binary vanished must not be killed: warn and
+# leave it alone (task 160). The PATH below keeps every tool apply uses
+# except hypridle itself.
+mkdir -p "$work/nobin"
+ln -s "$(command -v bash)" "$work/nobin/bash"
+for tool in cmp cp date dirname grep install mktemp mkdir pgrep \
+    pkill rm systemctl; do
+    ln -s "$(command -v "$tool")" "$work/nobin/$tool"
+done
+: >"$PKILL_LOG"
+rm -f "$work/direct-hypridle"
+out="$(UNIT_EXISTS=0 PATH="$work/nobin" "$SCRIPT" apply --profile battery 2>&1)"
+warned=0
+[[ $out == *'not installed'* ]] && warned=1
+if ((warned)) && ! wait_for_restart && [[ ! -s $PKILL_LOG ]]; then
+    pass "apply warns and keeps the daemon when hypridle is missing"
+else
+    fail "apply mishandled a missing hypridle binary: out=[$out] pkill=$(tr '\n' ';' <"$PKILL_LOG")"
 fi
 
 # --- resume guard -----------------------------------------------------------

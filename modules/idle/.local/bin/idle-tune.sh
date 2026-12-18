@@ -269,9 +269,20 @@ reload_hypridle() {
             || warn "could not restart hypridle.service"
         return 0
     fi
-    if command -v pkill >/dev/null 2>&1; then
-        pkill -USR1 -x hypridle >/dev/null 2>&1 || true
+    # hypridle 0.1.8 registers no signal handlers: SIGUSR1's default action
+    # is Term (signal(7)), so signalling it would kill the daemon instead of
+    # reloading. Restart the directly-run daemon instead, the same way
+    # set_enabled starts it when the unit is absent.
+    if ! is_running; then
+        return 0
     fi
+    if ! command -v hypridle >/dev/null 2>&1; then
+        warn "hypridle is running but not installed; leaving it alone"
+        return 0
+    fi
+    pkill -x hypridle >/dev/null 2>&1 || true
+    setsid hypridle >/dev/null 2>&1 &
+    ok "hypridle restarted"
 }
 
 apply_config() {
