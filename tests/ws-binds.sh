@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Workspace binds in hyprland.lua: the 12 keys must map to absolute
+# Workspace binds in workspaces.lua: the 12 keys must map to absolute
 # workspaces 1-12 in key order, in both variants (native dispatcher and
 # split-monitor-workspaces plugin), including the fallback for a missing or
 # malformed monitors.lua.
@@ -24,22 +24,9 @@ run_case() {
     local name="$1" mon_src="$2" plugin="$3" setup_mode="$4"
     local out rc before_pass before_fail line
     out="$(lua - "$name" "$mon_src" "$plugin" "$setup_mode" \
-        "$ROOT/modules/hypr/.config/hypr/hyprland.lua" <<'LUA'
+        "$ROOT/modules/hypr/.config/hypr/workspaces.lua" <<'LUA'
 local name, mon_src, use_plugin, setup_mode, file =
     arg[1], arg[2], arg[3] == "1", arg[4], arg[5]
-
-local f = assert(io.open(file, "r"))
-local src = f:read("a")
-f:close()
-
--- The section between the markers is the code under test; the rest of
--- hyprland.lua needs the full Hyprland API.
-local start = src:find("-- --- SWITCH WORKSPACES", 1, true)
-local stop = src:find("-- --- WINDOWS AND WORKSPACES", 1, true)
-if not start or not stop or stop <= start then
-    io.stderr:write(name .. ": markers not found\n")
-    os.exit(2)
-end
 
 local binds, setups = {}, {}
 hl = {
@@ -51,8 +38,7 @@ hl = {
         window = { move = function(args) return { kind = "move", args = args } end },
     },
 }
-mainMod = "SUPER"
-monitors = assert(load("return " .. mon_src))() or {}
+local monitors = assert(load("return " .. mon_src))() or {}
 
 -- Detection is require-based, so the variant is driven by whether the plugin
 -- module resolves. Do not stub os.execute here: the LuaJIT-era stub ("the
@@ -67,8 +53,11 @@ if use_plugin then
     end
 end
 
-local chunk = assert(load(src:sub(start, stop - 1), "ws-section"))
-local ok, err = pcall(chunk)
+-- workspaces.lua is a section file: it returns a function that gets the
+-- values it needs in the context table, the way hyprland.lua's load_section
+-- feeds it.
+local section = assert(dofile(file), "workspaces.lua did not load")
+local ok, err = pcall(section, { mainMod = "SUPER", monitors = monitors })
 if not ok then
     io.stderr:write(name .. ": " .. tostring(err) .. "\n")
     os.exit(2)

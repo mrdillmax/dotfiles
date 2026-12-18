@@ -8,6 +8,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRIPT="$ROOT/modules/binds-cheatsheet/.local/bin/binds-cheatsheet.sh"
 HYPR_SOURCE="$ROOT/modules/hypr/.config/hypr/hyprland.lua"
 BINDS_SOURCE="$ROOT/modules/hypr/.config/hypr/binds.lua"
+WORKSPACES_SOURCE="$ROOT/modules/hypr/.config/hypr/workspaces.lua"
 PASS=0
 FAIL=0
 
@@ -19,6 +20,7 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/.config/hypr"
 cp "$HYPR_SOURCE" "$work/.config/hypr/hyprland.lua"
 cp "$BINDS_SOURCE" "$work/.config/hypr/binds.lua"
+cp "$WORKSPACES_SOURCE" "$work/.config/hypr/workspaces.lua"
 HOME="$work"
 export HOME
 
@@ -124,15 +126,15 @@ else
     fail "binds.lua command vars did not resolve"
 fi
 
-# The workspace loop binds stay in hyprland.lua until workspaces.lua splits
-# out; the cheatsheet must still find them there.
+# The workspace loop binds live in workspaces.lua; the cheatsheet must find
+# them there.
 if [[ $json == *'"keybind":"SUPER + <dynamic>"'* ]]; then
-    pass "workspace loop binds in hyprland.lua are still listed"
+    pass "workspace loop binds in workspaces.lua are listed"
 else
-    fail "hyprland.lua workspace binds are missing from the cheatsheet"
+    fail "workspaces.lua workspace binds are missing from the cheatsheet"
 fi
 
-# --file narrows the scan to one file: hyprland.lua's dynamic binds drop out.
+# --file narrows the scan to one file: the dynamic binds drop out.
 file_out="$(HOME="$work" "$SCRIPT" --file "$binds" --plain)"
 if [[ $file_out == *'<dynamic>'* ]]; then
     fail "--file did not narrow the scan to one file"
@@ -320,12 +322,14 @@ else
 fi
 
 # A section file without binds must not become the --add target: appending
-# after its "end" would not compile, so --add falls back to hyprland.lua.
+# after its "end" would not compile. Ownership passes to the next section
+# file that carries binds.
 mkdir -p "$work4/.config/hypr"
 cp "$HYPR_SOURCE" "$work4/.config/hypr/hyprland.lua"
+cp "$WORKSPACES_SOURCE" "$work4/.config/hypr/workspaces.lua"
 printf 'return function(ctx)\nend\n' >"$work4/.config/hypr/binds.lua"
 if out4="$(HOME="$work4" "$SCRIPT" --add "SHIFT + X" "true" 2>"$work4/err")"; then
-    if [[ $out4 == "$work4/.config/hypr/hyprland.lua:"* ]]; then
+    if [[ $out4 == "$work4/.config/hypr/workspaces.lua:"* ]]; then
         pass "--add skips a bind file without binds"
     else
         fail "--add targeted ${out4:-nothing} for an empty bind file"

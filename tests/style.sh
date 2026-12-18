@@ -28,6 +28,7 @@ CONFIGS=(
     modules/hypr/.config/hypr/hyprland.lua
     modules/hypr/.config/hypr/input-config.lua
     modules/hypr/.config/hypr/look-and-feel.lua
+    modules/hypr/.config/hypr/workspaces.lua
     modules/waybar/.config/waybar/config.jsonc
     modules/waybar/.config/waybar/style.css
     modules/hypr-float/.config/waybar/float.jsonc

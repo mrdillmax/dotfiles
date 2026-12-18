@@ -3,7 +3,8 @@
 #
 # Hyprland 0.57 with Lua dispatchers reports opaque numeric arguments in
 # `hyprctl binds -j`, so the readable source is the Lua configuration:
-#   ~/.config/hypr/hyprland.lua and its bind section files (binds.lua).
+#   ~/.config/hypr/hyprland.lua and its bind section files (binds.lua,
+#   workspaces.lua).
 #
 # Output: plain table (default), markdown, JSON, or a rofi menu.
 # Management: --add, --delete, --duplicates, --broken, --free-keys.
@@ -88,9 +89,9 @@ json_escape() {
 }
 
 # Variables from the [VAR] section, e.g. local terminal = "kitty". Section
-# files (binds.lua) take their command values from the main config's context
-# table, so the default scan resolves them from here; --file parses a single
-# file on its own.
+# files (binds.lua, workspaces.lua) take their values from the main config's
+# context table, so the default scan resolves them from here; --file parses a
+# single file on its own.
 declare -A VARS=()
 while IFS= read -r line; do
     if [[ $line =~ ^local[[:space:]]+([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*=[[:space:]]*\"(.*)\"[[:space:]]*$ ]]; then
@@ -293,17 +294,16 @@ collect_binds() {
 }
 
 # The repo's bind section files live next to the main config and carry the
-# binds; workspaces.lua joins BIND_SECTIONS when its binds move out of
-# hyprland.lua. The first section file that exists and carries binds owns
-# them: --add writes into it instead of the main config. A section file is
+# binds. The first section file that exists and carries binds owns them:
+# --add writes into it instead of the main config. A section file is
 # a "return function" chunk, so a file without binds must not become the
 # target: appending after its end would not compile.
-BIND_SECTIONS=(binds)
+BIND_SECTIONS=(binds workspaces)
 
 # Scan order in default mode: section files first (the main binds), then the
-# main config (the workspace binds stay there until workspaces.lua splits
-# out), then the optional module files, which ship their own bind files next
-# to the main config. --file narrows the scan and the write target to one.
+# main config (orchestration, no binds of its own), then the optional module
+# files, which ship their own bind files next to the main config. --file
+# narrows the scan and the write target to one.
 BIND_FILE="$CONFIG"
 scan_files=()
 if [[ -n $FILE_ARG ]]; then

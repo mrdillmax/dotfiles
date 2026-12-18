@@ -33,7 +33,7 @@ fi
 
 # hyprland.lua is orchestration: a section file nobody loads would silently
 # drop its settings, so keep every call site checked.
-for section in autostart look-and-feel input-config binds; do
+for section in autostart look-and-feel input-config binds workspaces; do
     if grep -q "load_section(\"$section\"" "$HYPR"; then
         pass "hyprland.lua loads $section.lua"
     else
