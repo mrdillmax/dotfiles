@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Package selection: all categories on, host-agnostic apps, conflicts survive.
+# Package selection: host gating, GPU filtering, and a pacman conflict survive.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -29,10 +29,20 @@ source "$ROOT/lib/packages.sh"
 # shellcheck disable=SC2034 # read by install_packages
 SELECTED_APPLICATIONS=(fake-pkg)
 
-if catalog_applicable desktop any; then
-    pass "desktop applications stay available on a laptop"
+if catalog_applicable any any; then
+    pass "host-agnostic packages stay available on a laptop"
 else
-    fail "the host column still hides desktop applications"
+    fail "a host=any package was hidden on a laptop"
+fi
+if catalog_applicable laptop any; then
+    pass "a laptop package applies on a laptop"
+else
+    fail "a host=laptop package was hidden on a laptop"
+fi
+if ! catalog_applicable desktop any; then
+    pass "the host column hides desktop-only packages on a laptop"
+else
+    fail "a host=desktop package was offered on a laptop"
 fi
 if ! catalog_applicable any nvidia; then
     pass "GPU-specific packages are still filtered"

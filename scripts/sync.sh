@@ -31,6 +31,10 @@ source "$DOTFILES_DIR/lib/secrets.sh"
 source "$DOTFILES_DIR/lib/install.sh"
 # shellcheck source=lib/tui.sh
 source "$DOTFILES_DIR/lib/tui.sh"
+# Host detection for the package comparison: the required list matches the
+# real host, like the installer does.
+# shellcheck source=lib/monitors.sh
+source "$DOTFILES_DIR/lib/monitors.sh"
 
 # The live tree is normally the passwd home. Tests (and unusual setups) can
 # point it elsewhere without touching anything outside that temporary tree.
@@ -454,6 +458,7 @@ sync_packages() {
     local -A listed_all=() listed_required=()
     local -a installed=() missing_repo=() missing_system=()
     local all_count=0 required_count=0
+    local sync_host="${HOST_NAME:-$(detect_host_type)}"
 
     if [[ ! -r $catalog ]]; then
         warn "packages/catalog.tsv is missing; package comparison skipped"
@@ -464,7 +469,7 @@ sync_packages() {
         [[ -z $pkg || $pkg == \#* ]] && continue
         listed_all["$pkg"]=1
         all_count=$((all_count + 1))
-        if [[ $default == yes && ( $host == any || $host == "${SYNC_HOST:-desktop}" ) ]]; then
+        if [[ $default == yes && ( $host == any || $host == "$sync_host" ) ]]; then
             listed_required["$pkg"]=1
             required_count=$((required_count + 1))
         fi

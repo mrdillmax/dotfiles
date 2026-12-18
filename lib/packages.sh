@@ -11,9 +11,9 @@ CATALOG="$DOTFILES_DIR/packages/catalog.tsv"
 
 # The order is the order of the category tabs in the installer.
 CATEGORY_ORDER=(
-    System Desktop Hyprland Audio Network Development Games Virtualization
+    System Apps Hyprland Audio Network Development Games Virtualization
     Fonts Drivers Terminal Launcher Bar Notifications Browser Files Editor
-    Music "System Monitor" Session Media
+    Music "System Monitor" Media
 )
 
 catalog_lines() {
@@ -56,17 +56,24 @@ catalog_rows_for_category() {
     catalog_lines | awk -F'\t' -v c="$1" '$2 == c'
 }
 
+catalog_current_host() {
+    printf '%s' "${HOST_NAME:-}"
+}
+
 catalog_current_gpu() {
     printf '%s' "${GPU_PROFILE:-}"
 }
 
-# The host column is informational: every application stays visible on every
-# host (a laptop can use the desktop apps). Only GPU-specific packages are
-# filtered, so an NVIDIA driver is never offered on AMD.
+# The host column gates the picker: a host-specific row (laptop) is offered
+# only on that host type, host=any rows stay visible everywhere. GPU-specific
+# packages are filtered the same way, so an NVIDIA driver is never offered on
+# AMD.
 catalog_applicable() {
-    local row_gpu="$2" gpu
-    gpu="$(catalog_current_gpu)"
+    local row_host="$1" row_gpu="$2" gpu
 
+    [[ $row_host == any || $row_host == "$(catalog_current_host)" ]] || return 1
+
+    gpu="$(catalog_current_gpu)"
     [[ $row_gpu == any || -z $gpu ]] && return 0
     [[ ",$row_gpu," == *",$gpu,"* ]]
 }

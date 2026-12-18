@@ -16,7 +16,7 @@ them into your home directory (`~`) and installs the programs they configure.
 - **Browser:** Firefox
 - **Theme:** Inter + JetBrainsMono Nerd Font; colours are generated from your
   wallpaper with matugen
-- **Packages:** 270+ in 21 categories, chosen during installation
+- **Packages:** 270+ in 20 categories, chosen during installation
   (`packages/catalog.tsv`)
 
 [README українською](README.uk.md) · [Arch install guide](docs/arch-install.md)

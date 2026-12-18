@@ -72,7 +72,7 @@ ask what to install, the last two apply the base of the system without
 per-file confirmation.
 
 1. **Packages** — choose categories and applications from the catalog
-   (270+ packages in 21 categories). Before this step, the setup enables the
+   (270+ packages in 20 categories). Before this step, the setup enables the
    [multilib] repository if it isn't enabled yet; it holds the 32-bit packages
    that games and some apps need.
 2. **Configuration files** — link the dotfiles into your home directory and

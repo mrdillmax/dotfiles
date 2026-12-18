@@ -17,7 +17,7 @@
 - **Браузер:** Firefox
 - **Тема:** Inter + JetBrainsMono Nerd Font; кольори генеруються зі стінки
   через matugen
-- **Пакети:** 270+ у 21 категорії, обираються під час встановлення
+- **Пакети:** 270+ у 20 категоріях, обираються під час встановлення
   (`packages/catalog.tsv`)
 
 [English README](README.md) · [Посібник встановлення Arch](docs/arch-install.uk.md)

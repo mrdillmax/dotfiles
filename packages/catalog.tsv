@@ -1,8 +1,8 @@
 # Package catalog. Format:
 # package	category	role	default	host	gpu	description
 # role: main (config in repo), alt (package only), pkg (regular package)
-# default: yes is installed by --all, no is opt-in but still visible
-# host: informational only; every app is offered on every host.
+# default: yes is pre-checked in the interactive picker, no is opt-in but still visible
+# host: any applies everywhere; a host-specific row is offered only on that host type
 # gpu: any or a comma-separated profile list (GPU packages are filtered)
 7zip	System	pkg	yes	any	any	File archiver for extremely high compression
 ananicy-cpp	System	pkg	yes	any	any	Ananicy Cpp is a full rewrite of Ananicy in C++, featuring lower CPU and RAM usage.
@@ -10,6 +10,7 @@ archlinux-xdg-menu	System	pkg	yes	any	any	Generate window-manager menus from XDG
 bat	System	pkg	yes	any	any	Cat clone with syntax highlighting and git integration
 bluez	System	pkg	no	any	any	Bluetooth protocol stack and bluetoothd
 bluez-utils	System	pkg	no	any	any	Bluetooth management utilities (bluetoothctl)
+brightnessctl	System	pkg	yes	laptop	any	Backlight control utility
 btrfs-progs	System	pkg	no	any	any	Btrfs filesystem utilities
 cachyos-ananicy-rules	System	pkg	yes	any	any	CachyOS ananicy rules
 compsize	System	pkg	no	any	any	Calculate compression ratio of a set of files on Btrfs
@@ -33,6 +34,7 @@ intel-mlc	System	pkg	no	any	any	Intel® Memory Latency Checker (Intel® MLC) is 
 iotop	System	pkg	yes	any	any	View I/O usage of processes
 iriunwebcam-bin	System	pkg	no	any	any	Use your phone's camera as a wireless webcam in your PC
 irqbalance	System	pkg	yes	any	any	IRQ balancing daemon for SMP systems
+jq	System	pkg	yes	any	any	Lightweight and flexible command-line JSON processor
 kopia-bin	System	pkg	yes	any	any	A cross-platform backup-tool with encryption, deduplication, compression and cloud support.
 kopia-ui-bin	System	pkg	yes	any	any	A cross-platform backup-tool with encryption, deduplication, compression and cloud support.
 less	System	pkg	yes	any	any	A terminal based program for viewing text files
@@ -41,7 +43,9 @@ ncdu	System	pkg	yes	any	any	Disk usage analyzer with an ncurses interface
 ntfs-3g	System	pkg	no	any	any	NTFS FUSE driver
 ntfsprogs	System	pkg	no	any	any	NTFS userspace utilities
 pacman-contrib	System	pkg	yes	any	any	Contributed scripts and tools for pacman systems
+power-profiles-daemon	System	pkg	yes	laptop	any	Power profile switching for laptops
 preload	System	pkg	no	any	any	Makes applications run faster by prefetching binaries and shared objects
+profile-sync-daemon	System	pkg	no	any	any	Sync browser profiles to tmpfs
 pv	System	pkg	no	any	any	A terminal-based tool for monitoring the progress of data through a pipeline
 python-gobject	System	pkg	no	any	any	Python bindings for GObject based libraries
 reflector	System	pkg	yes	any	any	A Python 3 module and script to retrieve and filter the latest Pacman mirror list.
@@ -54,6 +58,7 @@ snap-pac	System	pkg	no	any	any	Pacman hooks that use snapper to create pre/post 
 snapper	System	pkg	no	any	any	A tool for managing BTRFS and LVM snapshots
 socat	System	pkg	yes	any	any	Multipurpose relay
 stow	System	pkg	yes	any	any	Symlink farm manager; the installer links dotfiles with it
+swayosd	System	pkg	no	any	any	A GTK on-screen display for volume and brightness
 sysstat	System	pkg	yes	any	any	a collection of performance monitoring tools (iostat,isag,mpstat,pidstat,sadf,sar)
 testdisk	System	pkg	no	any	any	Checks and undeletes partitions + PhotoRec, signature based recovery tool
 unrar	System	pkg	yes	any	any	The RAR uncompression program
@@ -64,48 +69,49 @@ whdd	System	pkg	no	any	any	Diagnostic and recovery tool for block devices (near 
 zip	System	pkg	yes	any	any	Compressor/archiver for creating and modifying zipfiles
 zoxide	System	pkg	yes	any	any	A smarter cd command for your terminal
 zram-generator	System	pkg	yes	any	any	Systemd unit generator for zram devices
-ark	Desktop	pkg	yes	desktop	any	Archiving Tool
-audacity	Desktop	pkg	no	desktop	any	A program that lets you manipulate digital audio waveforms
-ayugram-desktop-bin	Desktop	main	yes	any	any	Desktop Telegram client with good customization and Ghost mode
-cadcraft-bin	Desktop	pkg	no	any	any	Open-source CAD and drafting app
-cpu-x	Desktop	pkg	no	desktop	any	A Free software that gathers information on CPU, motherboard and more
-darktable	Desktop	pkg	no	desktop	any	Utility to organize and develop raw images
-ddcutil	Desktop	pkg	yes	desktop	any	Control external monitor brightness and contrast over DDC/CI
-deckcraft-bin	Desktop	alt	no	any	any	Open-source presentation app
-dupeguru	Desktop	pkg	no	desktop	any	Find duplicate files with various contents, using perceptual diff for pictures
-filezilla	Desktop	pkg	no	desktop	any	Fast and reliable FTP, FTPS and SFTP client
-firefox-i18n-uk	Desktop	pkg	no	desktop	any	Ukrainian language pack for Firefox
-gimp	Desktop	pkg	yes	desktop	any	GNU Image Manipulation Program
-gridcraft-bin	Desktop	alt	no	any	any	Open-source spreadsheet app
-gsmartcontrol	Desktop	pkg	no	desktop	any	A graphical user interface for the smartctl hard disk drive health inspection tool.
-gvfs	Desktop	pkg	yes	desktop	any	Virtual filesystem implementation for GIO
-gvfs-mtp	Desktop	pkg	yes	desktop	any	Virtual filesystem implementation for GIO - MTP backend (Android, media player)
-hardinfo2	Desktop	pkg	no	desktop	any	System Information and Benchmark for Linux Systems.
-imv	Desktop	pkg	yes	desktop	any	Image viewer for Wayland and X11
-kdiskmark	Desktop	pkg	no	desktop	any	HDD and SSD benchmark tool with a very friendly graphical user interface
-keepassxc	Desktop	pkg	yes	desktop	any	Cross-platform community-driven port of Keepass password manager
-kio-admin	Desktop	pkg	yes	desktop	any	Manage files as administrator using the admin:// KIO protocol
-libgsf	Desktop	pkg	yes	desktop	any	Extensible I/O abstraction library for dealing with structured file formats
-libgxps	Desktop	pkg	yes	desktop	any	XPS Documents library
-libreoffice-fresh	Desktop	pkg	yes	desktop	any	LibreOffice branch which contains new features and program enhancements
-libreoffice-fresh-uk	Desktop	pkg	yes	desktop	any	Ukrainian language pack for LibreOffice Fresh
-mpv	Desktop	pkg	yes	desktop	any	a free, open source, and cross-platform media player
-notepadnext-bin	Desktop	pkg	yes	desktop	any	A cross-platform, reimplementation of Notepad++ (binary release)
-obs-studio	Desktop	pkg	yes	desktop	any	Free, open source software for live streaming and recording
-obsidian	Desktop	pkg	yes	desktop	any	A powerful knowledge base that works on top of a local folder of plain text Markdown files
-pdfcraft-bin	Desktop	pkg	no	desktop	any	Open-source native PDF workbench, Acrobat alternative (prebuilt binary)
-qalculate-gtk	Desktop	pkg	yes	desktop	any	GTK frontend for libqalculate
-qbittorrent	Desktop	pkg	yes	desktop	any	An advanced BitTorrent client programmed in C++, based on Qt toolkit and libtorrent-rasterbar
-s-tui	Desktop	pkg	no	desktop	any	Terminal UI stress test and monitoring tool
-solidcraft-bin	Desktop	pkg	no	any	any	Open-source parametric 3D CAD
-superfile	Desktop	pkg	yes	desktop	any	Pretty fancy and modern terminal file manager
-tabby-bin	Desktop	pkg	no	desktop	any	Tabby (formerly Terminus) is a highly configurable terminal emulator, SSH and serial client for Windows, macOS and Linux
-telegram-desktop	Desktop	alt	no	any	any	Official Telegram desktop client
-tumbler	Desktop	pkg	yes	desktop	any	Thumbnail service implementing the thumbnail management D-Bus specification
-udisks2	Desktop	pkg	yes	desktop	any	Daemon, tools and libraries to access and manipulate disks, storage devices and technologies
-vesktop-bin	Desktop	pkg	yes	desktop	any	A cross platform electron-based desktop app aiming to give you a snappier Discord experience with Vencord pre-installed.
-wordcraft-bin	Desktop	alt	no	any	any	Open-source word processor
-zoom	Desktop	pkg	no	desktop	any	Video Conferencing and Web Conferencing Service
+ark	Apps	pkg	yes	any	any	Archiving Tool
+audacity	Apps	pkg	no	any	any	A program that lets you manipulate digital audio waveforms
+ayugram-desktop-bin	Apps	main	yes	any	any	Desktop Telegram client with good customization and Ghost mode
+cadcraft-bin	Apps	pkg	no	any	any	Open-source CAD and drafting app
+cpu-x	Apps	pkg	no	any	any	A Free software that gathers information on CPU, motherboard and more
+darktable	Apps	pkg	no	any	any	Utility to organize and develop raw images
+ddcutil	Apps	pkg	yes	any	any	Control external monitor brightness and contrast over DDC/CI
+deckcraft-bin	Apps	alt	no	any	any	Open-source presentation app
+dupeguru	Apps	pkg	no	any	any	Find duplicate files with various contents, using perceptual diff for pictures
+filezilla	Apps	pkg	no	any	any	Fast and reliable FTP, FTPS and SFTP client
+firefox-i18n-uk	Apps	pkg	no	any	any	Ukrainian language pack for Firefox
+gimp	Apps	pkg	yes	any	any	GNU Image Manipulation Program
+gridcraft-bin	Apps	alt	no	any	any	Open-source spreadsheet app
+gsmartcontrol	Apps	pkg	no	any	any	A graphical user interface for the smartctl hard disk drive health inspection tool.
+gvfs	Apps	pkg	yes	any	any	Virtual filesystem implementation for GIO
+gvfs-mtp	Apps	pkg	yes	any	any	Virtual filesystem implementation for GIO - MTP backend (Android, media player)
+hardinfo2	Apps	pkg	no	any	any	System Information and Benchmark for Linux Systems.
+imv	Apps	pkg	yes	any	any	Image viewer for Wayland and X11
+kdiskmark	Apps	pkg	no	any	any	HDD and SSD benchmark tool with a very friendly graphical user interface
+keepassxc	Apps	pkg	yes	any	any	Cross-platform community-driven port of Keepass password manager
+kio-admin	Apps	pkg	yes	any	any	Manage files as administrator using the admin:// KIO protocol
+libgsf	Apps	pkg	yes	any	any	Extensible I/O abstraction library for dealing with structured file formats
+libgxps	Apps	pkg	yes	any	any	XPS Documents library
+libreoffice-fresh	Apps	pkg	yes	any	any	LibreOffice branch which contains new features and program enhancements
+libreoffice-fresh-uk	Apps	pkg	yes	any	any	Ukrainian language pack for LibreOffice Fresh
+mpv	Apps	pkg	yes	any	any	a free, open source, and cross-platform media player
+notepadnext-bin	Apps	pkg	yes	any	any	A cross-platform, reimplementation of Notepad++ (binary release)
+obs-studio	Apps	pkg	yes	any	any	Free, open source software for live streaming and recording
+obsidian	Apps	pkg	yes	any	any	A powerful knowledge base that works on top of a local folder of plain text Markdown files
+pdfcraft-bin	Apps	pkg	no	any	any	Open-source native PDF workbench, Acrobat alternative (prebuilt binary)
+qalculate-gtk	Apps	pkg	yes	any	any	GTK frontend for libqalculate
+qbittorrent	Apps	pkg	yes	any	any	An advanced BitTorrent client programmed in C++, based on Qt toolkit and libtorrent-rasterbar
+rofimoji	Apps	pkg	no	any	any	Emoji and Unicode picker for rofi
+s-tui	Apps	pkg	no	any	any	Terminal UI stress test and monitoring tool
+solidcraft-bin	Apps	pkg	no	any	any	Open-source parametric 3D CAD
+superfile	Apps	pkg	yes	any	any	Pretty fancy and modern terminal file manager
+tabby-bin	Apps	pkg	no	any	any	Tabby (formerly Terminus) is a highly configurable terminal emulator, SSH and serial client for Windows, macOS and Linux
+telegram-desktop	Apps	alt	no	any	any	Official Telegram desktop client
+tumbler	Apps	pkg	yes	any	any	Thumbnail service implementing the thumbnail management D-Bus specification
+udisks2	Apps	pkg	yes	any	any	Daemon, tools and libraries to access and manipulate disks, storage devices and technologies
+vesktop-bin	Apps	pkg	yes	any	any	A cross platform electron-based desktop app aiming to give you a snappier Discord experience with Vencord pre-installed.
+wordcraft-bin	Apps	alt	no	any	any	Open-source word processor
+zoom	Apps	pkg	no	any	any	Video Conferencing and Web Conferencing Service
 adw-gtk-theme	Hyprland	pkg	yes	any	any	Unofficial GTK 3 port of the libadwaita theme
 awww	Hyprland	pkg	yes	any	any	An Answer to your Wayland Wallpaper Woes
 breeze	Hyprland	pkg	yes	any	any	Artwork, styles and assets for the Breeze visual style for the Plasma Desktop
@@ -114,10 +120,14 @@ cliphist	Hyprland	pkg	yes	any	any	wayland clipboard manager
 grim	Hyprland	pkg	yes	any	any	Screenshot utility for Wayland
 grimblast-git	Hyprland	pkg	yes	any	any	A helper for screenshots within Hyprland.
 gtk-layer-shell	Hyprland	pkg	no	any	any	Library to create Wayland desktop components using the Layer Shell protocol
+hypridle	Hyprland	pkg	yes	any	any	Idle daemon for Hyprland
 hyprland	Hyprland	pkg	yes	any	any	a highly customizable dynamic tiling Wayland compositor
 hyprland-per-window-layout	Hyprland	pkg	yes	any	any	Per window keyboard layout (language) for Hyprland wayland compositor
+hyprlock	Hyprland	pkg	yes	any	any	Screen locker for Hyprland
 hyprpicker	Hyprland	pkg	yes	any	any	A wlroots-compatible Wayland color picker that does not suck
 hyprpolkitagent	Hyprland	pkg	yes	any	any	Simple polkit authentication agent for Hyprland, written in QT/QML
+hyprshutdown	Hyprland	pkg	no	any	any	Graceful Hyprland logout
+hyprsunset	Hyprland	pkg	no	any	any	Blue-light filter for Hyprland
 libappindicator	Hyprland	pkg	yes	any	any	Allow applications to extend a menu via Ayatana indicators in Unity, KDE or Systray
 libnotify	Hyprland	pkg	yes	any	any	Library for sending desktop notifications
 matugen-bin	Hyprland	pkg	yes	any	any	A material you and base16 color generation tool with templates
@@ -152,6 +162,7 @@ rtkit	Audio	pkg	yes	any	any	Realtime Policy and Watchdog Daemon
 openssh	Network	pkg	no	any	any	Remote login server; ufw opens 22/tcp only when sshd is present
 pi-hole-core	Network	main	yes	any	any	The Pi-hole is an advertising-aware DNS/Web server. Arch adaptation for lan wide DNS server.
 pi-hole-ftl-bin	Network	main	yes	any	any	The Pi-hole FTL engine
+pi-hole-web	Network	pkg	yes	any	any	Pi-hole web interface
 rclone	Network	pkg	no	any	any	rsync for cloud storage
 rclone-browser	Network	pkg	no	any	any	Simple cross-platform GUI for rclone
 sshfs	Network	pkg	no	any	any	FUSE client based on the SSH File Transfer Protocol
@@ -174,8 +185,8 @@ lib32-harfbuzz	Games	pkg	yes	any	any	OpenType text shaping engine - 32-bit
 lib32-libxcomposite	Games	pkg	yes	any	any	X11 Composite extension library (32-bit)
 lib32-mangohud	Games	pkg	yes	any	any	32-bit libraries for MangoHud and MangoApp
 mangohud	Games	pkg	yes	any	any	A Vulkan overlay layer for monitoring FPS, temperatures, CPU/GPU load and more.
-protontricks	Games	pkg	yes	any	any	Run Winetricks commands for Steam Play/Proton games among other common Wine features
 protonplus	Games	pkg	yes	any	any	Install and manage Proton-GE, Wine-GE and other compatibility tools.
+protontricks	Games	pkg	yes	any	any	Run Winetricks commands for Steam Play/Proton games among other common Wine features
 steam	Games	pkg	yes	any	any	Valve's digital software delivery system
 sunshine-bin	Games	pkg	yes	any	any	A self-hosted game stream host for Moonlight.
 wine-gecko	Games	pkg	yes	any	any	Wine's built-in replacement for Microsoft's Internet Explorer
@@ -206,13 +217,6 @@ ttf-liberation	Fonts	pkg	yes	any	any	Font family which aims at metric compatibil
 ttf-ms-fonts	Fonts	pkg	yes	any	any	Core TTF Fonts from Microsoft
 ttf-roboto	Fonts	pkg	yes	any	any	Google's signature family of fonts
 woff2-font-awesome	Fonts	pkg	no	any	any	Iconic font designed for Bootstrap - woff2 format
-swayosd	Desktop	pkg	no	any	any	A GTK on-screen display for volume and brightness
-brightnessctl	System	pkg	no	any	any	Backlight control utility
-power-profiles-daemon	System	pkg	no	any	any	Power profile switching for laptops
-hyprsunset	Desktop	pkg	no	any	any	Blue-light filter for Hyprland
-udiskie	Files	pkg	yes	any	any	Removable disk automounter with a tray icon
-wf-recorder	Media	pkg	no	any	any	Screen recorder for wlroots compositors
-rofimoji	Desktop	pkg	no	any	any	Emoji and Unicode picker for rofi
 intel-media-driver	Drivers	pkg	no	any	any	Intel media driver for Gen9+
 lact	Drivers	pkg	yes	any	nvidia,hybrid	Linux GPU Configuration Tool
 lib32-mesa	Drivers	pkg	no	any	any	32-bit Mesa drivers for Steam
@@ -261,6 +265,7 @@ librewolf	Browser	alt	no	any	any	Community-maintained fork of Firefox, focused o
 dolphin	Files	main	yes	any	any	KDE File Manager
 nautilus	Files	alt	no	any	any	Default file manager for GNOME
 thunar	Files	alt	no	any	any	Modern, fast and easy-to-use file manager for Xfce
+udiskie	Files	pkg	yes	any	any	Removable disk automounter with a tray icon
 yazi	Files	alt	no	any	any	Blazing fast terminal file manager written in Rust, based on async I/O
 kate	Editor	alt	no	any	any	Advanced text editor
 micro	Editor	main	yes	any	any	Modern and intuitive terminal-based text editor
@@ -272,12 +277,8 @@ spotify-launcher	Music	main	yes	any	any	Client for spotify's apt repository in R
 bottom	System Monitor	alt	no	any	any	A graphical process/system monitor
 btop	System Monitor	main	yes	any	any	A monitor of system resources, bpytop ported to C++
 htop	System Monitor	alt	no	any	any	Interactive process viewer
-hypridle	Session	pkg	no	any	any	Idle daemon for Hyprland
-hyprlock	Session	pkg	no	any	any	Screen locker for Hyprland
-profile-sync-daemon	System	pkg	no	any	any	Sync browser profiles to tmpfs
+hyprsysteminfo	System Monitor	pkg	no	any	any	System information window (AUR)
 ffmpegthumbnailer	Media	pkg	yes	any	any	Lightweight video thumbnailer that can be used by file managers
 imagemagick	Media	pkg	yes	any	any	An image viewing/manipulation program
 img2pdf	Media	pkg	yes	any	any	Losslessly convert raster images to PDF
-pi-hole-web	Network	pkg	yes	any	any	Pi-hole web interface
-hyprshutdown	Session	pkg	no	any	any	Graceful Hyprland logout
-hyprsysteminfo	System Monitor	pkg	no	any	any	System information window (AUR)
+wf-recorder	Media	pkg	no	any	any	Screen recorder for wlroots compositors
