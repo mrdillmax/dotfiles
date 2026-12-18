@@ -390,6 +390,47 @@ compute_broken() {
 
 compute_broken
 
+# The line --add inserts after: the last hl.bind line, moved past the
+# loop's closing end when that bind sits inside a for/while/repeat block
+# (a bind there would run once per loop iteration). Block nesting comes
+# from a Lua keyword stack — openers do/if/function/repeat, closers
+# end/until — with "--" comments and quoted strings stripped so only code
+# counts. The scan is line-based: a block comment spanning several lines
+# or a string containing "--" would skew the count.
+add_anchor_line() {
+    local file="$1" last_bind="$2" line n=0 kw hits
+    local -a stack=()
+    local loops=0
+
+    while IFS= read -r line || [[ -n $line ]]; do
+        ((n += 1))
+        hits="$(sed "s/\"[^\"]*\"//g; s/'[^']*'//g" <<<"${line%%--*}" |
+            grep -oE '\b(do|if|function|repeat|end|until)\b')"
+        while read -r kw; do
+            case "$kw" in
+                do|repeat)   stack+=(loop); loops=$((loops + 1)) ;;
+                if|function) stack+=(block) ;;
+                end|until)
+                    if ((${#stack[@]})); then
+                        [[ ${stack[${#stack[@]} - 1]} == loop ]] && loops=$((loops - 1))
+                        unset 'stack[${#stack[@]} - 1]'
+                    fi
+                    ;;
+            esac
+        done <<<"$hits"
+        if ((n == last_bind)); then
+            if ((loops == 0)); then
+                printf '%s\n' "$last_bind"
+                return 0
+            fi
+        elif ((n > last_bind)) && ((loops == 0)); then
+            printf '%s\n' "$n"
+            return 0
+        fi
+    done <"$file"
+    printf '%s\n' "$n"
+}
+
 add_bind() {
     local suffix command candidate escaped line_no i
 
@@ -412,23 +453,26 @@ add_bind() {
 
     # Insert after the last existing bind so the new line stays in the binds
     # section instead of landing below the window rules at the end of the
-    # file. Match the last bind's indentation: section files keep their binds
-    # inside the returned function.
-    local last_bind last_indent tmp
+    # file; a bind generated inside a loop must not gain a sibling in the
+    # loop body (add_anchor_line moves the anchor past the loop). Match the
+    # anchor's indentation: section files keep their binds inside the
+    # returned function.
+    local last_bind last_indent tmp anchor
     last_bind="$(grep -n 'hl\.bind(' "$BIND_FILE" | tail -n1)"
     last_bind="${last_bind%%:*}"
     tmp="$(mktemp)"
 
     if [[ -n $last_bind ]]; then
-        last_indent="$(sed -n "${last_bind}p" "$BIND_FILE")"
+        anchor="$(add_anchor_line "$BIND_FILE" "$last_bind")"
+        last_indent="$(sed -n "${anchor}p" "$BIND_FILE")"
         last_indent="${last_indent%%[![:space:]]*}"
         {
-            head -n "$last_bind" "$BIND_FILE"
+            head -n "$anchor" "$BIND_FILE"
             printf -- '%s-- Added by binds-cheatsheet on %s\n' "$last_indent" "$(date +%F)"
             printf '%shl.bind(mainMod .. " + %s", hl.dsp.exec_cmd("%s"))\n\n' "$last_indent" "$suffix" "$escaped"
-            tail -n "+$((last_bind + 1))" "$BIND_FILE"
+            tail -n "+$((anchor + 1))" "$BIND_FILE"
         } >"$tmp"
-        line_no=$((last_bind + 2))
+        line_no=$((anchor + 2))
     else
         {
             cat "$BIND_FILE"

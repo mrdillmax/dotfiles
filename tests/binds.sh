@@ -335,7 +335,8 @@ fi
 # --add keeps a symlinked config a symlink and updates the target
 work3="$(mktemp -d)"
 work4="$(mktemp -d)"
-trap 'rm -rf "$work" "$work2" "$work3" "$work4"' EXIT
+work5="$(mktemp -d)"
+trap 'rm -rf "$work" "$work2" "$work3" "$work4" "$work5"' EXIT
 mkdir -p "$work3/.config/hypr"
 real="$work3/real.lua"
 printf 'local mainMod = "SUPER"\nhl.bind(mainMod .. " + T", hl.dsp.exec_cmd("kitty"))\n' >"$real"
@@ -362,14 +363,60 @@ mkdir -p "$work4/.config/hypr"
 cp "$HYPR_SOURCE" "$work4/.config/hypr/hyprland.lua"
 cp "$WORKSPACES_SOURCE" "$work4/.config/hypr/workspaces.lua"
 printf 'return function(ctx)\nend\n' >"$work4/.config/hypr/binds.lua"
+ws4="$work4/.config/hypr/workspaces.lua"
+# All workspace binds are generated in the switching loop; the insertion
+# must clear the loop's closing "end" — the last "end" at the loop's own
+# (4-space) indentation, below the loop body.
+ws4_loop_end="$(grep -n '^    end$' "$ws4" | tail -n1 | cut -d: -f1)"
+[[ $ws4_loop_end =~ ^[0-9]+$ ]] || fail "could not locate the workspace loop end in the fixture"
 if out4="$(HOME="$work4" "$SCRIPT" --add "SHIFT + X" "true" 2>"$work4/err")"; then
-    if [[ $out4 == "$work4/.config/hypr/workspaces.lua:"* ]]; then
+    if [[ $out4 == "$ws4:"* ]]; then
         pass "--add skips a bind file without binds"
     else
         fail "--add targeted ${out4:-nothing} for an empty bind file"
     fi
+    # The fallback bind must land outside the workspace loop: after its
+    # closing end, at the section's function-body indentation, with only
+    # the function's closing end following.
+    ws4_bind="$(grep -n 'hl\.bind(mainMod .. " + SHIFT + X"' "$ws4" | cut -d: -f1)"
+    if [[ $ws4_bind =~ ^[0-9]+$ && $ws4_bind -gt $ws4_loop_end ]]; then
+        pass "fallback bind lands after the workspace loop"
+    else
+        fail "fallback bind at ${ws4_bind:-nowhere}, loop ends at ${ws4_loop_end:-unknown}"
+    fi
+    if [[ $(sed -n "${ws4_bind:-1}p" "$ws4") == '    hl.bind(mainMod .. " + SHIFT + X"'* ]]; then
+        pass "fallback bind uses the section's function indentation"
+    else
+        fail "fallback bind is not indented like the section: $(sed -n "${ws4_bind:-1}p" "$ws4")"
+    fi
+    ws4_after="$(tail -n "+$((ws4_bind + 1))" "$ws4")"
+    if [[ $(grep -cve '^[[:space:]]*$' <<<"$ws4_after") == 1 &&
+        $(grep -vE '^[[:space:]]*$' <<<"$ws4_after") == end ]]; then
+        pass "only the function's closing end follows the fallback bind"
+    else
+        fail "fallback bind is not the last statement of the section: ${ws4_after:-nothing}"
+    fi
 else
     fail "--add failed on an empty bind file: $(cat "$work4/err")"
+fi
+
+# The missing-bind-file variant: no binds.lua at all, the section scan skips
+# it and the fallback placement rules still apply.
+mkdir -p "$work5/.config/hypr"
+cp "$HYPR_SOURCE" "$work5/.config/hypr/hyprland.lua"
+cp "$WORKSPACES_SOURCE" "$work5/.config/hypr/workspaces.lua"
+if out5="$(HOME="$work5" "$SCRIPT" --add "SHIFT + X" "true" 2>"$work5/err")"; then
+    ws5="$work5/.config/hypr/workspaces.lua"
+    ws5_loop_end="$(grep -n '^    end$' "$ws5" | tail -n1 | cut -d: -f1)"
+    ws5_bind="$(grep -n 'hl\.bind(mainMod .. " + SHIFT + X"' "$ws5" | cut -d: -f1)"
+    if [[ $out5 == "$ws5:"* && $ws5_loop_end =~ ^[0-9]+$ &&
+        $ws5_bind =~ ^[0-9]+$ && $ws5_bind -gt $ws5_loop_end ]]; then
+        pass "--add skips a missing bind file and lands outside the loop"
+    else
+        fail "missing bind file: targeted ${out5:-nothing}, bind at ${ws5_bind:-nowhere}, loop ends at ${ws5_loop_end:-unknown}"
+    fi
+else
+    fail "--add failed with no bind file: $(cat "$work5/err")"
 fi
 
 # --rofi-delete: pick a bind, confirm Yes, the bind is gone; dynamic binds
