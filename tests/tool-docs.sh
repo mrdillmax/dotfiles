@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Stamp guard for docs/agents/tool-docs/ (the "optional mechanical check"
 # task 085 asked for): every per-tool *.md carries at least one verification
-# stamp and is listed in INDEX.md. The directory is git-ignored local agent
+# stamp, its header states the verification date and a version, and it is
+# listed in INDEX.md. The directory is git-ignored local agent
 # tooling, so a fresh clone skips green; fixture directories prove the
 # checker itself is not vacuous (a stamp rule that matches everything would
 # otherwise stay green on drift too).
@@ -31,9 +32,12 @@ fi
 # is stripped first: it would otherwise count as a stamp and mask an
 # unstamped file. INDEX.md and INVENTORY.md are the meta files, not per-tool
 # docs: INVENTORY.md verifies rows via its "Verified <date>" header instead
-# of per-fact stamps, so both are exempt.
+# of per-fact stamps, so both are exempt. The header rule covers INDEX.md's
+# "File header states the tool, version, and verification date": the first
+# 12 lines carry a 20YY-MM-DD date and a package version (pacman form, or
+# "not installed" for tools the host lacks).
 check_dir() {
-    local dir="$1" f name rc=0
+    local dir="$1" f name header rc=0
     [[ -f "$dir/INDEX.md" ]] || { printf 'INDEX.md missing\n'; return 1; }
     for f in "$dir"/*.md; do
         name="$(basename "$f")"
@@ -44,6 +48,11 @@ check_dir() {
                    || /\[[^\]\[]*20\d{2}-\d{2}-\d{2}[^\]\[]*\]/;
             exit 1;
         ' "$f" || { printf '%s: no verification stamp\n' "$name"; rc=1; }
+        header="$(head -12 "$f")"
+        grep -qE '20[0-9]{2}-[0-9]{2}-[0-9]{2}' <<<"$header" \
+            || { printf '%s: header has no verification date\n' "$name"; rc=1; }
+        grep -qE '([0-9]+:[0-9]|[0-9]+\.[0-9]+)|not installed' <<<"$header" \
+            || { printf '%s: header has no version\n' "$name"; rc=1; }
         grep -qF "\`$name\`" "$dir/INDEX.md" \
             || { printf '%s: not listed in INDEX.md\n' "$name"; rc=1; }
     done
@@ -58,6 +67,8 @@ trap 'rm -rf "$work"' EXIT
 # t2.md: stamped but unlisted — the listing check must fire.
 # t3.md: only the format note, no real stamp, listed — the stamp check must
 # fire (without the note-stripping, the note's " | " would pass it).
+# t4.md: stamped and listed, but date/version sit past line 12 — the header
+# check must fire while the stamp and listing checks stay quiet.
 fix="$work/tool-docs"
 mkdir -p "$fix"
 cat >"$fix/t.md" <<'EOF'
@@ -83,6 +94,25 @@ Stamp format: `[version | date | source]`, see `INDEX.md`.
 
 - fact `[man t3(1)]`
 EOF
+cat >"$fix/t4.md" <<'EOF'
+# Tool t4
+
+- fact `[man t4(1) | source only]`
+
+(a)
+(b)
+(c)
+(d)
+(e)
+(f)
+(g)
+(h)
+(i)
+(j)
+(k)
+
+Verified 2026-12-18 against 4.0-1.
+EOF
 cat >"$fix/INDEX.md" <<'EOF'
 # Index
 
@@ -90,6 +120,7 @@ cat >"$fix/INDEX.md" <<'EOF'
 |---|---|
 | t | `t.md` |
 | t3 | `t3.md` |
+| t4 | `t4.md` |
 EOF
 
 out="$(check_dir "$fix")"
@@ -97,8 +128,9 @@ rc=$?
 if ((rc != 0)) \
     && [[ $out == *"t2.md: not listed in INDEX.md"* ]] \
     && [[ $out == *"t3.md: no verification stamp"* ]] \
+    && [[ $out == *"t4.md: header has no verification date"* ]] \
     && [[ $out != *"t.md"* ]]; then
-    pass "flags an unlisted file and a stamp-less file, passes a clean one"
+    pass "flags an unlisted file, a stamp-less file, a header-less file, passes a clean one"
 else
     fail "fixtures (rc=$rc, out: $out)"
 fi
