@@ -35,23 +35,6 @@ theme_wallpaper_path() {
     printf '%s\n' "$candidate"
 }
 
-generate_theme() {
-    local wallpaper
-    if ! wallpaper="$(theme_wallpaper_path)"; then
-        die "no wallpaper found; set one from the control center first"
-    fi
-
-    local -a source_args
-    mapfile -t source_args < <(theme_source_args)
-
-    info "generating colours from $wallpaper"
-    run matugen image "$wallpaper" "${source_args[@]}" \
-        --config "$REAL_HOME/.config/matugen/config.toml"
-    if (( !DRY_RUN )) && command -v pkill >/dev/null 2>&1; then
-        pkill -SIGUSR2 waybar 2>/dev/null || true
-    fi
-}
-
 # Generate colours during the install step when the pieces exist. Missing
 # pieces warn; they do not abort the configuration step.
 generate_theme_if_possible() {

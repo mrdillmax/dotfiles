@@ -21,9 +21,6 @@ menu_prerequisite_hint() {
 # Empty output means the action is available; otherwise the reason is printed.
 menu_unavailable_reason() {
     case "$1" in
-        lid|lid-*)
-            [[ ${MENU_HOST:-${HOST_NAME:-}} == laptop ]] || printf 'laptop host only'
-            ;;
         system-grub)
             case "${MENU_GPU:-${GPU_PROFILE:-}}" in
                 nvidia|hybrid) ;;
@@ -41,18 +38,12 @@ menu_unavailable_reason() {
 menu_title_for() {
     case "$1" in
         main)        printf 'Main menu' ;;
-        install)     printf 'Installation' ;;
         settings)    printf 'Settings' ;;
         system)      printf 'System (/etc, sudo required)' ;;
         kernel)      printf 'Kernel' ;;
         maintenance) printf 'Maintenance' ;;
-        idle)        printf 'Idle and lock' ;;
-        lid)         printf 'Lid switch' ;;
-        gamemode)    printf 'Game mode' ;;
         restore)     printf 'Restore a backup' ;;
         sync)        printf 'Sync live changes' ;;
-        binds)       printf 'Keybind cheatsheet' ;;
-        profiles)    printf 'Monitor profiles' ;;
         *)           printf '%s' "$1" ;;
     esac
 }
@@ -77,13 +68,7 @@ menu_items_for() {
             printf '%s\n' \
                 'monitors|Monitors|detect and write the monitor layout' \
                 'mouse|Mouse and touchpad|interactive sensitivity tuner' \
-                'cursor|Cursor|theme and size' \
-                'autostart|Autostart|manage applications started at login' \
-                'menu:idle|Idle and lock|laptop power profiles' \
-                'menu:lid|Lid switch|actions when the lid closes or opens' \
-                'menu:gamemode|Game mode|on, off, toggle or status' \
-                'menu:profiles|Monitor profiles|apply, watch or status' \
-                'menu:binds|Keybind cheatsheet|plain table, rofi menu or JSON'
+                'autostart|Autostart|manage applications started at login'
             ;;
         system)
             printf '%s\n' \
@@ -110,26 +95,6 @@ menu_items_for() {
                 'menu:sync|Sync|status, diff, pull or packages' \
                 'hooks|Git hooks|install the repository pre-commit hook'
             ;;
-        idle)
-            printf '%s\n' \
-                'idle-status|Status|show the active profile' \
-                'idle-apply|Apply|apply the current profile now' \
-                'idle-configure|Configure|prompt for every timeout' \
-                'idle-watch|Watch|re-apply when AC or battery changes'
-            ;;
-        lid)
-            printf '%s\n' \
-                'lid-status|Status|show the current behaviour' \
-                'lid-closed|Lid closed|apply the closed action' \
-                'lid-open|Lid open|apply the open action'
-            ;;
-        gamemode)
-            printf '%s\n' \
-                'gamemode-status|Status|show the current mode' \
-                'gamemode-on|On|enable game mode' \
-                'gamemode-off|Off|disable game mode' \
-                'gamemode-toggle|Toggle|switch the current mode'
-            ;;
         restore)
             printf '%s\n' \
                 'restore-list|List backups|show backups and file counts' \
@@ -141,18 +106,6 @@ menu_items_for() {
                 'sync-diff|Diff|unified diffs for those files' \
                 'sync-pull|Pull|copy live changes back after confirmation' \
                 'sync-packages|Packages|compare installed packages with packages/catalog.tsv'
-            ;;
-        binds)
-            printf '%s\n' \
-                'binds-plain|Plain table|aligned cheatsheet in the terminal' \
-                'binds-rofi|Rofi menu|searchable keybind menu' \
-                'binds-json|JSON|machine-readable output'
-            ;;
-        profiles)
-            printf '%s\n' \
-                'profiles-status|Status|configured layout and detected monitors' \
-                'profiles-apply|Apply|apply the configured layout once' \
-                'profiles-watch|Watch|apply on hotplug events'
             ;;
     esac
 }
@@ -208,16 +161,6 @@ menu_action_apps() {
     select_apps
     install_packages
     finish_install
-}
-
-menu_action_cursor() {
-    # The cursor module pulls in uwsm and theming; install it like any other
-    # configuration change, then restore the empty default selection.
-    local saved_arg="${MODULES_ARG:-}"
-    MODULES_ARG=cursor
-    install_config_files
-    finish_install
-    MODULES_ARG="$saved_arg"
 }
 
 menu_action_profile() {
@@ -320,22 +263,9 @@ menu_action() {
         modules)          menu_action_modules ;;
         apps)             menu_action_apps ;;
         all)              install_config_files; install_packages_stage; finish_install ;;
-        spicetify)        menu_run_script "$DOTFILES_DIR/scripts/install-spicetify.sh" ;;
         monitors)         configure_monitors; configure_dock_layout ;;
         mouse)            bash "$DOTFILES_DIR/modules/mouse-sensitivity/.local/bin/mouse-tune.sh" --repo "$DOTFILES_DIR" ;;
-        cursor)           menu_action_cursor ;;
         autostart)        menu_run_script "$DOTFILES_DIR/modules/autostart/.local/bin/autostart.sh" pick ;;
-        idle-status)      menu_run_script "$DOTFILES_DIR/modules/idle/.local/bin/idle-tune.sh" status ;;
-        idle-apply)       menu_run_script "$DOTFILES_DIR/modules/idle/.local/bin/idle-tune.sh" apply ;;
-        idle-configure)   menu_run_script "$DOTFILES_DIR/modules/idle/.local/bin/idle-tune.sh" configure ;;
-        idle-watch)       menu_run_script "$DOTFILES_DIR/modules/idle/.local/bin/idle-tune.sh" watch ;;
-        lid-status)       menu_run_script "$DOTFILES_DIR/modules/lid/.local/bin/lid-handler.sh" status ;;
-        lid-closed)       menu_run_script "$DOTFILES_DIR/modules/lid/.local/bin/lid-handler.sh" closed ;;
-        lid-open)         menu_run_script "$DOTFILES_DIR/modules/lid/.local/bin/lid-handler.sh" open ;;
-        gamemode-status)  menu_run_script "$DOTFILES_DIR/modules/gamemode/.local/bin/gamemode.sh" status ;;
-        gamemode-on)      menu_run_script "$DOTFILES_DIR/modules/gamemode/.local/bin/gamemode.sh" on ;;
-        gamemode-off)     menu_run_script "$DOTFILES_DIR/modules/gamemode/.local/bin/gamemode.sh" off ;;
-        gamemode-toggle)  menu_run_script "$DOTFILES_DIR/modules/gamemode/.local/bin/gamemode.sh" toggle ;;
         system-all)       menu_system_action ;;
         system-dns)       menu_system_action dns ;;
         system-zram)      menu_system_action zram ;;
@@ -355,12 +285,6 @@ menu_action() {
         sync-diff)        menu_run_script "$DOTFILES_DIR/scripts/sync.sh" diff ;;
         sync-pull)        menu_run_script "$DOTFILES_DIR/scripts/sync.sh" pull ;;
         sync-packages)    menu_run_script "$DOTFILES_DIR/scripts/sync.sh" packages ;;
-        binds-plain)      bash "$DOTFILES_DIR/modules/binds-cheatsheet/.local/bin/binds-cheatsheet.sh" ;;
-        binds-rofi)       bash "$DOTFILES_DIR/modules/binds-cheatsheet/.local/bin/binds-cheatsheet.sh" --rofi ;;
-        binds-json)       bash "$DOTFILES_DIR/modules/binds-cheatsheet/.local/bin/binds-cheatsheet.sh" --json ;;
-        profiles-status)  menu_run_script "$DOTFILES_DIR/modules/monitor-profiles/.local/bin/monitor-profiles.sh" status ;;
-        profiles-apply)   menu_run_script "$DOTFILES_DIR/modules/monitor-profiles/.local/bin/monitor-profiles.sh" apply ;;
-        profiles-watch)   menu_run_script "$DOTFILES_DIR/modules/monitor-profiles/.local/bin/monitor-profiles.sh" watch ;;
         hooks)            menu_run_script "$DOTFILES_DIR/scripts/install-hooks.sh" ;;
         *)                warn "no action for menu item: $1" ;;
     esac

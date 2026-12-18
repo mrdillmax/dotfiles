@@ -10,27 +10,6 @@ wallpaper_state_file() {
     printf '%s\n' "$REAL_HOME/.config/hypr/wallpaper.path"
 }
 
-set_wallpaper() {
-    local image="$1"
-    local state tmp
-
-    [[ -f $image ]] || die "wallpaper not found: $image"
-    image="$(readlink -f -- "$image")"
-    state="$(wallpaper_state_file)"
-
-    info "wallpaper: $image"
-    tmp="$(mktemp)"
-    printf '%s\n' "$image" >"$tmp"
-    copy_file "$tmp" "$state" 0644 -
-    rm -f -- "$tmp"
-
-    if command -v awww >/dev/null 2>&1 && [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] && [[ -t 0 ]]; then
-        if tui_confirm "Apply this wallpaper to the current session now?" no; then
-            run awww img "$image"
-        fi
-    fi
-}
-
 wallpaper_from_state() {
     local state
     state="$(wallpaper_state_file)"
