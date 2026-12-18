@@ -2091,7 +2091,8 @@ sound_page() {
 
 # Recorder settings: capture mode, audio source, frame rate and destination.
 # The values live in ~/.config/dotfiles/record.conf, which record.sh reads
-# on start.
+# on start. The page owns the four keys below; record_save rewrites them and
+# keeps every other line as the user's (task 157).
 record_config_values() {
     REC_MODE=region
     REC_AUDIO=system
@@ -2112,11 +2113,28 @@ record_config_values() {
 record_save() {
     local file="$CONFIG_HOME/dotfiles/record.conf"
     mkdir -p "$(dirname "$file")" 2>/dev/null || return 1
+    # Buffer the lines the page does not manage (a hand-set NO_DMABUF,
+    # comments) before the write: the redirect below truncates $file before
+    # the read loop would start, so the kept lines must live in memory first.
+    local -a kept=()
+    local line key
+    if [[ -r $file ]]; then
+        while IFS= read -r line || [[ -n $line ]]; do
+            key="${line%%=*}"
+            case "$key" in
+                MODE|AUDIO|FPS|OUTPUT) continue ;;
+            esac
+            kept+=("$line")
+        done <"$file"
+    fi
     {
         printf 'MODE=%s\n' "$REC_MODE"
         printf 'AUDIO=%s\n' "$REC_AUDIO"
         printf 'FPS=%s\n' "$REC_FPS"
         printf 'OUTPUT=%s\n' "$REC_OUTPUT"
+        if ((${#kept[@]})); then
+            printf '%s\n' "${kept[@]}"
+        fi
     } >"$file"
 }
 

@@ -3,7 +3,8 @@
 #
 # Settings live in ~/.config/dotfiles/record.conf (written by the control
 # center): capture mode, audio mode, frame rate and an optional output
-# directory.
+# directory. The control center rewrites the keys it manages and keeps the
+# other lines, so a hand-set NO_DMABUF survives a settings save.
 #
 # Usage: record.sh start|stop|toggle|status
 #

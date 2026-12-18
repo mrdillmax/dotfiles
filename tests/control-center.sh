@@ -2592,5 +2592,64 @@ else
     fail "display cache helpers failed at step $rc"
 fi
 
+# --- Recording page save (task 157) -----------------------------------------
+# record_save owns MODE/AUDIO/FPS/OUTPUT and rewrites them, but must not drop
+# lines it does not manage: a hand-set NO_DMABUF and comments survive a save.
+
+# A first save with no file writes exactly the four managed keys (no stray
+# blank line from the empty kept-buffer).
+rm -f "$XDG_CONFIG_HOME/dotfiles/record.conf"
+(
+    record_config_values
+    record_save
+)
+if [[ $(cat "$XDG_CONFIG_HOME/dotfiles/record.conf") == $'MODE=region\nAUDIO=system\nFPS=60\nOUTPUT=' ]]; then
+    pass "record_save with no existing file writes the four managed keys"
+else
+    fail "fresh record_save: $(cat "$XDG_CONFIG_HOME/dotfiles/record.conf" 2>/dev/null)"
+fi
+
+# Drive the page: change the audio source, then cancel. The hand-set lines
+# must survive the rewrite, and the rewritten managed key must be new.
+rec_conf="$XDG_CONFIG_HOME/dotfiles/record.conf"
+printf 'MODE=region\n# hand note\nNO_DMABUF=1\nAUDIO=system\nFPS=60\nOUTPUT=\n' \
+    >"$rec_conf"
+(
+    # pick_icon runs in a command substitution, so the call counter lives on
+    # disk: the first call is the page (pick the Audio row), the second the
+    # audio source menu (pick Microphone), the third cancels the loop.
+    # shellcheck disable=SC2329 # subshell override, called by record_page
+    pick_icon() {
+        local n=0
+        [[ -r $stub/record-n ]] && n="$(<"$stub/record-n")"
+        printf '%s\n' "$((n + 1))" >"$stub/record-n"
+        case "$n" in
+            0) printf '%s\n' "Audio: system" ;;
+            1) printf '%s\n' "Microphone" ;;
+            *) return 1 ;;
+        esac
+    }
+    # shellcheck disable=SC2329 # subshell override, called by record_page
+    notify() { printf '%s\n' "$*" >>"$stub/record-notify"; }
+    record_page
+)
+if grep -qxF 'AUDIO=mic' "$rec_conf" &&
+    grep -qxF 'MODE=region' "$rec_conf" &&
+    grep -qxF 'FPS=60' "$rec_conf" &&
+    grep -qxF 'OUTPUT=' "$rec_conf" &&
+    grep -qxF 'NO_DMABUF=1' "$rec_conf" &&
+    grep -qxF '# hand note' "$rec_conf" &&
+    [[ $(grep -c '^NO_DMABUF=' "$rec_conf") == 1 ]]; then
+    pass "record_save rewrites the managed keys and keeps a hand-set NO_DMABUF"
+else
+    fail "record_save dropped or duplicated a key: $(cat "$rec_conf")"
+fi
+if grep -qxF 'Recording audio: mic' "$stub/record-notify" 2>/dev/null; then
+    pass "the driven record_page saves and notifies"
+else
+    fail "record_page did not notify after saving: $(cat "$stub/record-notify" 2>/dev/null)"
+fi
+rm -f "$stub/record-n" "$stub/record-notify"
+
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))
