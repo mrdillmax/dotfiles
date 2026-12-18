@@ -142,6 +142,40 @@ else
     pass "--file narrows the scan to one file"
 fi
 
+# --file on a section file resolves its command vars through the default main
+# config (they arrive from hyprland.lua's context table), so the action names
+# the command instead of the variable.
+file_json="$(HOME="$work" "$SCRIPT" --file "$binds" --json)"
+if [[ $file_json == *'"keybind":"SUPER + C","action":"exec: qalculate-gtk"'* ]]; then
+    pass "--file resolves section-file command vars via the main config"
+else
+    fail "--file did not resolve command vars: $file_json"
+fi
+
+# --broken on a section file must not report the unresolved var name as a
+# missing command (exit code is not the point: optional commands may be
+# absent in the test environment).
+file_broken="$(HOME="$work" "$SCRIPT" --file "$binds" --broken 2>&1)" || true
+if [[ $file_broken == *'calc not found'* ]]; then
+    fail "--file --broken flagged the unresolved var name: $file_broken"
+else
+    pass "--file --broken does not flag the unresolved var name"
+fi
+
+# The --file target's own definitions win over the main config's values.
+cfg_ownvar="$work/ownvar.lua"
+printf 'local calc = "own-calc"\n' >"$cfg_ownvar"
+printf 'hl.bind(mainMod .. " + C", hl.dsp.exec_cmd(calc))\n' >>"$cfg_ownvar"
+if ownvar_out="$(HOME="$work" "$SCRIPT" --file "$cfg_ownvar" --plain)"; then
+    if [[ $ownvar_out == *'exec: own-calc'* ]]; then
+        pass "the parsed file's own var value wins over the main config"
+    else
+        fail "own var value did not win: $ownvar_out"
+    fi
+else
+    fail "--file on a var-owning config failed"
+fi
+
 # The zoom helper bind is a Lua function, not a dispatcher; it still needs a
 # readable action instead of the "dynamic workspace bind" fallback.
 if [[ $json == *'"keybind":"SUPER + SHIFT + Z","action":"cursor zoom"'* ]]; then

@@ -12,6 +12,8 @@ set -uo pipefail
 
 REAL_HOME="${HOME:?HOME is not set}"
 CONFIG="${HYPRLAND_CONFIG:-$REAL_HOME/.config/hypr/hyprland.lua}"
+# --file replaces CONFIG below; the default path stays the --file var fallback.
+main_config="$CONFIG"
 FILE_ARG=""
 
 MODE="plain"
@@ -36,7 +38,8 @@ Usage: binds-cheatsheet.sh [options]
   --duplicates    print duplicate keybinds and exit 1 when any exist
   --broken        list exec binds whose command is missing, exit 1 when any
   --free-keys     list unbound SUPER / SUPER + SHIFT key combinations
-  --file PATH     parse another Hyprland Lua config
+  --file PATH     parse another Hyprland Lua config (unresolved vars
+                  fall back to the main config's values)
   -h, --help      this help
 EOF
 }
@@ -90,16 +93,29 @@ json_escape() {
 
 # Variables from the [VAR] section, e.g. local terminal = "kitty". Section
 # files (binds.lua, workspaces.lua) take their values from the main config's
-# context table, so the default scan resolves them from here; --file parses a
-# single file on its own.
+# context table, so a --file scan on one of them resolves the names from the
+# default main config too.
 declare -A VARS=()
-while IFS= read -r line; do
-    if [[ $line =~ ^local[[:space:]]+([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*=[[:space:]]*\"(.*)\"[[:space:]]*$ ]]; then
-        VARS["${BASH_REMATCH[1]}"]="${BASH_REMATCH[2]}"
-    elif [[ $line =~ ^local[[:space:]]+([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*=[[:space:]]*os\.getenv\(\"HOME\"\)[[:space:]]*\.\.[[:space:]]*\"(.*)\"[[:space:]]*$ ]]; then
-        VARS["${BASH_REMATCH[1]}"]="$REAL_HOME${BASH_REMATCH[2]}"
+
+parse_vars() {
+    local file="$1" line
+    while IFS= read -r line; do
+        if [[ $line =~ ^local[[:space:]]+([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*=[[:space:]]*\"(.*)\"[[:space:]]*$ ]]; then
+            VARS["${BASH_REMATCH[1]}"]="${BASH_REMATCH[2]}"
+        elif [[ $line =~ ^local[[:space:]]+([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*=[[:space:]]*os\.getenv\(\"HOME\"\)[[:space:]]*\.\.[[:space:]]*\"(.*)\"[[:space:]]*$ ]]; then
+            VARS["${BASH_REMATCH[1]}"]="$REAL_HOME${BASH_REMATCH[2]}"
+        fi
+    done <"$file"
+}
+
+if [[ -n $FILE_ARG ]]; then
+    # Parse the default main config first so the --file target's own
+    # definitions win; skip it when the target is that very file.
+    if [[ $main_config != "$FILE_ARG" ]] && [[ -r $main_config ]]; then
+        parse_vars "$main_config"
     fi
-done <"$CONFIG"
+fi
+parse_vars "$CONFIG"
 
 # Split at the first top-level comma, ignoring commas inside quotes/brackets.
 split_bind_args() {
