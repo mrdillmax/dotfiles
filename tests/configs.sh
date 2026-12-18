@@ -32,12 +32,14 @@ else
 fi
 
 # hyprland.lua is orchestration: a section file nobody loads would silently
-# drop its settings, so keep the call site checked.
-if grep -q 'load_section("look-and-feel"' "$HYPR"; then
-    pass "hyprland.lua loads look-and-feel.lua"
-else
-    fail "hyprland.lua does not load look-and-feel.lua"
-fi
+# drop its settings, so keep every call site checked.
+for section in autostart look-and-feel input-config; do
+    if grep -q "load_section(\"$section\"" "$HYPR"; then
+        pass "hyprland.lua loads $section.lua"
+    else
+        fail "hyprland.lua does not load $section.lua"
+    fi
+done
 
 # Hyprland 0.57 moved the DPMS wake options under misc. Leaving them in
 # general makes the compositor reject the whole key on startup.

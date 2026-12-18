@@ -23,7 +23,9 @@ is_excluded() {
 
 # Files edited by hand. Generated output and third-party copies are excluded.
 CONFIGS=(
+    modules/hypr/.config/hypr/autostart.lua
     modules/hypr/.config/hypr/hyprland.lua
+    modules/hypr/.config/hypr/input-config.lua
     modules/hypr/.config/hypr/look-and-feel.lua
     modules/waybar/.config/waybar/config.jsonc
     modules/waybar/.config/waybar/style.css

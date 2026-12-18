@@ -108,7 +108,7 @@ fi
 mkdir -p "$work/home/.config/hypr" "$work/rt"
 chmod 700 "$work/rt"
 
-# Only hyprland.lua and look-and-feel.lua ship in the repo; every other config
+# hyprland.lua and its section files ship in the repo; every other config
 # file is pcall-optional and its absence is the designed fallback path.
 if ! cp "$HYPR_CONF"/*.lua "$work/home/.config/hypr/" 2>/dev/null ||
     [[ ! -f $work/home/.config/hypr/hyprland.lua ]]; then
