@@ -131,12 +131,18 @@ dest="$PERSONAL/$target/$(basename "$src")"
 # line and includes blank lines: agents hand-edit task files, so paragraph
 # breaks inside a value are real and are re-emitted as-is (task 124).
 meta_entry() { # $1=key $2=value (value may span lines)
-    local key="$1" value="$2" rest
-    printf '%s: %s\n' "$key" "${value%%$'\n'*}"
+    # Input lines are re-indented to the documented format: leading
+    # whitespace is stripped before the fixed indent is added, so a
+    # pre-indented --notes line cannot stack into a 4-space continuation
+    # (docs/agents/task-files.md).
+    local key="$1" value="$2" rest line
+    line="${value%%$'\n'*}"
+    printf '%s: %s\n' "$key" "${line#"${line%%[![:space:]]*}"}"
     [[ $value == *$'\n'* ]] || return 0
     rest="${value#*$'\n'}"
     while :; do
-        printf '  %s\n' "${rest%%$'\n'*}"
+        line="${rest%%$'\n'*}"
+        printf '  %s\n' "${line#"${line%%[![:space:]]*}"}"
         [[ $rest == *$'\n'* ]] || break
         rest="${rest#*$'\n'}"
     done

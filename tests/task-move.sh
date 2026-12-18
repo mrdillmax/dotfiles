@@ -258,6 +258,38 @@ else
 fi
 teardown
 
+# --- pre-indented --notes input is normalized to the 2-space format -------------
+# meta_entry adds the documented 2-space continuation indent itself; lines
+# that already carry indentation must not stack into a 4-space continuation
+# (docs/agents/task-files.md).
+setup
+cat > "$PERSONAL/todo/006-indent.md" <<'EOF'
+# Task Indent
+Body line.
+EOF
+if move unverified --title "Task Indent" --commit deadbee \
+        --files "i.sh" --check "c" \
+        --notes $' first leading space\n  two-space line\n\ttab line' \
+        >/dev/null 2>&1; then
+    pass "notes append with pre-indented input exits 0"
+else
+    fail "notes append with pre-indented input exited non-zero"
+fi
+indent="$PERSONAL/unverified/006-indent.md"
+if grep -qxF 'notes: first leading space' "$indent" \
+    && grep -qxF '  two-space line' "$indent" \
+    && grep -qxF '  tab line' "$indent"; then
+    pass "pre-indented note lines are re-indented to two spaces"
+else
+    fail "pre-indented note lines kept their input indentation"
+fi
+if grep -q '^   ' "$indent"; then
+    fail "a three-or-more-space continuation reached the file"
+else
+    pass "no over-indented continuation in the meta block"
+fi
+teardown
+
 # --- blank lines inside a meta value are kept as-is -----------------------------
 # Regression for the silent loss (task 124): a blank line inside a meta value
 # used to end the continuation parse and every line after it was dropped
