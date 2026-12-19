@@ -1588,8 +1588,15 @@ bluetooth_hardware_present() {
     compgen -G "$root/hci*" >/dev/null 2>&1
 }
 
+# `nmcli -t` backslash-escapes ":" and "\" inside every field value (man
+# nmcli, -e, default yes), so "Home:Net" arrives as "Home\:Net". Restore the
+# real field value (task 135).
+nmcli_field_unescape() {
+    sed 's/\\\(.\)/\1/g'
+}
+
 wifi_connect() {
-    local ssid security password
+    local ssid ssid_esc security password
     local -a networks=()
 
     if ! have nmcli; then
@@ -1597,25 +1604,41 @@ wifi_connect() {
         return 0
     fi
     rofi_loading_start "Scanning for Wi-Fi networks…"
+    # Every terse field is backslash-escaped (man nmcli, -e), so the picker
+    # shows "Home\:Net" for "Home:Net" (task 135).
     mapfile -t networks < <(nmcli -t -f SSID device wifi list --rescan yes 2>/dev/null |
         awk 'NF && !seen[$0]++' | head -50)
     rofi_loading_stop
     ((${#networks[@]})) || { notify "No Wi-Fi networks found"; return 0; }
-    ssid="$(printf '%s\n' "${networks[@]}" | rofi_pick "Wi-Fi network")" || return 1
-    [[ -n $ssid ]] || return 1
+    ssid_esc="$(printf '%s\n' "${networks[@]}" | rofi_pick "Wi-Fi network")" || return 1
+    [[ -n $ssid_esc ]] || return 1
+    # Connect and prompt with the real SSID, not the escaped form (task 135).
+    ssid="$(printf '%s\n' "$ssid_esc" | nmcli_field_unescape)"
     # A saved profile carries its own secrets, so nmcli activates it without
     # a prompt — the question is only for a first-time connection, which is
-    # what `--ask` did too (it asked just when secrets were missing).
-    if grep -Fxq -- "$ssid" < <(nmcli -t -f NAME connection show 2>/dev/null); then
+    # what `--ask` did too (it asked just when secrets were missing). NAME is
+    # escaped like every other terse field (task 135).
+    if grep -Fxq -- "$ssid" < <(nmcli -t -f NAME connection show 2>/dev/null |
+        nmcli_field_unescape); then
         run_and_notify "Wi-Fi connected" nmcli device wifi connect "$ssid"
         return 0
     fi
     # `nmcli --ask` needs a terminal, so the connect runs here and reports
     # through a notification instead. The cached scan (no rescan) answers the
     # security question: open networks connect as-is, secured ones take the
-    # password from a masked rofi prompt.
+    # password from a masked rofi prompt. Colons inside the SSID are escaped,
+    # so the SSID/SECURITY separator is the last colon of the line (task 135);
+    # the escaped pick travels through the environment because awk -v would
+    # eat its backslashes.
     security="$(nmcli -t -f SSID,SECURITY device wifi list 2>/dev/null |
-        awk -F: -v ssid="$ssid" '$1 == ssid { print $2; exit }')"
+        SSID="$ssid_esc" awk '{
+            sec = $0
+            sub(/^.*:/, "", sec)
+            if (substr($0, 1, length($0) - length(sec) - 1) == ENVIRON["SSID"]) {
+                print sec
+                exit
+            }
+        }')"
     if [[ -n $security ]]; then
         password="$(ask_text --password "Wi-Fi password for $ssid")" || return 1
         [[ -n $password ]] || return 1
@@ -1628,6 +1651,8 @@ wifi_connect() {
 network_status_notify() {
     local dev="" ip=""
     if have nmcli; then
+        # Terse fields are backslash-escaped (man nmcli, -e); none of
+        # TYPE/STATE/DEVICE carries ":" or "\" (task 135).
         dev="$(nmcli -t -f TYPE,STATE,DEVICE device status 2>/dev/null | awk -F: '$1=="ethernet" && $2=="connected"{print $3; exit}')"
     fi
     if [[ -n $dev ]]; then
@@ -1688,7 +1713,9 @@ wifi_page() {
             "Disable Wi-Fi"|"Enable Wi-Fi") wifi_radio_toggle; exit 0 ;;
             "Status")
                 # The old flow held a terminal on `nmcli device status`; the
-                # terse rows render read-only in rofi instead.
+                # terse rows render read-only in rofi instead. Every field is
+                # backslash-escaped (man nmcli, -e), so a CONNECTION with ":"
+                # shows its escaped form here (task 135).
                 local -a status_rows=()
                 mapfile -t status_rows < <(nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device status 2>/dev/null |
                     sed 's/:/ · /g')

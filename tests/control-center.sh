@@ -1215,6 +1215,111 @@ else
     fail "saved Wi-Fi profile: calls=$(cat "$stub/wc-calls" 2>/dev/null) ask=$(cat "$stub/wc-ask" 2>/dev/null) notes=$(cat "$stub/wc-notes" 2>/dev/null)"
 fi
 
+# --- Wi-Fi SSIDs with ":" or "\" connect under their real name (task 135) -----
+
+# nmcli -t backslash-escapes ":" and "\" in every field, so the picker lists
+# "Home\:Net" for "Home:Net" and "Back\\slash" for "Back\slash". The connect
+# must use the real SSID, and the SECURITY lookup must not split at the
+# escaped colon (the old awk -F: $1 == ssid never matched such a row).
+
+# The stub answers the escaped form nmcli really emits (verified against the
+# NetworkManager 1.58.1 source); the exact bytes travel through the env.
+WC2_LIST="$(printf 'Home\\:Net\nBack\\\\slash\n')"
+WC2_SEC="$(printf 'Home\\:Net:WPA2\nBack\\\\slash:\n')"
+
+# shellcheck disable=SC2016 # the stub expands %s and $* at its own runtime
+printf '#!/bin/sh
+printf "%%s\\n" "$*" >>"%s/wc2-calls"
+case "$*" in
+    *"wifi list --rescan yes"*) printf "%%s\\n" "$WC2_LIST" ;;
+    *"SSID,SECURITY"*) printf "%%s\\n" "$WC2_SEC" ;;
+    *"connection show"*) printf "%%s\\n" "${WC2_PROFILES:-}" ;;
+    *"wifi connect"*) exit 0 ;;
+esac
+' "$stub" >"$stub/nmcli"
+chmod +x "$stub/nmcli"
+
+rm -f "$stub/wc2-calls" "$stub/wc2-notes" "$stub/wc2-ask" "$stub/wc2-terminal"
+(
+    export WC2_LIST WC2_SEC
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/wc2-notes"; }
+    # shellcheck disable=SC2329
+    rofi_pick() { printf '%s\n' 'Home\:Net'; }
+    # shellcheck disable=SC2329
+    ask_text() { printf '%s\n' "$*" >"$stub/wc2-ask"; printf '%s\n' "s3cret"; }
+    # shellcheck disable=SC2329 # the real helper would spawn rofi
+    rofi_loading_start() { :; }
+    # shellcheck disable=SC2329
+    rofi_loading_stop() { :; }
+    # shellcheck disable=SC2329 # a call here means the terminal regression is back
+    run_terminal() { printf '%s\n' "$*" >"$stub/wc2-terminal"; }
+    wifi_connect
+)
+if grep -qxF 'device wifi connect Home:Net password s3cret' "$stub/wc2-calls" &&
+    grep -qxF -- '--password Wi-Fi password for Home:Net' "$stub/wc2-ask" &&
+    grep -q 'Wi-Fi connected' "$stub/wc2-notes" &&
+    [[ ! -e $stub/wc2-terminal ]]; then
+    pass "a Wi-Fi SSID with a colon connects under its real name and finds its security"
+else
+    fail "colon SSID: calls=$(cat "$stub/wc2-calls" 2>/dev/null) ask=$(cat "$stub/wc2-ask" 2>/dev/null) notes=$(cat "$stub/wc2-notes" 2>/dev/null)"
+fi
+
+rm -f "$stub/wc2-calls" "$stub/wc2-notes" "$stub/wc2-ask" "$stub/wc2-terminal"
+(
+    export WC2_LIST WC2_SEC
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/wc2-notes"; }
+    # shellcheck disable=SC2329
+    rofi_pick() { printf '%s\n' 'Back\\slash'; }
+    # shellcheck disable=SC2329 # an open network must not reach the prompt
+    ask_text() { printf 'asked\n' >"$stub/wc2-ask"; }
+    # shellcheck disable=SC2329 # the real helper would spawn rofi
+    rofi_loading_start() { :; }
+    # shellcheck disable=SC2329
+    rofi_loading_stop() { :; }
+    # shellcheck disable=SC2329 # a call here means the terminal regression is back
+    run_terminal() { printf '%s\n' "$*" >"$stub/wc2-terminal"; }
+    wifi_connect
+)
+if grep -qxF 'device wifi connect Back\slash' "$stub/wc2-calls" &&
+    ! grep -q 'password' "$stub/wc2-calls" &&
+    [[ ! -e $stub/wc2-ask ]] &&
+    [[ ! -e $stub/wc2-terminal ]]; then
+    pass "a Wi-Fi SSID with a backslash connects under its real name"
+else
+    fail "backslash SSID: calls=$(cat "$stub/wc2-calls" 2>/dev/null) ask=$(cat "$stub/wc2-ask" 2>/dev/null)"
+fi
+
+# A saved profile is listed by `connection show` in the escaped form too: the
+# saved-profile fast path must match the real SSID against it.
+rm -f "$stub/wc2-calls" "$stub/wc2-notes" "$stub/wc2-ask" "$stub/wc2-terminal"
+(
+    export WC2_LIST WC2_SEC
+    export WC2_PROFILES='Home\:Net'
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/wc2-notes"; }
+    # shellcheck disable=SC2329
+    rofi_pick() { printf '%s\n' 'Home\:Net'; }
+    # shellcheck disable=SC2329 # a saved profile must not reach the prompt
+    ask_text() { printf 'asked\n' >"$stub/wc2-ask"; }
+    # shellcheck disable=SC2329 # the real helper would spawn rofi
+    rofi_loading_start() { :; }
+    # shellcheck disable=SC2329
+    rofi_loading_stop() { :; }
+    # shellcheck disable=SC2329 # a call here means the terminal regression is back
+    run_terminal() { printf '%s\n' "$*" >"$stub/wc2-terminal"; }
+    wifi_connect
+)
+if grep -qxF 'device wifi connect Home:Net' "$stub/wc2-calls" &&
+    ! grep -q 'password' "$stub/wc2-calls" &&
+    [[ ! -e $stub/wc2-ask ]] &&
+    [[ ! -e $stub/wc2-terminal ]]; then
+    pass "a saved profile with a colon in its name connects without asking again"
+else
+    fail "saved colon profile: calls=$(cat "$stub/wc2-calls" 2>/dev/null) ask=$(cat "$stub/wc2-ask" 2>/dev/null)"
+fi
+
 # shellcheck disable=SC2016 # the stub expands %s and $* at its own runtime
 printf '#!/bin/sh
 printf "%%s\\n" "$*" >>"%s/bc-calls"
