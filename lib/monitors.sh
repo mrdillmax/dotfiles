@@ -359,8 +359,8 @@ commit_layout() {
         "${APP_WS_VESKTOP:-0}" "${APP_WS_OBSIDIAN:-0}"
 }
 
-# The installer's terminal flow (lib/menu.sh's monitors item). The rofi
-# control center mirrors this menu in
+# The installer's terminal flow for the monitor layout. The rofi control
+# center mirrors this menu in
 # modules/control-center/.local/bin/dotfiles-monitor-layout.sh (pick_layout,
 # task 164): the same options minus the TTY-bound "Edit ... manually", since
 # the TUI prompts below need a TTY. Keep the two menus in step.

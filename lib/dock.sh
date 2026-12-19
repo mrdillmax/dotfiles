@@ -99,32 +99,3 @@ install_dock_conf() {
     fi
     copy_file "$conf" "$live" 0644
 }
-
-configure_dock_layout() {
-    local current choice layout
-
-    current="$(read_dock_layout)"
-
-    if ((ASSUME_YES)); then
-        write_dock_layout "$current"
-        return
-    fi
-
-    choice="$(tui_radio "External/dock monitor layout" \
-        "Right of the internal panel" \
-        "Left of the internal panel" \
-        "Mirror the internal panel (clone at 0x0)" \
-        "Ask each time (no automatic changes)" \
-        "Keep current ($current)")" || return 1
-
-    case "$choice" in
-        Right*)  layout=right ;;
-        Left*)   layout=left ;;
-        Mirror*) layout=mirror ;;
-        Ask*)    layout=ask ;;
-        Keep*)   layout="$current" ;;
-        *)       return 1 ;;
-    esac
-
-    write_dock_layout "$layout"
-}

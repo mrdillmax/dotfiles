@@ -38,7 +38,6 @@ menu_unavailable_reason() {
 menu_title_for() {
     case "$1" in
         main)        printf 'Main menu' ;;
-        settings)    printf 'Settings' ;;
         system)      printf 'System (/etc, sudo required)' ;;
         kernel)      printf 'Kernel' ;;
         maintenance) printf 'Maintenance' ;;
@@ -63,12 +62,6 @@ menu_items_for() {
                 "Dry run: $([[ ${DRY_RUN:-0} == 1 ]] && printf 'on' || printf 'off')" \
                 'toggle for every action'
             printf '%s\n' 'exit|Exit|leave without doing anything'
-            ;;
-        settings)
-            printf '%s\n' \
-                'monitors|Monitors|detect and write the monitor layout' \
-                'mouse|Mouse and touchpad|interactive sensitivity tuner' \
-                'autostart|Autostart|manage applications started at login'
             ;;
         system)
             printf '%s\n' \
@@ -263,9 +256,6 @@ menu_action() {
         modules)          menu_action_modules ;;
         apps)             menu_action_apps ;;
         all)              install_config_files; install_packages_stage; finish_install ;;
-        monitors)         configure_monitors; configure_dock_layout ;;
-        mouse)            bash "$DOTFILES_DIR/modules/mouse-sensitivity/.local/bin/mouse-tune.sh" --repo "$DOTFILES_DIR" ;;
-        autostart)        menu_run_script "$DOTFILES_DIR/modules/autostart/.local/bin/autostart.sh" pick ;;
         system-all)       menu_system_action ;;
         system-dns)       menu_system_action dns ;;
         system-zram)      menu_system_action zram ;;
