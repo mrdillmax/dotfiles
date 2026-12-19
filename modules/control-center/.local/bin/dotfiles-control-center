@@ -3075,6 +3075,9 @@ control_center_pages() {
 
 main_menu() {
     local index i
+    # Icon codepoints: older entries are raw PUA bytes, newer ones
+    # $'\ufXXXX' escapes. Text round-trips mangle the raw bytes: change
+    # them through python3 and add new icons in escape form.
     local -a icons=($'' $'' $'\uf1de' $'' $'' $'' $'' $'' $'')
     local -a names=() rows=()
 
