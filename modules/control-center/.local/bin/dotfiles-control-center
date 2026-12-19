@@ -869,9 +869,7 @@ menu_page() {
         pgrep -x waybar >/dev/null 2>&1 && waybar_action="Hide Waybar"
         specs=(
             $'|'"$waybar_action"
-            $'|Restart Waybar'
             $'|Lock'
-            $'|Reload Hyprland'
         )
         have autostart.sh && specs+=($'|Autostart')
         if host_is_laptop && have lid-handler.sh; then
@@ -882,16 +880,7 @@ menu_page() {
         case "$choice" in
             "Show Waybar") waybar_show; exit 0 ;;
             "Hide Waybar") waybar_hide; exit 0 ;;
-            "Restart Waybar") waybar_restart; exit 0 ;;
             "Lock") screen_lock; exit 0 ;;
-            "Reload Hyprland")
-                if have hyprctl; then
-                    hyprctl reload >/dev/null 2>&1 && notify "Hyprland reloaded"
-                else
-                    notify "hyprctl is not available"
-                fi
-                exit 0
-                ;;
             "Autostart") autostart.sh pick </dev/null ;;
             "Lid status") run_terminal --hold "lid-handler.sh status"; exit 0 ;;
             "") return 0 ;;
@@ -2427,44 +2416,103 @@ tide_configure() {    if ! have fish; then
     run_terminal "fish -c 'tide configure'"
 }
 
-config_files_page() {
-    local -a labels=(
-        "Hyprland"
-        "Control center"
-        "Hyprlock"
-        "Hypridle"
-        "Waybar layout"
-        "Waybar style"
-        "Fish"
-        "Kitty"
-        "Rofi"
-        "Matugen"
-    )
-    local -a files=(
-        "$CONFIG_HOME/hypr/hyprland.lua"
-        "$CONFIG_HOME/hypr/control-center.lua"
-        "$CONFIG_HOME/hypr/hyprlock.conf"
-        "$CONFIG_HOME/hypr/hypridle.conf"
-        "$CONFIG_HOME/waybar/config.jsonc"
-        "$CONFIG_HOME/waybar/style.css"
-        "$CONFIG_HOME/fish/config.fish"
-        "$CONFIG_HOME/kitty/kitty.conf"
-        "$CONFIG_HOME/rofi/launcher.rasi"
-        "$CONFIG_HOME/matugen/config.toml"
-    )
-    local -a specs=()
-    local choice index
-    for index in "${!labels[@]}"; do
-        specs+=($'|'"${labels[$index]}")
+# Per-app Configuration sections (task 173): one row per app lists its config
+# files for editing in $EDITOR, plus a Reload/Restart row where the tool has a
+# verified reload path. Rofi, fish and matugen have none — rofi reads its
+# config on every launch, fish runs config.fish at shell startup (no
+# cross-process reload exists) and matugen is a one-shot generator.
+app_config_page() {
+    local app="$1" choice file
+    local -a files=() specs=()
+    local reload_label=""
+
+    case "$app" in
+        Hyprland)
+            # hyprlock and hypridle read their configs from hypr/ too.
+            files=(
+                "$CONFIG_HOME/hypr/hyprland.lua"
+                "$CONFIG_HOME/hypr/control-center.lua"
+                "$CONFIG_HOME/hypr/hyprlock.conf"
+                "$CONFIG_HOME/hypr/hypridle.conf"
+            )
+            reload_label="Reload Hyprland"
+            ;;
+        Waybar)
+            files=(
+                "$CONFIG_HOME/waybar/config.jsonc"
+                "$CONFIG_HOME/waybar/style.css"
+            )
+            reload_label="Restart Waybar"
+            ;;
+        Rofi)
+            files=("$CONFIG_HOME/rofi/launcher.rasi")
+            ;;
+        Kitty)
+            files=("$CONFIG_HOME/kitty/kitty.conf")
+            reload_label="Reload Kitty"
+            ;;
+        Dunst)
+            # dunstrc is matugen-rendered: a theme change regenerates it.
+            files=("$CONFIG_HOME/dunst/dunstrc")
+            reload_label="Reload Dunst"
+            ;;
+        Fish)
+            files=("$CONFIG_HOME/fish/config.fish")
+            ;;
+        Matugen)
+            files=("$CONFIG_HOME/matugen/config.toml")
+            ;;
+    esac
+
+    for file in "${files[@]}"; do
+        specs+=($'\uf15b|'"${file##*/}")
     done
-    choice="$(pick_icon "Config files" "${specs[@]}")" || return 0
-    [[ -z $choice ]] && return 0
-    for index in "${!labels[@]}"; do
-        if [[ ${labels[$index]} == "$choice" ]]; then
-            open_config "${files[$index]}"
-            exit 0
-        fi
-    done
+    [[ -n $reload_label ]] && specs+=($'\uf021|'"$reload_label")
+
+    choice="$(pick_icon "$app" "${specs[@]}")" || return 0
+    [[ -n $choice ]] || return 0
+
+    case "$choice" in
+        "Reload Hyprland")
+            # Moved from the Menu page: same commands and notify text.
+            if have hyprctl; then
+                hyprctl reload >/dev/null 2>&1 && notify "Hyprland reloaded"
+            else
+                notify "hyprctl is not available"
+            fi
+            ;;
+        "Restart Waybar")
+            # pkill+start rather than SIGUSR2: SIGUSR2 keeps the config path
+            # the process started with, while the restart always relaunches
+            # on the managed -c/-s paths.
+            waybar_restart
+            ;;
+        "Reload Kitty")
+            # SIGUSR1 is kitty's config reload (kitty.conf(5)); the matugen
+            # kitty post_hook sends the same signal.
+            if pkill -SIGUSR1 kitty >/dev/null 2>&1; then
+                notify "Kitty reloaded"
+            else
+                notify "Kitty is not running"
+            fi
+            ;;
+        "Reload Dunst")
+            if have dunstctl; then
+                dunstctl reload >/dev/null 2>&1 && notify "Dunst reloaded"
+            else
+                notify "dunstctl is not available"
+            fi
+            ;;
+        *)
+            for file in "${files[@]}"; do
+                if [[ ${file##*/} == "$choice" ]]; then
+                    open_config "$file"
+                    break
+                fi
+            done
+            ;;
+    esac
+    return 0
 }
 
 # What each Configuration entry needs, and how to install it.
@@ -2667,7 +2715,13 @@ configuration_page() {
             $'\uf11c|Keybinds'
             $'\uf245|'"$mouse_label"
             $'\uf120|Tide'
-            $'\uf15c|Config files'
+            $'\uf359|Hyprland'
+            $'\uf889|Waybar'
+            $'\uf002|Rofi'
+            $'\uf489|Kitty'
+            $'\uf0f3|Dunst'
+            $'\uEE41|Fish'
+            $'\uf1fc|Matugen'
         )
         choice="$(pick_icon "Configuration" "${specs[@]}")" || return 0
         case "$choice" in
@@ -2696,7 +2750,8 @@ configuration_page() {
                 ensure_config_dep "Tide" && tide_configure
                 exit 0
                 ;;
-            "Config files") config_files_page ;;
+            "Hyprland"|"Waybar"|"Rofi"|"Kitty"|"Dunst"|"Fish"|"Matugen")
+                app_config_page "$choice" ;;
             *) return 0 ;;
         esac
     done

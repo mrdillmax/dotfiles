@@ -2918,5 +2918,229 @@ else
 fi
 rm -f "$stub/record-n" "$stub/record-notify"
 
+# --- Per-app Configuration sections (task 173) --------------------------------
+# Configuration replaces the flat "Config files" row with one row per app;
+# each section lists that app's config files for editing and, where the tool
+# has a verified reload path, a Reload/Restart row. The Menu page loses its
+# two reload rows.
+
+# The Configuration page lists every app section and no flat "Config files".
+rm -f "$stub/app-cfg-rows"
+(
+    # shellcheck disable=SC2329 # called by configuration_page
+    pick_icon() { printf '%s\n' "$@" >"$stub/app-cfg-rows"; return 1; }
+    # shellcheck disable=SC2329
+    notify() { :; }
+    configuration_page
+) >/dev/null
+missing=0
+for app in Hyprland Waybar Rofi Kitty Dunst Fish Matugen; do
+    grep -qF -- "$app" "$stub/app-cfg-rows" || missing=1
+done
+if ((missing == 0)) && ! grep -qF 'Config files' "$stub/app-cfg-rows"; then
+    pass "Configuration lists one row per app section"
+else
+    fail "Configuration app rows: $(cat "$stub/app-cfg-rows" 2>/dev/null)"
+fi
+
+# Each section lists its files (edit rows) and its reload row, where the tool
+# has one. Cancel returns from the section without action.
+capture_app_rows() {
+    local app="$1" out="$2"
+    rm -f "$out"
+    (
+        # shellcheck disable=SC2329 # called by app_config_page
+        pick_icon() { printf '%s\n' "$@" >"$out"; return 1; }
+        # shellcheck disable=SC2329
+        notify() { :; }
+        app_config_page "$app"
+    ) >/dev/null
+}
+
+check_app_section() {
+    local app="$1" out="$2"
+    shift 2
+    local want missing=0
+    capture_app_rows "$app" "$out"
+    for want in "$@"; do
+        grep -qF -- "$want" "$out" || missing=1
+    done
+    if ((missing == 0)); then
+        pass "the $app section lists its files and reload row"
+    else
+        fail "the $app section misses rows: $(cat "$out" 2>/dev/null)"
+    fi
+}
+
+check_app_section Hyprland "$stub/app-hyprland" \
+    hyprland.lua control-center.lua hyprlock.conf hypridle.conf "Reload Hyprland"
+check_app_section Waybar "$stub/app-waybar" \
+    config.jsonc style.css "Restart Waybar"
+check_app_section Kitty "$stub/app-kitty" kitty.conf "Reload Kitty"
+check_app_section Dunst "$stub/app-dunst" dunstrc "Reload Dunst"
+
+# Rofi, Fish and Matugen have no reload path: their config is read per
+# launch / per shell start / per matugen run, so the section shows files only.
+for app in Rofi Fish Matugen; do
+    capture_app_rows "$app" "$stub/app-$app"
+done
+if grep -qF 'launcher.rasi' "$stub/app-Rofi" &&
+    grep -qF 'config.fish' "$stub/app-Fish" &&
+    grep -qF 'config.toml' "$stub/app-Matugen" &&
+    ! grep -qE 'Reload|Restart' "$stub/app-Rofi" "$stub/app-Fish" "$stub/app-Matugen"; then
+    pass "the Rofi, Fish and Matugen sections show files without a reload row"
+else
+    fail "files-only sections: rofi=$(cat "$stub/app-Rofi" 2>/dev/null) fish=$(cat "$stub/app-Fish" 2>/dev/null) matugen=$(cat "$stub/app-Matugen" 2>/dev/null)"
+fi
+
+# A file row opens through open_config with the app's config path.
+rm -f "$stub/app-edit-call"
+(
+    # shellcheck disable=SC2329 # called by app_config_page
+    pick_icon() { printf '%s\n' "hyprland.lua"; }
+    # shellcheck disable=SC2329 # called by app_config_page
+    open_config() { printf '%s\n' "$*" >>"$stub/app-edit-call"; }
+    app_config_page Hyprland
+) >/dev/null
+if grep -qxF "$XDG_CONFIG_HOME/hypr/hyprland.lua" "$stub/app-edit-call" 2>/dev/null; then
+    pass "the Hyprland section opens hyprland.lua through open_config"
+else
+    fail "hyprland.lua edit: $(cat "$stub/app-edit-call" 2>/dev/null)"
+fi
+
+# The reload rows run each tool's verified command and keep their notify text.
+# hyprctl
+rm -f "$stub/hyprctl-app-calls" "$stub/app-notes"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/hyprctl-app-calls"\n' "$stub" \
+    >"$stub/hyprctl"
+chmod +x "$stub/hyprctl"
+(
+    # shellcheck disable=SC2329 # called by app_config_page
+    pick_icon() { printf '%s\n' "Reload Hyprland"; }
+    # shellcheck disable=SC2329 # called by app_config_page
+    notify() { printf '%s\n' "$*" >>"$stub/app-notes"; }
+    app_config_page Hyprland
+) >/dev/null
+if grep -qxF 'reload' "$stub/hyprctl-app-calls" 2>/dev/null &&
+    grep -qxF 'Hyprland reloaded' "$stub/app-notes" 2>/dev/null; then
+    pass "the Hyprland section reloads with hyprctl reload and notifies"
+else
+    fail "hyprland reload: calls=$(cat "$stub/hyprctl-app-calls" 2>/dev/null) notes=$(cat "$stub/app-notes" 2>/dev/null)"
+fi
+
+# waybar: the restart row runs waybar_restart (pkill + managed start) and
+# notifies. The pgrep override reports waybar gone so the wait loop breaks.
+rm -f "$stub/pkill-app-calls" "$stub/uwsm-app-calls" "$stub/app-notes"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/pkill-app-calls"\nexit 0\n' "$stub" \
+    >"$stub/pkill"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/uwsm-app-calls"\n' "$stub" \
+    >"$stub/uwsm"
+chmod +x "$stub/pkill" "$stub/uwsm"
+(
+    # shellcheck disable=SC2329 # called by waybar_restart
+    pgrep() { return 1; }
+    # shellcheck disable=SC2329 # called by app_config_page
+    pick_icon() { printf '%s\n' "Restart Waybar"; }
+    # shellcheck disable=SC2329 # called by app_config_page
+    notify() { printf '%s\n' "$*" >>"$stub/app-notes"; }
+    app_config_page Waybar
+) >/dev/null
+# waybar_start backgrounds the launch: wait for its log line.
+for _ in {1..50}; do
+    [[ -s "$stub/uwsm-app-calls" ]] && break
+    sleep 0.1
+done
+if grep -qxF -- '-x waybar' "$stub/pkill-app-calls" 2>/dev/null &&
+    grep -q 'app -- waybar -c' "$stub/uwsm-app-calls" 2>/dev/null &&
+    grep -qxF 'Waybar restarted' "$stub/app-notes" 2>/dev/null; then
+    pass "the Waybar section restarts waybar and notifies"
+else
+    fail "waybar restart: pkill=$(cat "$stub/pkill-app-calls" 2>/dev/null) uwsm=$(cat "$stub/uwsm-app-calls" 2>/dev/null) notes=$(cat "$stub/app-notes" 2>/dev/null)"
+fi
+
+# kitty: SIGUSR1 through pkill, the signal the matugen post_hook sends.
+rm -f "$stub/pkill-app-calls" "$stub/app-notes"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/pkill-app-calls"\nexit 0\n' "$stub" \
+    >"$stub/pkill"
+chmod +x "$stub/pkill"
+(
+    # shellcheck disable=SC2329 # called by app_config_page
+    pick_icon() { printf '%s\n' "Reload Kitty"; }
+    # shellcheck disable=SC2329 # called by app_config_page
+    notify() { printf '%s\n' "$*" >>"$stub/app-notes"; }
+    app_config_page Kitty
+) >/dev/null
+if grep -qxF -- '-SIGUSR1 kitty' "$stub/pkill-app-calls" 2>/dev/null &&
+    grep -qxF 'Kitty reloaded' "$stub/app-notes" 2>/dev/null; then
+    pass "the Kitty section reloads with pkill -SIGUSR1 and notifies"
+else
+    fail "kitty reload: calls=$(cat "$stub/pkill-app-calls" 2>/dev/null) notes=$(cat "$stub/app-notes" 2>/dev/null)"
+fi
+
+# A failing pkill (kitty not running) reports instead of claiming a reload.
+rm -f "$stub/pkill-app-calls" "$stub/app-notes"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/pkill-app-calls"\nexit 1\n' "$stub" \
+    >"$stub/pkill"
+chmod +x "$stub/pkill"
+(
+    # shellcheck disable=SC2329 # called by app_config_page
+    pick_icon() { printf '%s\n' "Reload Kitty"; }
+    # shellcheck disable=SC2329 # called by app_config_page
+    notify() { printf '%s\n' "$*" >>"$stub/app-notes"; }
+    app_config_page Kitty
+) >/dev/null
+if grep -qxF 'Kitty is not running' "$stub/app-notes" 2>/dev/null &&
+    ! grep -qxF 'Kitty reloaded' "$stub/app-notes" 2>/dev/null; then
+    pass "the Kitty section reports when kitty is not running"
+else
+    fail "kitty not running: notes=$(cat "$stub/app-notes" 2>/dev/null)"
+fi
+
+# dunst: dunstctl reload, the command the matugen post_hook runs.
+rm -f "$stub/dunstctl-app-calls" "$stub/app-notes"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/dunstctl-app-calls"\nexit 0\n' "$stub" \
+    >"$stub/dunstctl"
+chmod +x "$stub/dunstctl"
+(
+    # shellcheck disable=SC2329 # called by app_config_page
+    pick_icon() { printf '%s\n' "Reload Dunst"; }
+    # shellcheck disable=SC2329 # called by app_config_page
+    notify() { printf '%s\n' "$*" >>"$stub/app-notes"; }
+    app_config_page Dunst
+) >/dev/null
+if grep -qxF 'reload' "$stub/dunstctl-app-calls" 2>/dev/null &&
+    grep -qxF 'Dunst reloaded' "$stub/app-notes" 2>/dev/null; then
+    pass "the Dunst section reloads with dunstctl reload and notifies"
+else
+    fail "dunst reload: calls=$(cat "$stub/dunstctl-app-calls" 2>/dev/null) notes=$(cat "$stub/app-notes" 2>/dev/null)"
+fi
+
+# The Menu keeps its actions but no longer carries the two reload rows.
+rm -f "$stub/menu-app-rows"
+(
+    # shellcheck disable=SC2034 # read by the row labels
+    REAL_HOME="$stub/feat-home"
+    # shellcheck disable=SC2034
+    STATE_DIR="$stub/feat-state"
+    # shellcheck disable=SC2329 # called by menu_page
+    pick_icon() { printf '%s\n' "$@" >"$stub/menu-app-rows"; return 1; }
+    # shellcheck disable=SC2329
+    notify() { :; }
+    menu_page
+) >/dev/null
+if ! grep -qE 'Reload Hyprland|Restart Waybar' "$stub/menu-app-rows" &&
+    grep -q 'Lock' "$stub/menu-app-rows"; then
+    pass "the Menu no longer carries the reload rows"
+else
+    fail "menu rows: $(cat "$stub/menu-app-rows" 2>/dev/null)"
+fi
+
+# The flat pick is replaced, not kept beside the sections.
+if declare -F config_files_page >/dev/null; then
+    fail "config_files_page is still defined"
+else
+    pass "the flat config_files_page is gone"
+fi
+
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))

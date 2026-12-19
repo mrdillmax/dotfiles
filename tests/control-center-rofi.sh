@@ -112,6 +112,41 @@ for page in docs_page menu_page features_page style_page configuration_page \
     fi
 done
 
+# Each app Configuration section (task 173) must also reach rofi through the
+# real menu builders and return 0 on cancel, like the top-level pages.
+for app in Hyprland Waybar Rofi Kitty Dunst Fish Matugen; do
+    reset_rofi_log
+    (
+        unset ROFI_STUB_INDEX ROFI_STUB_TEXT ROFI_STUB_ONCE
+        app_config_page "$app"
+    ) >"$work/page.out" 2>&1
+    rc=$?
+    log="$(cat "$ROFI_STUB_LOG" 2>/dev/null)"
+    if ((rc == 0)) && [[ -n $log ]] && grep -q -- '-markup-rows' <<<"$log"; then
+        pass "the $app config section opens a menu through the real rofi path"
+    else
+        fail "the $app config section never reached rofi (rc=$rc, log=${log:-empty})"
+        sed 's/^/    /' "$work/page.out" 2>/dev/null | head -5
+    fi
+done
+
+# Property-level check for the rofi stack (gamescope captures no layer-shell
+# frames): the section rows must carry the file names, the reload row and the
+# icon markup.
+reset_rofi_log
+(
+    unset ROFI_STUB_INDEX ROFI_STUB_TEXT ROFI_STUB_ONCE
+    app_config_page Hyprland
+) >/dev/null 2>&1
+section_rows="$(cat "$ROFI_STUB_LOG.1" 2>/dev/null)"
+if grep -q 'hyprland.lua' <<<"$section_rows" &&
+    grep -q 'Reload Hyprland' <<<"$section_rows" &&
+    grep -q 'JetBrainsMono Nerd Font' <<<"$section_rows"; then
+    pass "the Hyprland section rows carry file names and icon markup"
+else
+    fail "Hyprland section rows: ${section_rows:-none}"
+fi
+
 # The Update row must consume the stubbed check, never the host's: a stub
 # regression would silently re-open the live GitHub check and dunstify popup.
 if grep -qx -- '--cached' "$work/update-check.calls" 2>/dev/null; then
