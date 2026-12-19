@@ -24,15 +24,17 @@ SECRET_PATTERNS=(
 secret_files() {
     local root="${1:-$DOTFILES_DIR}"
 
-    # Only scanner infrastructure is excluded: lib/secrets.sh defines the
-    # patterns, scripts/audit.sh and hooks/pre-commit consume them. All three
-    # scan clean today; the exclusion keeps future plumbing edits (a pattern
-    # quoted in a comment, say) from tripping the scan. Everything else is
-    # scanned, including docs, examples and test fixtures.
+    # Excluded: scanner infrastructure (lib/secrets.sh defines the patterns,
+    # scripts/audit.sh and hooks/pre-commit consume them; the exclusion keeps
+    # future plumbing edits from tripping the scan) and docs/agents/, the
+    # git-ignored agent tooling that never ships — its config references
+    # quote password-like defaults. Everything else is scanned, including
+    # shipped docs/, examples and test fixtures.
     find "$root" \
         -path "$root/.git" -prune -o \
         -path "$root/.superpowers" -prune -o \
         -path "$root/personal" -prune -o \
+        -path "$root/docs/agents" -prune -o \
         -type f \
         ! -name 'LICENSE*' \
         ! -path "$root/lib/secrets.sh" \
