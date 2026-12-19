@@ -62,11 +62,13 @@ fi
 # git-ignored docs/agents/ subtree is exempt.
 printf '%s = "%s"\n' password 'correct-horse-battery-staple' >"$repo/docs/system.md"
 run_audit "$work/out-shipped"
+# The fail list must name the offending file: scan_secrets() prints
+# "file:line:match", so the match carries the fixture's path.
 if grep -q 'possible secrets found' "$work/out-shipped" &&
-    grep -q 'correct-horse-battery-staple' "$work/out-shipped"; then
-    pass "a secret pattern in a shipped docs/ file fails the scan"
+    grep -Eq 'docs/system\.md:[0-9]+:.*correct-horse-battery-staple' "$work/out-shipped"; then
+    pass "a secret pattern in a shipped docs/ file fails the scan with its path"
 else
-    fail "shipped docs hit not reported: $(grep -n 'secret' "$work/out-shipped" | tr '\n' '|')"
+    fail "shipped docs hit not reported with its path: $(grep -n 'secret' "$work/out-shipped" | tr '\n' '|')"
 fi
 if ! grep -q 'allow_empty_password' "$work/out-shipped"; then
     pass "the agent-docs fixture stays out of the fail list"

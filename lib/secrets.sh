@@ -50,7 +50,9 @@ scan_secrets() {
 
     while IFS= read -r file; do
         for pattern in "${SECRET_PATTERNS[@]}"; do
-            if grep -nIiE -- "$pattern" "$file" 2>/dev/null; then
+            # -H keeps the file name in the output: grep drops it for a
+            # single-file search, leaving the fail list without a path.
+            if grep -HnIiE -- "$pattern" "$file" 2>/dev/null; then
                 found=1
             fi
         done
