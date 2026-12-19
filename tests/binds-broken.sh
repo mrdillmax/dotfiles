@@ -76,7 +76,8 @@ sys_path="/usr/bin:/bin"
 
 for cmd in kitty dolphin rofi qalculate-gtk hyprpicker grimblast hyprctl \
            theme-menu.sh binds-cheatsheet.sh gamemode.sh idle-tune.sh \
-           monitor-profiles.sh autostart.sh lock-screen.sh clipboard-menu.sh; do
+           monitor-profiles.sh autostart.sh lock-screen.sh clipboard-menu.sh \
+           secondary-clipboard.sh; do
     stub "$work/bin/$cmd"
 done
 stub_home_bins "$home"

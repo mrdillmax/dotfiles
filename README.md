@@ -36,8 +36,8 @@ A desktop you can drive from the keyboard:
   settings in this repository.
 - fish shell with the tide prompt theme, kitty terminal, Firefox, dolphin
   file manager, btop system monitor.
-- Clipboard history (cliphist), screenshots (grim + swappy), a colour picker,
-  a calculator, and a screen recorder.
+- Clipboard history (cliphist) and a secondary clipboard buffer, screenshots
+  (grim + swappy), a colour picker, a calculator, and a screen recorder.
 - Optional extras: Pi-hole DNS, Syncthing, a UFW firewall, and game tools
   (Steam, MangoHud, gamescope).
 
@@ -99,6 +99,8 @@ keybindings is in the cheatsheet: **Super + Shift + K**. The most used:
 | Files | Super + E |
 | Close window | Super + Q |
 | Clipboard history | Super + V |
+| Copy selection to secondary buffer | Super + Ctrl + C |
+| Paste secondary buffer | Super + Ctrl + V |
 | Screenshot area | Super + S |
 | Screenshot and edit | Super + Shift + S |
 | Lock screen | Super + L |
