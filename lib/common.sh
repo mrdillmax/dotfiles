@@ -8,6 +8,10 @@ _DOTFILES_COMMON=1
 : "${ASSUME_YES:=0}"
 : "${VERBOSE:=0}"
 
+# The backup/record helpers below read REAL_HOME, BACKUP_DIR and STATE_FILE
+# without defaults: callers must set them first (install.sh init_setup is the
+# reference).
+
 # shellcheck disable=SC2034 # C_BOLD is read by the diagnostic scripts (section headers, summaries)
 if [[ -t 1 ]]; then
     C_RESET=$'\033[0m'
