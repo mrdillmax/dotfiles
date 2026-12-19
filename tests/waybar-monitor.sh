@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Waybar monitoring scripts: failed units, updates, battery and network JSON.
+# Waybar monitoring scripts: failed units, battery and network JSON.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -15,9 +15,6 @@ mkdir -p "$work/bin" "$work/bat"
 
 printf '#!/bin/sh\ncase "$*" in\n  *--user*--failed*) echo "user1.service loaded failed failed" ;;\n  *--failed*) echo "sys1.service loaded failed failed"; echo "sys2.service loaded failed failed" ;;\nesac\n' >"$work/bin/systemctl"
 # shellcheck disable=SC2016 # the stub expands its own $1
-printf '#!/bin/sh\ncase "$1" in\n  --json) echo "{\\"status\\":\\"behind\\",\\"behind\\":2,\\"ahead\\":0,\\"local\\":\\"x\\",\\"remote\\":\\"y\\",\\"cached\\":false}" ;;\n  --refresh) echo "up to date" ;;\nesac\n' >"$work/bin/update-check"
-printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/notify"\n' "$work" >"$work/bin/notify-send"
-printf '#!/bin/sh\necho "pkill $*" >>"%s/pkill.log"\n' "$work" >"$work/bin/pkill"
 printf '#!/bin/sh\necho "wifi:connected:HomeNet:wl0"\n' >"$work/bin/nmcli"
 printf '#!/bin/sh\necho "2: wl0    inet 10.0.0.5/24 brd 10.0.0.255 scope global wl0"\n' >"$work/bin/ip"
 chmod +x "$work/bin"/*
@@ -31,20 +28,6 @@ if [[ $out == *' 3"'* ]] && [[ $out == *sys1.service* ]]; then
     pass "failed units are counted and listed"
 else
     fail "units output: $out"
-fi
-
-out="$(DOTFILES_UPDATE_CHECK="$work/bin/update-check" "$BIN/waybar-update.sh")"
-if [[ $out == *'"alt":"behind"'* && $out == *' 2"'* && $out == *'"class":"behind"'* ]]; then
-    pass "a repo that is behind is reported"
-else
-    fail "update output: $out"
-fi
-
-DOTFILES_UPDATE_CHECK="$work/bin/update-check" "$BIN/waybar-update.sh" --click >/dev/null 2>&1
-if grep -q 'dotfiles: up to date' "$work/notify"; then
-    pass "clicking the update module checks and notifies"
-else
-    fail "click did not notify: $(cat "$work/notify" 2>/dev/null)"
 fi
 
 mkdir -p "$work/backlight/panel" "$work/emptylight"

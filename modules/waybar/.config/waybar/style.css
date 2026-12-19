@@ -331,6 +331,6 @@ border: none;
 }
 
 #custom-battery.warning,
-#custom-update.behind {
+#custom-update.updates {
   color: @primary;
 }

@@ -1,0 +1,12 @@
+# waybar-update-refresh.timer — refresh the update badge once a day.
+# Persistent runs a missed recount right after the timer is enabled or after
+# the machine was off at the scheduled time.
+[Unit]
+Description=Daily refresh of the Waybar update badge
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+
+[Install]
+WantedBy=timers.target

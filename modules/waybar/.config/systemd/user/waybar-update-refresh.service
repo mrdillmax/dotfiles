@@ -1,0 +1,7 @@
+# waybar-update-refresh — daily recount behind the Waybar update badge.
+[Unit]
+Description=Recount pending updates for the Waybar update badge
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/waybar-update.sh --refresh
