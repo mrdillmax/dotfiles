@@ -51,7 +51,7 @@ category_label() {
         "$1" "$(catalog_category_count "$1")" "$(catalog_category_defaults "$1")"
 }
 
-# Prints package<TAB>role<TAB>default<TAB>host<TAB>gpu<TAB>description.
+# Prints package<TAB>category<TAB>role<TAB>default<TAB>host<TAB>gpu<TAB>description<TAB>aur.
 catalog_rows_for_category() {
     catalog_lines | awk -F'\t' -v c="$1" '$2 == c'
 }
@@ -80,8 +80,8 @@ catalog_applicable() {
 
 # Prints the default packages for the current host and GPU.
 catalog_default_packages() {
-    local pkg _category _role default host gpu _description
-    while IFS=$'\t' read -r pkg _category _role default host gpu _description; do
+    local pkg _category _role default host gpu _description _aur
+    while IFS=$'\t' read -r pkg _category _role default host gpu _description _aur; do
         [[ $default == yes ]] || continue
         catalog_applicable "$host" "$gpu" || continue
         printf '%s\n' "$pkg"
@@ -121,7 +121,7 @@ app_installed() {
 }
 
 app_label() {
-    local role="$1" pkg="$2" installed="$3" description="${4:-}"
+    local role="$1" pkg="$2" installed="$3" description="${4:-}" aur="${5:-no}"
     local label symbol text
 
     case "$role" in
@@ -140,6 +140,7 @@ app_label() {
     esac
 
     label="$symbol $pkg — $text"
+    [[ $aur == yes ]] && label+=" (AUR)"
     if [[ -n $description ]]; then
         description="${description//,/;}"
         label+=" — ${description:0:80}"
@@ -189,7 +190,7 @@ select_apps() {
         return 0
     fi
 
-    local category pkg role default host gpu description
+    local category pkg role default host gpu description aur
     local -a packages=() labels=() checked=()
     local index
 
@@ -199,10 +200,10 @@ select_apps() {
         labels=()
         checked=()
 
-        while IFS=$'\t' read -r pkg _category role default host gpu description; do
+        while IFS=$'\t' read -r pkg _category role default host gpu description aur; do
             catalog_applicable "$host" "$gpu" || continue
             packages+=("$pkg")
-            labels+=("$(app_label "$role" "$pkg" "$(app_installed "$pkg")" "$description")")
+            labels+=("$(app_label "$role" "$pkg" "$(app_installed "$pkg")" "$description" "$aur")")
             [[ $default == yes ]] && checked+=("${labels[-1]}")
         done < <(catalog_rows_for_category "$category")
 

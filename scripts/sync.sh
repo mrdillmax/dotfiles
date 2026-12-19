@@ -459,7 +459,7 @@ pull_changes() {
 
 sync_packages() {
     local catalog="$DOTFILES_DIR/packages/catalog.tsv"
-    local line pkg _category _role default host gpu _description
+    local line pkg _category _role default host gpu _description _aur
     local -A listed_all=() listed_required=()
     local -a installed=() missing_repo=() missing_system=()
     local all_count=0 required_count=0
@@ -477,7 +477,7 @@ sync_packages() {
         return 0
     fi
 
-    while IFS=$'\t' read -r pkg _category _role default host gpu _description; do
+    while IFS=$'\t' read -r pkg _category _role default host gpu _description _aur; do
         [[ -z $pkg || $pkg == \#* ]] && continue
         listed_all["$pkg"]=1
         all_count=$((all_count + 1))

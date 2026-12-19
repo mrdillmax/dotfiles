@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Package catalog defaults: Docker is gone, optional fonts stay opt-in,
-# laptop defaults are marked, and every row keeps all of its columns.
+# laptop defaults are marked, every row keeps all of its columns, and the
+# AUR marker (column 8) is valid.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -86,6 +87,12 @@ if awk -F'\t' 'BEGIN{ok=1} /^#/ || NF==0 {next} $1=="" || $2=="" || $3=="" || $4
     pass "every catalog row has all required columns"
 else
     fail "catalog has an empty required column"
+fi
+
+if awk -F'\t' 'BEGIN{ok=1} /^#/ || NF==0 {next} NF != 8 || ($8 != "yes" && $8 != "no") {ok=0} END{exit !ok}' "$CATALOG"; then
+    pass "every catalog row has 8 columns and a valid aur marker"
+else
+    fail "a catalog row has a wrong column count or an invalid aur value"
 fi
 
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
