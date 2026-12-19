@@ -6,15 +6,19 @@
 #   - ramcache warms the page cache with vmtouch. Page cache is reclaimable and
 #     never holds the only copy of a file, so an unexpected power loss loses no
 #     game or application data.
+#
+# Besides whole directories, ramcache can warm explicit file lists (one path
+# per line). cs2-snap builds such lists from real map loads.
 set -uo pipefail
 
 REAL_HOME="${HOME:?HOME is not set}"
 CONFIG="${XDG_CONFIG_HOME:-$REAL_HOME/.config}/dotfiles/ram-cache.conf"
 
-RAM_PERCENT=50
+RAM_PERCENT=80
 WAIT_SECONDS=20
 USE_PSD=1
 CACHE_DIRS=()
+CACHE_LISTS=()
 
 if [[ -r $CONFIG ]]; then
     # shellcheck source=/dev/null
@@ -78,6 +82,43 @@ warm_path() {
     vmtouch -q -t "$path"
 }
 
+# Warm every file named in a list (one absolute path per line; empty lines and
+# lines starting with # are ignored). Missing files are skipped silently so a
+# list stays usable after a game update removes or renames a pak file.
+warm_list() {
+    local list="$1" bytes limit
+    [[ -r $list ]] || { warn "cannot read list: $list"; return 1; }
+    have vmtouch || die "vmtouch is not installed"
+
+    local clean
+    clean="$(mktemp)" || { warn "cannot create a temp file"; return 1; }
+    # Keep only paths that exist as regular files.
+    while IFS= read -r line || [[ -n $line ]]; do
+        [[ -z $line || $line == \#* ]] && continue
+        [[ -f $line ]] && printf '%s\n' "$line"
+    done < "$list" > "$clean"
+
+    if [[ ! -s $clean ]]; then
+        warn "no existing files in $list"
+        rm -f "$clean"
+        return 1
+    fi
+
+    bytes="$(xargs -d '\n' -a "$clean" stat -c %s -- 2>/dev/null \
+        | awk '{ s += $1 } END { print s + 0 }')"
+    limit="$(limit_bytes)"
+    if ((bytes > limit)); then
+        warn "skip $list: $(human_bytes "$bytes") exceeds the $(human_bytes "$limit") limit"
+        rm -f "$clean"
+        return 1
+    fi
+    info "warming $(human_bytes "$bytes") from list $list ($(wc -l < "$clean") files)"
+    xargs -d '\n' -a "$clean" vmtouch -q -t --
+    local rc=$?
+    rm -f "$clean"
+    return "$rc"
+}
+
 status() {
     local available total limit
     available="$(mem_kb MemAvailable)"
@@ -92,6 +133,11 @@ status() {
     local dir
     for dir in "${CACHE_DIRS[@]}"; do
         printf '  %s\n' "$dir"
+    done
+    printf 'configured lists: %s\n' "${#CACHE_LISTS[@]}"
+    local list
+    for list in "${CACHE_LISTS[@]}"; do
+        printf '  %s\n' "$list"
     done
 
     if have vmtouch; then
@@ -123,6 +169,7 @@ status() {
 
 run_command() {
     local -a dirs=()
+    local -a lists=()
     local -a command=()
     local wait_seconds="$WAIT_SECONDS"
     local arg
@@ -132,6 +179,11 @@ run_command() {
             --dir)
                 [[ -n ${2:-} ]] || die "--dir needs a path"
                 dirs+=("$2")
+                shift 2
+                ;;
+            --list)
+                [[ -n ${2:-} ]] || die "--list needs a file"
+                lists+=("$2")
                 shift 2
                 ;;
             --percent)
@@ -165,7 +217,8 @@ run_command() {
 
     ((${#command[@]})) || die "no command given (use: ramcache run -- command)"
 
-    if ((${#dirs[@]} == 0)); then
+    # Without --dir and --list, warm the current directory (unless it is / or $HOME).
+    if ((${#dirs[@]} == 0 && ${#lists[@]} == 0)); then
         case "$PWD" in
             "$REAL_HOME"|"/") ;;
             *) dirs=("$PWD") ;;
@@ -173,20 +226,25 @@ run_command() {
     fi
 
     local warner=""
-    if ((${#dirs[@]})); then
+    if ((${#dirs[@]} || ${#lists[@]})); then
         (
             sleep "$wait_seconds"
             for arg in "${dirs[@]}"; do
                 warm_path "$arg" || true
             done
+            for arg in "${lists[@]}"; do
+                warm_list "$arg" || true
+            done
         ) &
         warner=$!
-        trap '[[ -n ${warner:-} ]] && kill "$warner" 2>/dev/null || true' EXIT INT TERM
+        trap '[[ -n ${warner:-} ]] && { pkill -P "$warner" 2>/dev/null; kill "$warner" 2>/dev/null; } || true' EXIT INT TERM
     fi
 
     "${command[@]}"
     local rc=$?
     if [[ -n $warner ]]; then
+        # Stop the warming loop and any vmtouch it started.
+        pkill -P "$warner" 2>/dev/null || true
         kill "$warner" 2>/dev/null || true
         wait "$warner" 2>/dev/null || true
         warner=""
@@ -209,38 +267,60 @@ warm() {
     done
 }
 
+warm_lists() {
+    local -a lists=("$@")
+    local list
+    if ((${#lists[@]} == 0)); then
+        lists=("${CACHE_LISTS[@]}")
+    fi
+    if ((${#lists[@]} == 0)); then
+        die "no lists given; use ramcache warm-list FILE or set CACHE_LISTS"
+    fi
+    for list in "${lists[@]}"; do
+        warm_list "$list" || true
+    done
+}
+
 usage() {
     cat <<'EOF'
-Usage: ramcache <status|warm|run> [options]
+Usage: ramcache <status|warm|warm-list|run> [options]
 
-  status              show RAM, limits, configured directories and psd/preload
+  status              show RAM, limits, configured directories/lists, psd/preload
   warm [PATH...]      load directories into the page cache now
+  warm-list [FILE...] load the files named in list files (one path per line)
+                      into the page cache now; without arguments the lists
+                      from CACHE_LISTS are used
   run [options] -- CMD
-                      warm the current directory in the background, run CMD,
-                      and stop warming when CMD exits
+                      warm in the background, run CMD, and stop warming when
+                      CMD exits
 
 Options for run:
   --dir PATH          directory to warm (repeatable)
+  --list FILE         list of files to warm (repeatable)
   --percent N         warm limit as a percentage of MemAvailable (1..80)
   --wait N            seconds to wait before warming (default: 20)
   --no-wait           warm immediately
+
+Without --dir and --list, run warms the current directory.
 
 Browser profiles are handled by profile-sync-daemon. Page-cache warming never
 moves files, so it needs no sync-back and an unexpected power loss loses no
 data. Only unsynced tmpfs writes can be lost, which is why psd keeps crash
 recovery backups and syncs on suspend.
 
-Config: ~/.config/dotfiles/ram-cache.conf
+Config: ~/.config/dotfiles/ram-cache.conf  (RAM_PERCENT, WAIT_SECONDS,
+USE_PSD, CACHE_DIRS=(...), CACHE_LISTS=(...))
 EOF
 }
 
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
     case "${1:-}" in
-        status) status ;;
-        warm)   shift; warm "$@" ;;
-        run)    shift; run_command "$@" ;;
+        status)    status ;;
+        warm)      shift; warm "$@" ;;
+        warm-list) shift; warm_lists "$@" ;;
+        run)       shift; run_command "$@" ;;
         -h|--help) usage ;;
-        "")     usage >&2; exit 2 ;;
-        *)      die "unknown command: $1 (see --help)" ;;
+        "")        usage >&2; exit 2 ;;
+        *)         die "unknown command: $1 (see --help)" ;;
     esac
 fi
