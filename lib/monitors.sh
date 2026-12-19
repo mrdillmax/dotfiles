@@ -359,96 +359,6 @@ commit_layout() {
         "${APP_WS_VESKTOP:-0}" "${APP_WS_OBSIDIAN:-0}"
 }
 
-# The installer's terminal flow for the monitor layout. The rofi control
-# center mirrors this menu in
-# modules/control-center/.local/bin/dotfiles-monitor-layout.sh (pick_layout,
-# task 164): the same options minus the TTY-bound "Edit ... manually", since
-# the TUI prompts below need a TTY. Keep the two menus in step.
-configure_monitors() {
-    local rows
-    mapfile -t rows < <(detect_monitors)
-    if ((${#rows[@]} == 0)); then
-        warn "no connected monitors detected; using Hyprland auto layout"
-        write_repo_monitors 0 "" "" "" "" "" "" 0 0 || true
-        render_monitors
-        return 0
-    fi
-
-    local names=()
-    local name
-    for name in "${rows[@]}"; do
-        IFS=$'\t' read -r name _ _ _ _ <<<"$name"
-        names+=("$name")
-    done
-
-    if (( ASSUME_YES )); then
-        info "detected monitors: ${names[*]}"
-        local order=()
-        local remaining=("${names[@]}")
-        while ((${#remaining[@]})); do
-            order+=("${remaining[0]}")
-            remaining=("${remaining[@]:1}")
-        done
-        build_layout "${order[*]}" ""
-        return
-    fi
-
-    local choice
-    choice="$(tui_radio "Monitor layout (${#names[@]} detected)" \
-        "Single monitor" \
-        "Two or more (choose order and positions)" \
-        "Auto (preferred mode, automatic positions)" \
-        "Preset dill-desktop (example two-monitor preset)" \
-        "Edit hosts/$HOST_NAME/monitors.conf.sh manually")" || return 1
-
-    case "$choice" in
-        Single*)
-            local picked
-            if ((${#names[@]} == 1)); then
-                picked="${names[0]}"
-            else
-                picked="$(tui_radio "Primary monitor" "${names[@]}")" || return 1
-            fi
-            build_layout "$picked" single
-            ;;
-        Two*)
-            local remaining=("${names[@]}") order=() picked i
-            while ((${#remaining[@]})); do
-                picked="$(tui_radio "Position $(( ${#order[@]} + 1 )) (left to right)" "${remaining[@]}")" || return 1
-                order+=("$picked")
-                local next=()
-                for i in "${remaining[@]}"; do
-                    [[ $i == "$picked" ]] || next+=("$i")
-                done
-                remaining=("${next[@]}")
-            done
-            build_layout "${order[*]}" multi
-            ;;
-        Auto*)
-            build_layout "${names[*]}" auto
-            ;;
-        Preset*)
-            local preset="$DOTFILES_DIR/hosts/desktop/monitors.conf.sh"
-            if [[ ! -r $preset ]]; then
-                err "preset not found: $preset"
-                return 1
-            fi
-            # shellcheck source=/dev/null
-            source "$preset"
-            commit_layout || return 1
-            render_monitors
-            ok "applied preset dill-desktop"
-            ;;
-        Edit*)
-            "${EDITOR:-micro}" "$(repo_host_conf)"
-            render_monitors
-            ;;
-        *)
-            return 1
-            ;;
-    esac
-}
-
 build_layout() {
     local order_str="$1" kind="$2"
     local order=() i
@@ -478,6 +388,7 @@ build_layout() {
         local mon="${order[$i]}"
         local detected_mode="" detected_scale="1" detected_width="1920"
         local row
+        # shellcheck disable=SC2154 # rows: the caller's detect_monitors rows, set before the call
         for row in "${rows[@]}"; do
             IFS=$'\t' read -r name detected_mode _ detected_scale detected_width <<<"$row"
             [[ $name == "$mon" ]] && break

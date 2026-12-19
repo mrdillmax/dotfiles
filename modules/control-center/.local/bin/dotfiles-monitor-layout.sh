@@ -62,9 +62,9 @@ HOST_NAME="${HOST_NAME:-$(detect_host_type)}"
 export HOST_NAME
 
 # --- rofi picker (task 164) -------------------------------------------------
-# configure_monitors drives the installer TUI (gum/whiptail), which needs a
-# TTY the control-center-launched helper does not have, so pick_layout answers
-# the same menu and prompts through rofi. The layout build reuses the
+# The installer's TUI toolkit (gum/whiptail) needs a TTY the
+# control-center-launched helper does not have, so pick_layout answers the
+# monitor layout menu and prompts through rofi. The layout build reuses the
 # TTY-free lib/monitors.sh functions (detect_monitors, build_layout,
 # render_monitors): build_layout and write_repo_monitors prompt through the
 # tui_* functions, which the rofi versions below override for this process.
@@ -103,10 +103,11 @@ rofi_text() {   # prompt default
     printf '%s\n' "$answer"
 }
 
-# The rofi picker: configure_monitors' menu and prompts without the terminal
-# TUI. "Edit hosts/<host>/monitors.conf.sh manually" is gone — it runs $EDITOR,
-# which needs a TTY; the Workspaces editor covers in-rofi range editing and
-# the repo file stays hand-editable. Returns 1 when a pick is dismissed.
+# The rofi picker: the monitor layout menu and prompts without the terminal
+# TUI. The old TUI menu's "Edit hosts/<host>/monitors.conf.sh manually" is
+# gone — it runs $EDITOR, which needs a TTY; the Workspaces editor covers
+# in-rofi range editing and the repo file stays hand-editable. Returns 1 when
+# a pick is dismissed.
 pick_layout() {
     local -a rows=() names=()
     mapfile -t rows < <(detect_monitors)
