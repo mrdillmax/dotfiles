@@ -193,6 +193,35 @@ while IFS= read -r file; do
 done < <(find "$ROOT/modules" -path '*/.config/*' -type f)
 ((found)) || pass "no executables under .config"
 
+# --- no redirect inside $(<file) ---------------------------------------------
+# `$(<file)` reads the file directly, but only in that exact form: an extra
+# word ($(<file 2>/dev/null)) drops the fast path, the substitution becomes
+# an empty command with no output, and the content is lost silently. The
+# check below contains the pattern it searches for, so style.sh is excluded.
+# The lint enumeration's shebang rule, via a variable like
+# hooks/pre-commit: an unquoted regex word loses its backslashes
+# (\b becomes b), which would silently skip every extensionless script.
+shell_shebang_re='^#!.*\b(bash|sh|zsh|ksh|dash)\b'
+found=0
+while IFS= read -r rel; do
+    file="$ROOT/$rel"
+    [[ -f $file ]] || continue
+    [[ $rel == tests/style.sh ]] && continue
+    grep -qI . "$file" || continue
+    case $rel in
+        *.sh) ;;
+        *)
+            first_line="$(head -n1 "$file" 2>/dev/null)"
+            [[ $first_line =~ $shell_shebang_re ]] || continue
+            ;;
+    esac
+    if hits="$(grep -nE '\$\(<[^)]*>' "$file")"; then
+        fail "$rel redirects inside \$(<file): $(head -n1 <<<"$hits")"
+        found=1
+    fi
+done < <(git -C "$ROOT" ls-files --cached --others --exclude-standard)
+((found)) || pass "no redirect inside \$(<file) command substitutions"
+
 # --- rofi picker rows: Nerd Font span wrapper --------------------------------
 # Rofi renders Pango markup only when invoked with -markup-rows, and picker
 # rows wrap key icons in a Nerd Font span so the glyphs render. Both are
