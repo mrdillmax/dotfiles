@@ -31,10 +31,15 @@ source "$DOTFILES_DIR/lib/secrets.sh"
 source "$DOTFILES_DIR/lib/install.sh"
 # shellcheck source=lib/tui.sh
 source "$DOTFILES_DIR/lib/tui.sh"
-# Host detection for the package comparison: the required list matches the
-# real host, like the installer does.
+# Host and GPU detection for the package comparison: the required list
+# matches the real host and GPU, like the installer does.
 # shellcheck source=lib/monitors.sh
 source "$DOTFILES_DIR/lib/monitors.sh"
+# Catalog applicability for the package comparison: sync must filter rows
+# exactly like the installer picker does (host + gpu columns), so it reuses
+# catalog_applicable instead of its own copy of the filter.
+# shellcheck source=lib/packages.sh
+source "$DOTFILES_DIR/lib/packages.sh"
 
 # The live tree is normally the passwd home. Tests (and unusual setups) can
 # point it elsewhere without touching anything outside that temporary tree.
@@ -454,22 +459,29 @@ pull_changes() {
 
 sync_packages() {
     local catalog="$DOTFILES_DIR/packages/catalog.tsv"
-    local line pkg _category _role default host _gpu _description
+    local line pkg _category _role default host gpu _description
     local -A listed_all=() listed_required=()
     local -a installed=() missing_repo=() missing_system=()
     local all_count=0 required_count=0
-    local sync_host="${HOST_NAME:-$(detect_host_type)}"
+
+    # Resolve host and GPU the same way install.sh's init_setup does, so
+    # catalog_applicable below sees exactly the values the installer picker
+    # saw.
+    HOST_NAME="${HOST_NAME:-$(detect_host_type)}"
+    export HOST_NAME
+    GPU_PROFILE="${GPU_PROFILE:-$(detect_gpu_profile)}"
+    export GPU_PROFILE
 
     if [[ ! -r $catalog ]]; then
         warn "packages/catalog.tsv is missing; package comparison skipped"
         return 0
     fi
 
-    while IFS=$'\t' read -r pkg _category _role default host _gpu _description; do
+    while IFS=$'\t' read -r pkg _category _role default host gpu _description; do
         [[ -z $pkg || $pkg == \#* ]] && continue
         listed_all["$pkg"]=1
         all_count=$((all_count + 1))
-        if [[ $default == yes && ( $host == any || $host == "$sync_host" ) ]]; then
+        if [[ $default == yes ]] && catalog_applicable "$host" "$gpu"; then
             listed_required["$pkg"]=1
             required_count=$((required_count + 1))
         fi
