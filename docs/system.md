@@ -19,7 +19,8 @@ The menu offers the whole list (**Everything**) or a single component. Then:
   checklist.
 - The installer backs up every replaced file under
   `~/.dotfiles-backup/<timestamp>/` and records it in a manifest, so
-  **Maintenance** → **Restore** can put it back.
+  **Maintenance** → **Restore** can put it back. The manifest format and how to
+  recover a single `/etc` file are in [concepts.md](concepts.md).
 - The installer validates DNS files before they replace the live file; if
   validation fails, it puts the previous file back.
 - After the files are installed, the installer applies them: it reloads
@@ -32,6 +33,7 @@ The menu offers the whole list (**Everything**) or a single component. Then:
 The GRUB, mkinitcpio, modprobe files and the WinTux GRUB theme are installed
 only when the GPU profile is `nvidia` or `hybrid`; other profiles skip them.
 The theme goes in together with the GRUB drop-in that enables it.
+[concepts.md](concepts.md) defines the six GPU profiles and how they are detected.
 
 The getty autologin drop-in logs your user in on tty1 automatically. The
 installer works out which user that is (the `AUTOLOGIN_USER_ARG` override,

@@ -5,6 +5,9 @@ provides: first Arch Linux, then the dotfiles, installed through the
 installer's menu. It assumes a UEFI system with GRUB; the dotfiles themselves
 are bootloader-neutral.
 
+For how the installer adapts to your machine (GPU and host profiles) and how to
+keep the system updated and recoverable, see [concepts.md](concepts.md).
+
 ## Before you begin
 
 You need:
