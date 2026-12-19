@@ -66,6 +66,8 @@ printf '[Appearance]\ncustom_palette=true\ncolor_scheme_path=%s\nstyle=Fusion\n'
 
 # --- Qt5: the session value must resolve the qt5ct plugin, apply its style
 # (the qt5ct-style proxy wraps the configured Fusion style) and the scheme ---
+# XDG_CONFIG_HOME is load-bearing, not redundant: with HOME alone the probe
+# never reads the temp qt5ct.conf (default palette) — keep both pins.
 qt5_probe="$(env HOME="$work" XDG_CONFIG_HOME="$work/.config" \
     QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME="$session_theme" \
     timeout 30 python3 - <<'PY'
