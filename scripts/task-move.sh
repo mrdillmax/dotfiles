@@ -20,6 +20,9 @@
 # --root points at a directory holding personal/; it exists for the test
 # suite. Metadata rules: unverified needs --check, done needs --summary,
 # both need --commit and --files; --notes is valid everywhere except done.
+# --files takes one quoted, space-separated list: --files "a.sh b.sh".
+# Re-running with the same status updates the meta block in place; repeat
+# the flags that status requires.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
