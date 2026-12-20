@@ -575,7 +575,7 @@ idle_toggle() {
     if have idle-tune.sh; then
         idle-tune.sh toggle >/dev/null 2>&1 || true
     elif [[ -r $STATE_DIR/idle.conf ]]; then
-        # Defensive fallback: both callers gate on idle-tune.sh, so this only
+        # Defensive fallback: the caller gates on idle-tune.sh, so this only
         # runs when the helper vanished mid-session; flip the file directly.
         if grep -q '^ENABLED=0' "$STATE_DIR/idle.conf" 2>/dev/null; then
             sed -i 's/^ENABLED=0/ENABLED=1/' "$STATE_DIR/idle.conf"
@@ -647,16 +647,12 @@ nightlight_page() {
             *) schedule_label="Disable schedule" ;;
         esac
         choice="$(pick_icon "Night light" \
-            $'\uf185|'"$(nightlight_label)" \
             $'\uf073|'"$schedule_label" \
             $'\uf017|On at: '"$(nightlight.sh get on-time 2>/dev/null)" \
             $'\uf017|Off at: '"$(nightlight.sh get off-time 2>/dev/null)" \
             $'\uf041|Location: '"$(nightlight.sh get location 2>/dev/null)" \
             $'\uf1cb|Temperature: '"$(nightlight.sh get temperature 2>/dev/null || printf '4000') K")" || return 0
         case "$choice" in
-            "Enable night light"|"Disable night light")
-                nightlight_toggle
-                ;;
             Schedule:*)
                 mode="$(pick_icon "Night light schedule" \
                     $'\uf00d|Disable' \
@@ -748,7 +744,7 @@ idle_page() {
 
     while :; do
         idle_load_state
-        local -a specs=($'\uf011|'"$(idle_label)")
+        local -a specs=()
         # Battery options only on laptops.
         if ((laptop)); then
             specs+=(
@@ -766,9 +762,6 @@ idle_page() {
         )
         choice="$(pick_icon "Idle" "${specs[@]}")" || return 0
         case "$choice" in
-            "Enable idle"|"Disable idle")
-                idle_toggle
-                ;;
             "Battery dim:"*)
                 value="$(ask_text "Battery dim (seconds, 0=off)")" || continue
                 [[ $value =~ ^[0-9]+$ ]] || continue
@@ -875,6 +868,12 @@ menu_page() {
         if host_is_laptop && have lid-handler.sh; then
             specs+=($'|Lid status')
         fi
+        # Frequent quick toggles (task 181): each lives in exactly one page.
+        # Toggling keeps the loop running, so the labels refresh in place.
+        have dunstctl && specs+=($'\uf0f3|'"$(notifications_label)")
+        have nightlight.sh && specs+=($'\uf185|'"$(nightlight_label)")
+        have gamemode.sh && specs+=($'\uf11b|'"$(gamemode_label)")
+        have hypr-float.sh && specs+=($'\uf2d2|'"$(float_label)")
 
         choice="$(pick_icon "Menu" "${specs[@]}")" || return 0
         case "$choice" in
@@ -883,6 +882,10 @@ menu_page() {
             "Lock") screen_lock; exit 0 ;;
             "Autostart") autostart.sh pick </dev/null ;;
             "Lid status") run_terminal --hold "lid-handler.sh status"; exit 0 ;;
+            "Pause notifications"|"Resume notifications") notifications_toggle ;;
+            "Enable night light"|"Disable night light") nightlight_toggle ;;
+            "Enable game mode"|"Disable game mode") run_and_notify "Game mode toggled" gamemode.sh toggle ;;
+            "Enable float mode"|"Disable float mode") run_and_notify "Float mode toggled" hypr-float.sh toggle ;;
             "") return 0 ;;
         esac
     done
@@ -1083,11 +1086,7 @@ features_page() {
     local -a specs=()
     while :; do
         specs=()
-        have dunstctl && specs+=($'\uf0f3|'"$(notifications_label)")
         have idle-tune.sh && specs+=($'\uf011|'"$(idle_label)")
-        have nightlight.sh && specs+=($'\uf185|'"$(nightlight_label)")
-        have gamemode.sh && specs+=($'\uf11b|'"$(gamemode_label)")
-        have hypr-float.sh && specs+=($'\uf2d2|'"$(float_label)")
         unit_exists swayosd-server.service && specs+=($'\uf028|'"$(feature_label osd OSD)")
         have rofimoji && specs+=($'\uf118|'"$(feature_label emoji 'emoji picker')")
         have record.sh && specs+=($'\uf03d|'"$(feature_label recorder 'screen recording')")
@@ -1106,11 +1105,7 @@ features_page() {
 
         choice="$(pick_icon "Features" "${specs[@]}")" || return 0
         case "$choice" in
-            "Pause notifications"|"Resume notifications") notifications_toggle ;;
             "Enable idle"|"Disable idle") idle_toggle ;;
-            "Enable night light"|"Disable night light") nightlight_toggle ;;
-            "Enable game mode"|"Disable game mode") run_and_notify "Game mode toggled" gamemode.sh toggle ;;
-            "Enable float mode"|"Disable float mode") run_and_notify "Float mode toggled" hypr-float.sh toggle ;;
             "Enable OSD"|"Disable OSD") osd_toggle ;;
             "Enable emoji picker"|"Disable emoji picker") guarded_toggle "Emoji picker" emoji ;;
             "Enable screen recording"|"Disable screen recording") guarded_toggle "Screen recording" recorder ;;

@@ -334,10 +334,13 @@ fi
     notify() { printf '%s\n' "$*" >>"$stub/nightlight-notify"; }
     nightlight_page
 )
-if grep -q 'Temperature:' "$stub/nightlight-rows"; then
-    pass "nightlight page lists the Temperature row"
+# The pick_icon stub captures raw icon|label rows, so the toggle check has to
+# match the label after the pipe (the title line has no pipe).
+if grep -q 'Temperature:' "$stub/nightlight-rows" &&
+    ! grep -qE '\|(Enable|Disable) night light' "$stub/nightlight-rows"; then
+    pass "nightlight page lists the Temperature row and no toggle row"
 else
-    fail "nightlight page misses Temperature: $(cat "$stub/nightlight-rows")"
+    fail "nightlight page rows: $(cat "$stub/nightlight-rows")"
 fi
 
 (
@@ -396,19 +399,19 @@ else
 fi
 
 (
-    # shellcheck disable=SC2329 # called by features_page
+    # shellcheck disable=SC2329 # called by menu_page
     pick_icon() {
-        printf '%s\n' "$@" >"$stub/features-rows"
+        printf '%s\n' "$@" >"$stub/menu-nightlight-rows"
         return 1
     }
     # shellcheck disable=SC2329
-    notify() { printf '%s\n' "$*" >>"$stub/features-notify"; }
-    features_page
+    notify() { printf '%s\n' "$*" >>"$stub/nightlight-notify"; }
+    menu_page
 )
-if grep -q 'Disable night light' "$stub/features-rows"; then
-    pass "the Features page carries the stateful night light row"
+if grep -q 'Disable night light' "$stub/menu-nightlight-rows"; then
+    pass "the Menu page carries the stateful night light row"
 else
-    fail "the Features page does not list the night light"
+    fail "the Menu page does not list the night light"
 fi
 
 (
@@ -544,9 +547,12 @@ else
     fail "the feature toggles and idle settings pages are split incorrectly"
 fi
 
-# idle_page reloads values from idle.conf and toggles without opening a terminal.
+# idle_page reloads values from idle.conf and hides battery on desktops. The
+# enable/disable row moved to the Features page (task 181): idle_page lists
+# timers only and never reaches idle-tune.sh.
 mkdir -p "$stub/idle-state"
 printf 'AC_DIM=420\nENABLED=1\n' >"$stub/idle-state/idle.conf"
+rm -f "$stub/idle-reload-specs" "$stub/idle-opened-terminal" "$stub/idle-tune-calls"
 (
     # shellcheck disable=SC2034 # read by idle_page
     STATE_DIR="$stub/idle-state"
@@ -555,19 +561,10 @@ printf 'AC_DIM=420\nENABLED=1\n' >"$stub/idle-state/idle.conf"
     # shellcheck disable=SC2329
     run_terminal() { touch "$stub/idle-opened-terminal"; }
     # shellcheck disable=SC2329
-    idle-tune.sh() {
-        if [[ ${1:-} == toggle ]]; then
-            sed -i 's/^ENABLED=1/ENABLED=0/' "$stub/idle-state/idle.conf"
-        fi
-    }
+    idle-tune.sh() { printf '%s\n' "$*" >>"$stub/idle-tune-calls"; }
     # shellcheck disable=SC2329
     pick_icon() {
         printf '%s\n' "$@" >>"$stub/idle-reload-specs"
-        if [[ ! -e $stub/idle-toggled ]]; then
-            : >"$stub/idle-toggled"
-            printf 'Disable idle\n'
-            return 0
-        fi
         return 1
     }
     # shellcheck disable=SC2329
@@ -576,11 +573,12 @@ printf 'AC_DIM=420\nENABLED=1\n' >"$stub/idle-state/idle.conf"
 ) >/dev/null
 if grep -q 'AC dim: 420 s' "$stub/idle-reload-specs" &&
     ! grep -q 'Battery dim' "$stub/idle-reload-specs" &&
-    grep -q 'Enable idle' "$stub/idle-reload-specs" &&
-    [[ ! -e $stub/idle-opened-terminal ]]; then
-    pass "idle_page reads idle.conf, hides battery on desktop, and toggles without a terminal"
+    ! grep -Eq '\|(Enable|Disable) idle' "$stub/idle-reload-specs" &&
+    [[ ! -e $stub/idle-opened-terminal ]] &&
+    [[ ! -e $stub/idle-tune-calls ]]; then
+    pass "idle_page reads idle.conf, hides battery on desktop, and lists no toggle row"
 else
-    fail "idle_page reload/toggle: $(cat "$stub/idle-reload-specs" 2>/dev/null)"
+    fail "idle_page reload: $(cat "$stub/idle-reload-specs" 2>/dev/null)"
 fi
 
 mkdir -p "$stub/wp-home/.local/share/wallpapers"
@@ -1412,8 +1410,9 @@ else
     fail "Bluetooth status: rows=$(cat "$stub/bt-status-rows" 2>/dev/null) terminal=$(cat "$stub/bc-terminal" 2>/dev/null)"
 fi
 
-# The float-mode row follows the gamemode pattern: gated on the helper, the
-# label follows the state file hypr-float.sh keeps, the row calls toggle.
+# The Menu page's float-mode row follows the gamemode pattern: gated on the
+# helper, the label follows the state file hypr-float.sh keeps, the row calls
+# toggle.
 # shellcheck disable=SC2016 # the stub expands $* and the path at its runtime
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/float-calls"\n' "$stub" >"$stub/hypr-float.sh"
 chmod +x "$stub/hypr-float.sh"
@@ -1429,11 +1428,11 @@ rm -f "$stub/float-calls" "$stub/float-rows" "$stub/float-notes" "$stub/float-pi
     pgrep() { return 1; }
     # shellcheck disable=SC2329
     notify() { printf '%s\n' "$*" >>"$stub/float-notes"; }
-    features_page
+    menu_page
 ) >/dev/null
 if grep -q 'Enable float mode' "$stub/float-rows" &&
     ! grep -q 'Disable float mode' "$stub/float-rows"; then
-    pass "the Features page offers float mode while it is off"
+    pass "the Menu page offers float mode while it is off"
 else
     fail "float mode row (off state): $(cat "$stub/float-rows" 2>/dev/null)"
 fi
@@ -1449,7 +1448,7 @@ rm -f "$stub/float-rows"
     pgrep() { return 1; }
     # shellcheck disable=SC2329
     notify() { printf '%s\n' "$*" >>"$stub/float-notes"; }
-    features_page
+    menu_page
 ) >/dev/null
 if grep -q 'Disable float mode' "$stub/float-rows" &&
     ! grep -q 'Enable float mode' "$stub/float-rows"; then
@@ -1473,7 +1472,7 @@ rm -f "$stub/float-rows"
     pgrep() { return 1; }
     # shellcheck disable=SC2329
     notify() { printf '%s\n' "$*" >>"$stub/float-notes"; }
-    features_page
+    menu_page
 ) >/dev/null
 if [[ -e $stub/float-rows ]] && ! grep -q 'float mode' "$stub/float-rows"; then
     pass "the float mode row hides without hypr-float.sh"
@@ -1493,7 +1492,7 @@ rm -f "$stub/float-calls" "$stub/float-notes" "$stub/float-picked"
     }
     # shellcheck disable=SC2329
     notify() { printf '%s\n' "$*" >>"$stub/float-notes"; }
-    features_page
+    menu_page
 ) >/dev/null
 if grep -qxF 'toggle' "$stub/float-calls" &&
     grep -q 'Float mode toggled' "$stub/float-notes"; then
@@ -1561,20 +1560,27 @@ mkdir -p "$stub/feat-state"
     features_page
 ) >/dev/null
 missing=0
-for label in "Pause notifications" "Disable idle" "Disable night light" \
-    "Enable game mode" "Enable float mode" "Disable OSD" \
+for label in "Disable idle" "Disable OSD" \
     "Disable emoji picker" "Disable screen recording" "Disable startup lock" \
     "Disable lid handling" "Disable battery alerts" "Enable RAM cache" \
     "Enable automounting" "Use plugin workspaces"; do
     grep -qF -- "$label" "$stub/features-full-rows" || missing=1
 done
-if ((missing == 0)); then
-    pass "the Features page lists every toggle row with its state label"
+# The four quick toggles moved to the Menu page (task 181): Features must not
+# list them anymore.
+moved=0
+for label in "Pause notifications" "Disable night light" \
+    "Enable game mode" "Enable float mode"; do
+    grep -qF -- "$label" "$stub/features-full-rows" && moved=1
+done
+if ((missing == 0 && moved == 0)); then
+    pass "the Features page lists every remaining toggle row with its state label"
 else
-    fail "the Features page misses rows: $(cat "$stub/features-full-rows" 2>/dev/null)"
+    fail "the Features page rows are wrong: $(cat "$stub/features-full-rows" 2>/dev/null)"
 fi
 
-# The Menu keeps actions only: no feature toggle may survive there.
+# The Menu carries the four frequent quick toggles (task 181) and still none
+# of the other feature rows.
 rm -f "$stub/menu-rows-toggles"
 (
     # shellcheck disable=SC2034 # read by the row labels
@@ -1587,11 +1593,18 @@ rm -f "$stub/menu-rows-toggles"
     notify() { :; }
     menu_page
 ) >/dev/null
-if ! grep -Eq 'idle|night light|game mode|float mode|notifications|OSD|emoji|screen recording|startup lock|lid handling|battery|RAM cache|automounting|workspaces' \
-    "$stub/menu-rows-toggles"; then
-    pass "the Menu no longer carries feature toggles"
+menu_rows="$(cat "$stub/menu-rows-toggles" 2>/dev/null)"
+missing=0
+for label in "Pause notifications" "Disable night light" \
+    "Enable game mode" "Enable float mode"; do
+    grep -qF -- "$label" <<<"$menu_rows" || missing=1
+done
+if ((missing == 0)) &&
+    ! grep -Eq 'idle|OSD|emoji|screen recording|startup lock|lid handling|battery|RAM cache|automounting|workspaces' \
+        <<<"$menu_rows"; then
+    pass "the Menu carries the four quick toggles and no other feature rows"
 else
-    fail "the Menu still lists toggles: $(cat "$stub/menu-rows-toggles" 2>/dev/null)"
+    fail "menu quick toggles: $menu_rows"
 fi
 
 # feature_state reads ENABLED=0 (absent = enabled), feature_flip stores the
