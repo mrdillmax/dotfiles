@@ -6,6 +6,8 @@
 # `hyprctl getoption` and kept in ~/.local/state/dotfiles/gamemode.conf.
 # Enabling again never overwrites them, so `off` always restores the real
 # pre-gamemode values.
+# The toggle decides against the live options, not just the state file
+# (see live_gamemode_on).
 #
 # Usage:
 #   gamemode.sh on|off|toggle|status [--dry-run]
@@ -94,6 +96,20 @@ read_option() {
     first="$(sed -n '1p' <<<"$raw")"
     [[ -n $first ]] || return 1
     printf '%s:%s\n' "$(trim "${first%%:*}")" "$(trim "${first#*:}")"
+}
+
+# True when the live options carry the gamemode values. The sentinel is
+# animations:enabled — gamemode is the repo's only runtime writer of it.
+# The state file alone cannot decide the toggle: `hyprctl reload` or a new
+# session resets the options to their config values while the file
+# survives, so a file-only check would disable first (restoring values
+# already in effect, no visible change) and enable only on the second
+# press. 0.57 answers the first line as int; bool:false covers a bool-typed
+# report, which read_option passes through with its type prefix.
+live_gamemode_on() {
+    local raw
+    raw="$(read_option animations:enabled)" || return 1
+    [[ $raw == int:0 || $raw == bool:false ]]
 }
 
 # raw type:value -> Lua literal; fails on unknown or malformed values.
@@ -206,7 +222,10 @@ enable_gamemode() {
     capture_originals
 
     if [[ -f $STATE_FILE ]]; then
-        warn "gamemode is already enabled; original values are preserved"
+        # True on both the re-enable path and the post-reload desync path
+        # (the state file survived while the options were reset), so the
+        # wording must not claim the mode is actually running.
+        warn "gamemode originals are already captured; they are preserved"
     else
         write_state || die "cannot write $STATE_FILE"
     fi
@@ -280,7 +299,9 @@ case "$COMMAND" in
     on)     enable_gamemode ;;
     off)    disable_gamemode ;;
     toggle)
-        if [[ -r $STATE_FILE ]]; then
+        # The state file says gamemode was enabled once; the live options
+        # say whether it still is after a reload or a restart.
+        if [[ -r $STATE_FILE ]] && live_gamemode_on; then
             disable_gamemode
         else
             enable_gamemode

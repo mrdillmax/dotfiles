@@ -84,11 +84,19 @@ mkdir -p "$gm_home" "$gm_state" "$gm_work/bin"
 # decoration:active_opacity answers 0.9 on the first capture and 0.1 on later
 # ones, simulating the value gamemode itself set: a capture-once regression
 # rewrites the state with 0.1 and the "second on" check goes red.
+# HYPRCTL_ANIM=0 answers animations:enabled off, the live state while
+# gamemode is really on (the default answers the config value, on).
 cat >"$gm_work/bin/hyprctl" <<'HYPRCTL'
 #!/bin/sh
 [ "$1" = getoption ] || { [ "$1" = eval ] && printf '%s\n' "$2" >>"$HYPRCTL_EVAL_LOG"; exit 0; }
 case "$2" in
-    animations:enabled|decoration:blur:enabled|decoration:shadow:enabled)
+    animations:enabled)
+        if [ "${HYPRCTL_ANIM:-1}" = 0 ]; then
+            printf 'int: 0\nset: false\n'
+        else
+            printf 'int: 1\nset: true\n'
+        fi ;;
+    decoration:blur:enabled|decoration:shadow:enabled)
         printf 'int: 1\nset: true\n' ;;
     decoration:rounding)
         printf 'int: 4\nset: 4\n' ;;
@@ -157,7 +165,7 @@ fi
 # itself set); capture-once must keep the first capture (0.9) in the state.
 gm_reset
 "$GM" on >"$gm_work/gm.out" 2>&1
-if grep -q 'already enabled' "$gm_work/gm.out" &&
+if grep -q 'already captured' "$gm_work/gm.out" &&
     grep -q '^decoration:active_opacity	float:0.9' "$gm_state_file"; then
     pass "a second on keeps the original captured values"
 else
@@ -207,6 +215,48 @@ else
     fail "status while enabled: $out"
 fi
 "$GM" off >/dev/null 2>&1
+
+# desync: `hyprctl reload` (or a restart) reset the options to their config
+# values while the state file survived. One toggle must enable gamemode —
+# a file-only check takes the disable path first (restores values already in
+# effect, no visible change) and needs a second press. The stale capture is
+# kept (0.7 marker), not re-captured with the stub's 0.9 (capture-once).
+printf '# stale capture\nanimations:enabled\tint:1\ndecoration:active_opacity\tfloat:0.7\n' \
+    >"$gm_state_file"
+gm_reset
+if "$GM" toggle >"$gm_work/gm.out" 2>&1; then
+    log="$(gm_eval_log)"
+    if grep -q 'gamemode enabled' "$gm_work/gm.out" &&
+        grep -qF 'hl.config({ animations = { enabled = false } })' <<<"$log" &&
+        [[ -f $gm_state_file ]] &&
+        grep -q '^decoration:active_opacity	float:0.7' "$gm_state_file"; then
+        pass "one toggle from a desynced state enables and keeps the capture"
+    else
+        fail "desync toggle: out=$(cat "$gm_work/gm.out") state=$(cat "$gm_state_file" 2>/dev/null) log=$log"
+    fi
+else
+    fail "desync toggle exited non-zero: $(cat "$gm_work/gm.out")"
+fi
+"$GM" off >/dev/null 2>&1
+
+# truly on (state file plus live animations off): one toggle disables and
+# restores the captured values — the live check must not break the off path.
+printf '# capture\nanimations:enabled\tint:1\ndecoration:rounding\tint:4\n' \
+    >"$gm_state_file"
+gm_reset
+if HYPRCTL_ANIM=0 "$GM" toggle >"$gm_work/gm.out" 2>&1; then
+    log="$(gm_eval_log)"
+    if grep -q 'gamemode disabled' "$gm_work/gm.out" &&
+        grep -qF 'hl.config({ animations = { enabled = 1 } })' <<<"$log" &&
+        grep -qF 'hl.config({ decoration = { rounding = 4 } })' <<<"$log" &&
+        [[ ! -e $gm_state_file ]]; then
+        pass "toggle disables when the live options carry the gamemode values"
+    else
+        fail "truly-on toggle: out=$(cat "$gm_work/gm.out") log=$log"
+    fi
+else
+    fail "truly-on toggle exited non-zero: $(cat "$gm_work/gm.out")"
+fi
 
 # --dry-run changes nothing
 gm_reset
