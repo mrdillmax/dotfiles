@@ -2411,15 +2411,17 @@ tide_configure() {    if ! have fish; then
     run_terminal "fish -c 'tide configure'"
 }
 
-# Per-app Configuration sections (task 173): one row per app lists its config
-# files for editing in $EDITOR, plus a Reload/Restart row where the tool has a
-# verified reload path. Rofi, fish and matugen have none — rofi reads its
-# config on every launch, fish runs config.fish at shell startup (no
-# cross-process reload exists) and matugen is a one-shot generator.
+# Per-app configuration sections (task 173; the Configs tab since task 182):
+# one row per app lists its config files for editing in $EDITOR, plus a
+# Reload/Restart row where the tool has a verified reload path. Rofi, fish and
+# matugen have none — rofi reads its config on every launch, fish runs
+# config.fish at shell startup (no cross-process reload exists) and matugen is
+# a one-shot generator. The Fish section also carries the Tide configure row
+# (task 182): tide configures itself through fish.
 app_config_page() {
     local app="$1" choice file
     local -a files=() specs=()
-    local reload_label=""
+    local reload_label="" tide_row=""
 
     case "$app" in
         Hyprland)
@@ -2453,6 +2455,9 @@ app_config_page() {
             ;;
         Fish)
             files=("$CONFIG_HOME/fish/config.fish")
+            # Tide configures itself through fish: the standalone
+            # Configuration row moved into this section (task 182).
+            tide_row=1
             ;;
         Matugen)
             files=("$CONFIG_HOME/matugen/config.toml")
@@ -2463,6 +2468,7 @@ app_config_page() {
         specs+=($'\uf15b|'"${file##*/}")
     done
     [[ -n $reload_label ]] && specs+=($'\uf021|'"$reload_label")
+    [[ -n $tide_row ]] && specs+=($'\uf120|Tide configure')
 
     choice="$(pick_icon "$app" "${specs[@]}")" || return 0
     [[ -n $choice ]] || return 0
@@ -2497,6 +2503,11 @@ app_config_page() {
             else
                 notify "dunstctl is not available"
             fi
+            ;;
+        "Tide configure")
+            # The gate and action the standalone Configuration row used
+            # (task 182): fish check, then tide_configure.
+            ensure_config_dep "Tide" && tide_configure
             ;;
         *)
             for file in "${files[@]}"; do
@@ -2709,14 +2720,6 @@ configuration_page() {
             $'\uf185|Night light'
             $'\uf11c|Keybinds'
             $'\uf245|'"$mouse_label"
-            $'\uf120|Tide'
-            $'\uf359|Hyprland'
-            $'\uf889|Waybar'
-            $'\uf002|Rofi'
-            $'\uf489|Kitty'
-            $'\uf0f3|Dunst'
-            $'\uEE41|Fish'
-            $'\uf1fc|Matugen'
         )
         choice="$(pick_icon "Configuration" "${specs[@]}")" || return 0
         case "$choice" in
@@ -2741,11 +2744,32 @@ configuration_page() {
                 ensure_config_dep "$choice" && run_terminal "mouse-tune.sh"
                 exit 0
                 ;;
-            "Tide")
-                ensure_config_dep "Tide" && tide_configure
-                exit 0
-                ;;
-            "Hyprland"|"Waybar"|"Rofi"|"Kitty"|"Dunst"|"Fish"|"Matugen")
+            *) return 0 ;;
+        esac
+    done
+}
+
+# Per-app configuration sections (task 182): the app rows moved out of the
+# Configuration tab so the system rows and the app rows stay apart. Tide
+# configure lives inside the Fish section, not here.
+configs_page() {
+    local choice
+    local -a specs=(
+        $'\uf359|Hyprland'
+        # Same glyph as the Menu page's Show/Hide Waybar row; the old U+F889
+        # rendered as tofu (no installed font carries it).
+        $'\uf0c9|Waybar'
+        $'\uf002|Rofi'
+        $'\uf489|Kitty'
+        $'\uf0f3|Dunst'
+        $'\uEE41|Fish'
+        $'\uf1fc|Matugen'
+    )
+
+    while :; do
+        choice="$(pick_icon "Configs" "${specs[@]}")" || return 0
+        case "$choice" in
+            Hyprland|Waybar|Rofi|Kitty|Dunst|Fish|Matugen)
                 app_config_page "$choice" ;;
             *) return 0 ;;
         esac
@@ -3065,7 +3089,7 @@ power_page() {
 
 # Main menu order. Icons line up with this list by index.
 control_center_pages() {
-    printf '%s\n' Docs Menu Features Style Configuration Install Uninstall Update Power
+    printf '%s\n' Docs Menu Features Style Configuration Configs Install Uninstall Update Power
 }
 
 main_menu() {
@@ -3073,7 +3097,7 @@ main_menu() {
     # Icon codepoints: older entries are raw PUA bytes, newer ones
     # $'\ufXXXX' escapes. Text round-trips mangle the raw bytes: change
     # them through python3 and add new icons in escape form.
-    local -a icons=($'' $'' $'\uf1de' $'' $'' $'' $'' $'' $'')
+    local -a icons=($'' $'' $'\uf1de' $'' $'' $'\uf0ad' $'' $'' $'' $'')
     local -a names=() rows=()
 
     mapfile -t names < <(control_center_pages)
@@ -3090,10 +3114,11 @@ main_menu() {
             2) features_page ;;
             3) style_page ;;
             4) configuration_page ;;
-            5) install_page ;;
-            6) uninstall_page ;;
-            7) update_page ;;
-            8) power_page ;;
+            5) configs_page ;;
+            6) install_page ;;
+            7) uninstall_page ;;
+            8) update_page ;;
+            9) power_page ;;
             *) return 0 ;;
         esac
     done
@@ -3106,7 +3131,7 @@ case "${1:-}" in
 Usage: dotfiles-control-center [--wifi|--bluetooth]
 
 Opens the rofi control center: docs, menu, feature toggles, style,
-configuration, install, uninstall, updates and power. --wifi and
+configuration, configs, install, uninstall, updates and power. --wifi and
 --bluetooth open those pages directly, which is what the Waybar status
 modules do.
 

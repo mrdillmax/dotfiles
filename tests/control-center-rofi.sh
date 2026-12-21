@@ -96,7 +96,7 @@ reset_rofi_log() {
 # cancel (Esc). A page that dies before the menu (the December regression) or
 # builds no menu at all fails here.
 for page in docs_page menu_page features_page style_page configuration_page \
-    install_page uninstall_page update_page; do
+    configs_page install_page uninstall_page update_page; do
     reset_rofi_log
     (
         unset ROFI_STUB_INDEX ROFI_STUB_TEXT ROFI_STUB_ONCE
@@ -112,8 +112,9 @@ for page in docs_page menu_page features_page style_page configuration_page \
     fi
 done
 
-# Each app Configuration section (task 173) must also reach rofi through the
-# real menu builders and return 0 on cancel, like the top-level pages.
+# Each app config section (task 173; the Configs tab since task 182) must
+# also reach rofi through the real menu builders and return 0 on cancel, like
+# the top-level pages.
 for app in Hyprland Waybar Rofi Kitty Dunst Fish Matugen; do
     reset_rofi_log
     (
@@ -287,6 +288,25 @@ if ((rc == 0)) && grep -q 'placeholder: "Configuration"' <<<"$log" &&
     pass "main menu index 4 opens the Configuration page"
 else
     fail "main menu did not open Configuration (rc=$rc)"
+    sed 's/^/    /' "$work/page.out" 2>/dev/null | head -5
+fi
+
+# The Configs tab sits right after Configuration (task 182): index 5 opens
+# it and its rows carry the app sections.
+reset_rofi_log
+(
+    export ROFI_STUB_ONCE=1 ROFI_STUB_INDEX=5
+    main_menu
+) >"$work/page.out" 2>&1
+rc=$?
+log="$(cat "$ROFI_STUB_LOG" 2>/dev/null)"
+configs_rows="$(cat "$ROFI_STUB_LOG.2" 2>/dev/null)"
+if ((rc == 0)) && grep -q 'placeholder: "Configs"' <<<"$log" &&
+    grep -q 'Hyprland' <<<"$configs_rows" &&
+    grep -q 'Waybar' <<<"$configs_rows"; then
+    pass "main menu index 5 opens the Configs page"
+else
+    fail "main menu did not open Configs (rc=$rc)"
     sed 's/^/    /' "$work/page.out" 2>/dev/null | head -5
 fi
 

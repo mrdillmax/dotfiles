@@ -35,6 +35,11 @@ if [[ $pages != *Docker* ]]; then
 else
     fail "main menu still lists Docker"
 fi
+if [[ $pages == *"Configuration"$'\n'Configs$'\n'"Install"* ]]; then
+    pass "the Configs tab sits right after Configuration"
+else
+    fail "main menu has no Configs tab after Configuration"
+fi
 if ! declare -F apps_page >/dev/null || ! declare -F docker_page >/dev/null; then
     pass "apps_page and docker_page are removed"
 else
@@ -440,7 +445,7 @@ fi
     configuration_page
 )
 missing=0
-for label in Sound Monitors Keybinds Tide "Night light"; do
+for label in Sound Monitors Keybinds "Night light"; do
     grep -q "$label" "$stub/config-rows" || missing=1
 done
 if ((missing == 0)); then
@@ -1503,10 +1508,12 @@ fi
 
 # --- Features page (task 105) --------------------------------------------------
 
-# The page list carries the new top-level Features page.
-if [[ $(control_center_pages | wc -l) == 9 ]] &&
-    grep -qx Features <<<"$(control_center_pages)"; then
-    pass "the control center lists nine pages including Features"
+# The page list carries every top-level page (Features since task 105,
+# Configs since task 182).
+if [[ $(control_center_pages | wc -l) == 10 ]] &&
+    grep -qx Features <<<"$(control_center_pages)" &&
+    grep -qx Configs <<<"$(control_center_pages)"; then
+    pass "the control center lists ten pages including Features and Configs"
 else
     fail "page list: $(control_center_pages | tr '\n' ' ')"
 fi
@@ -2931,29 +2938,85 @@ else
 fi
 rm -f "$stub/record-n" "$stub/record-notify"
 
-# --- Per-app Configuration sections (task 173) --------------------------------
-# Configuration replaces the flat "Config files" row with one row per app;
-# each section lists that app's config files for editing and, where the tool
-# has a verified reload path, a Reload/Restart row. The Menu page loses its
-# two reload rows.
+# --- Configs tab and per-app sections (tasks 173, 182) --------------------------
+# Task 182 moved the app rows out of the Configuration tab into their own
+# top-level Configs tab; Configuration keeps the system rows. Each section
+# still lists that app's config files for editing and, where the tool has a
+# verified reload path, a Reload/Restart row (task 173). The Fish section
+# additionally carries the moved Tide row.
 
-# The Configuration page lists every app section and no flat "Config files".
+# The Configs tab lists every app section and no flat "Config files".
 rm -f "$stub/app-cfg-rows"
 (
-    # shellcheck disable=SC2329 # called by configuration_page
+    # shellcheck disable=SC2329 # called by configs_page
     pick_icon() { printf '%s\n' "$@" >"$stub/app-cfg-rows"; return 1; }
+    # shellcheck disable=SC2329
+    notify() { :; }
+    configs_page
+) >/dev/null
+missing=0
+for app in Hyprland Waybar Rofi Kitty Dunst Fish Matugen; do
+    grep -qE "\|$app\$" "$stub/app-cfg-rows" || missing=1
+done
+if ((missing == 0)) && ! grep -qF 'Config files' "$stub/app-cfg-rows" &&
+    ! grep -qE '\|Tide$' "$stub/app-cfg-rows"; then
+    pass "the Configs tab lists one row per app section"
+else
+    fail "Configs app rows: $(cat "$stub/app-cfg-rows" 2>/dev/null)"
+fi
+
+# Configuration keeps the system rows only: none of the app rows, no Tide.
+rm -f "$stub/config-app-rows"
+(
+    # shellcheck disable=SC2329 # called by configuration_page
+    pick_icon() { printf '%s\n' "$@" >"$stub/config-app-rows"; return 1; }
     # shellcheck disable=SC2329
     notify() { :; }
     configuration_page
 ) >/dev/null
-missing=0
-for app in Hyprland Waybar Rofi Kitty Dunst Fish Matugen; do
-    grep -qF -- "$app" "$stub/app-cfg-rows" || missing=1
+leaked=0
+for app in Hyprland Waybar Rofi Kitty Dunst Fish Matugen Tide; do
+    grep -qE "\|$app\$" "$stub/config-app-rows" && leaked=1
 done
-if ((missing == 0)) && ! grep -qF 'Config files' "$stub/app-cfg-rows"; then
-    pass "Configuration lists one row per app section"
+if ((leaked == 0)) && grep -qE '\|Sound$' "$stub/config-app-rows"; then
+    pass "Configuration keeps the system rows only"
 else
-    fail "Configuration app rows: $(cat "$stub/app-cfg-rows" 2>/dev/null)"
+    fail "Configuration rows: $(cat "$stub/config-app-rows" 2>/dev/null)"
+fi
+
+# The Waybar row's glyph must exist in the installed JetBrainsMono Nerd Font:
+# U+F889 rendered as tofu because no installed font carries it (task 182).
+waybar_cp="$(sed -n "s/.*\\\\u\([0-9a-fA-F]\{4\}\)|Waybar.*/\1/p" "$CC" | head -n1)"
+if [[ -z $waybar_cp ]]; then
+    fail "no escaped glyph found for the Waybar row in $CC"
+elif ! command -v python3 >/dev/null 2>&1 || ! python3 -c 'import fontTools' >/dev/null 2>&1; then
+    pass "the Waybar row glyph is U+$waybar_cp (font scan skipped: no python3/fontTools)"
+else
+    waybar_font="$(python3 - "$waybar_cp" <<'PY'
+import glob
+import sys
+
+from fontTools.ttLib import TTFont
+
+cp = int(sys.argv[1], 16)
+paths = (glob.glob('/usr/share/fonts/**/JetBrainsMonoNerdFont*.ttf', recursive=True) +
+         glob.glob('/usr/local/share/fonts/**/JetBrainsMonoNerdFont*.ttf', recursive=True))
+if not paths:
+    print('no-font')  # guard-skip marker: environment lacks the font
+    sys.exit(0)
+for path in paths:
+    if cp in TTFont(path, lazy=True).getBestCmap():
+        print(path)
+        break
+PY
+)"
+    if [[ $waybar_font == no-font ]]; then
+        pass "the Waybar row glyph is U+$waybar_cp (scan skipped: no JetBrainsMono Nerd Font installed)"
+    elif [[ -n $waybar_font ]]; then
+        pass "the Waybar row glyph U+$waybar_cp is in the font cmap"
+    else
+        fail "the Waybar row glyph U+$waybar_cp is in no installed JetBrainsMono Nerd Font (tofu, task 182)"
+    fi
 fi
 
 # Each section lists its files (edit rows) and its reload row, where the tool
@@ -2993,7 +3056,8 @@ check_app_section Kitty "$stub/app-kitty" kitty.conf "Reload Kitty"
 check_app_section Dunst "$stub/app-dunst" dunstrc "Reload Dunst"
 
 # Rofi, Fish and Matugen have no reload path: their config is read per
-# launch / per shell start / per matugen run, so the section shows files only.
+# launch / per shell start / per matugen run, so no Reload/Restart row. The
+# Fish section additionally carries the Tide configure action row (task 182).
 for app in Rofi Fish Matugen; do
     capture_app_rows "$app" "$stub/app-$app"
 done
@@ -3004,6 +3068,54 @@ if grep -qF 'launcher.rasi' "$stub/app-Rofi" &&
     pass "the Rofi, Fish and Matugen sections show files without a reload row"
 else
     fail "files-only sections: rofi=$(cat "$stub/app-Rofi" 2>/dev/null) fish=$(cat "$stub/app-Fish" 2>/dev/null) matugen=$(cat "$stub/app-Matugen" 2>/dev/null)"
+fi
+
+# The Fish section carries the Tide row the Configuration tab lost (task 182).
+if grep -qF 'Tide configure' "$stub/app-Fish"; then
+    pass "the Fish section lists the Tide configure row"
+else
+    fail "Fish rows: $(cat "$stub/app-Fish" 2>/dev/null)"
+fi
+
+# Tide configure runs like the old Configuration row: the fish gate
+# (ensure_config_dep) then tide_configure launches 'fish -c tide configure'.
+rm -f "$stub/tide-terminal-calls" "$stub/app-notes"
+printf '#!/bin/sh\nexit 0\n' >"$stub/fish"
+chmod +x "$stub/fish"
+(
+    # shellcheck disable=SC2329 # called by tide_configure
+    run_terminal() { printf '%s\n' "$*" >>"$stub/tide-terminal-calls"; }
+    # shellcheck disable=SC2329 # called by app_config_page
+    pick_icon() { printf '%s\n' "Tide configure"; }
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/app-notes"; }
+    app_config_page Fish
+) >/dev/null
+if grep -qxF "fish -c 'tide configure'" "$stub/tide-terminal-calls" 2>/dev/null; then
+    pass "the Fish section runs tide configure in a terminal"
+else
+    fail "tide configure: calls=$(cat "$stub/tide-terminal-calls" 2>/dev/null) notes=$(cat "$stub/app-notes" 2>/dev/null)"
+fi
+
+# Missing fish: the row reports like the old Configuration row did and no
+# terminal opens.
+rm -f "$stub/tide-terminal-calls" "$stub/app-notes"
+(
+    # shellcheck disable=SC2329 # called by ensure_config_dep
+    have() { return 1; }
+    # shellcheck disable=SC2329 # called by tide_configure
+    run_terminal() { printf '%s\n' "$*" >>"$stub/tide-terminal-calls"; }
+    # shellcheck disable=SC2329 # called by app_config_page
+    pick_icon() { printf '%s\n' "Tide configure"; }
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*" >>"$stub/app-notes"; }
+    app_config_page Fish
+) >/dev/null
+if grep -qxF 'fish is not installed; install it from the Install page' "$stub/app-notes" 2>/dev/null &&
+    [[ ! -e $stub/tide-terminal-calls ]]; then
+    pass "the Fish section reports when fish is missing"
+else
+    fail "tide without fish: notes=$(cat "$stub/app-notes" 2>/dev/null) calls=$(cat "$stub/tide-terminal-calls" 2>/dev/null)"
 fi
 
 # A file row opens through open_config with the app's config path.
