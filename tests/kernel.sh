@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The unattended kernel install (the setup's kernel step): the level package
-# plus its headers, then initramfs and GRUB regeneration so the new kernel is
-# bootable. Nothing is removed; the never-above-CPU-level cap still holds.
+# plus its headers and the vendor ucode package, then initramfs and GRUB
+# regeneration so the new kernel is bootable with early microcode loading.
+# Nothing is removed; the never-above-CPU-level cap still holds.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -49,6 +50,11 @@ case "$1" in
         ;;
     -S)
         printf 'install %s\n' "$*" >>"$PACMAN_LOG"
+        # UCODE_FAIL simulates a failed ucode install (spec: the kernel
+        # install must not abort over it).
+        if [ -n "${UCODE_FAIL:-}" ]; then
+            case "$*" in *ucode*) exit 1 ;; esac
+        fi
         ;;
 esac
 exit 0
@@ -97,14 +103,40 @@ clear_logs() {
 }
 clear_logs
 
+# --- ucode package mapping (unit, fixture cpuinfo in the real format) --------
+printf 'vendor_id\t: GenuineIntel\n' >"$work/cpuinfo-intel"
+printf 'vendor_id\t: AuthenticAMD\n' >"$work/cpuinfo-amd"
+printf 'model name\t: some other cpu\n' >"$work/cpuinfo-unknown"
+
+# shellcheck source=/dev/null
+source "$ROOT/lib/kernel.sh"
+ucode_intel="$(kernel_ucode_package "$work/cpuinfo-intel")"
+ucode_amd="$(kernel_ucode_package "$work/cpuinfo-amd")"
+if [[ $ucode_intel == intel-ucode ]] && [[ $ucode_amd == amd-ucode ]]; then
+    pass "ucode mapping: GenuineIntel -> intel-ucode, AuthenticAMD -> amd-ucode"
+else
+    fail "ucode mapping: intel=$ucode_intel amd=$ucode_amd"
+fi
+if ! kernel_ucode_package "$work/cpuinfo-unknown" >/dev/null 2>&1; then
+    pass "ucode mapping: an unknown vendor returns non-zero"
+else
+    fail "ucode mapping: an unknown vendor should return non-zero"
+fi
+
 # install_kernel_auto with a fixed CPU level (detect_cpu_level reads the live
-# CPU otherwise). Args: DRY_RUN [KERNEL_LEVEL_ARG].
+# CPU otherwise) and a fixed ucode vendor (kernel_ucode_package reads the
+# live /proc/cpuinfo otherwise; UCODE_UNKNOWN simulates an unknown vendor).
+# Args: DRY_RUN [KERNEL_LEVEL_ARG].
 run_auto() {
     bash -c '
         source "$DOTFILES_DIR/install.sh"
         DRY_RUN="${1:-0}"
         KERNEL_LEVEL_ARG="${2:-}"
         detect_cpu_level() { printf "v3\n"; }
+        kernel_ucode_package() {
+            [[ -n ${UCODE_UNKNOWN:-} ]] && return 1
+            printf "intel-ucode\n"
+        }
         install_kernel_auto
     ' _ "$@" </dev/null 2>&1
 }
@@ -126,6 +158,46 @@ if grep -q 'kernel installation finished' <<<"$out"; then
     pass "auto install reports completion"
 else
     fail "auto install completion: $out"
+fi
+
+# --- ucode: installed once, before the boot config regeneration ---------------
+clear_logs
+out="$(run_auto 0)"
+ucode="$(grep -c -- 'install -S --needed intel-ucode$' "$PACMAN_LOG")"
+ucode_line="$(grep -n -- 'sudo pacman -S --needed intel-ucode$' "$SUDO_LOG" | cut -d: -f1)"
+mkinit_line="$(grep -n -- '^sudo mkinitcpio -P$' "$SUDO_LOG" | cut -d: -f1)"
+if (( ucode == 1 )) && [[ -n $ucode_line ]] && [[ -n $mkinit_line ]] &&
+    (( ucode_line < mkinit_line )); then
+    pass "auto install: vendor ucode installed before initramfs and GRUB regeneration"
+else
+    fail "ucode check: ucode=$ucode ucode_line=$ucode_line mkinit_line=$mkinit_line"
+fi
+
+# --- unknown vendor: warned, no ucode package, the kernel install proceeds ----
+clear_logs
+export UCODE_UNKNOWN=1
+out="$(run_auto 0)"
+unset UCODE_UNKNOWN
+if grep -q 'unknown CPU vendor' <<<"$out" &&
+    ! grep -q -- 'install -S --needed.*ucode' "$PACMAN_LOG" &&
+    grep -q '^sudo mkinitcpio -P$' "$SUDO_LOG"; then
+    pass "unknown vendor: warned, no ucode package, kernel install proceeds"
+else
+    fail "unknown vendor check: $out"
+fi
+
+# --- ucode install failure: warned, the boot config still regenerates --------
+clear_logs
+export UCODE_FAIL=1
+out="$(run_auto 0)"
+rc=$?
+unset UCODE_FAIL
+if (( rc == 0 )) && grep -q 'microcode package did not install' <<<"$out" &&
+    grep -q '^sudo mkinitcpio -P$' "$SUDO_LOG" &&
+    grep -q '^sudo grub-mkconfig -o /boot/grub/grub.cfg$' "$SUDO_LOG"; then
+    pass "ucode install failure: warned, kernel boot config still regenerated"
+else
+    fail "ucode failure check: rc=$rc out=$out"
 fi
 
 # --- v1 has no xanmod: the official linux package ---------------------------

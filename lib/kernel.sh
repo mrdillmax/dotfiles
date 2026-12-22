@@ -226,6 +226,37 @@ kernel_install_package() {
     fi
 }
 
+# Prints the ucode package for the CPU vendor (intel-ucode/amd-ucode), or
+# returns 1 for an unknown vendor (no vendor_id, e.g. ARM). Arg: cpuinfo
+# path, a test override; the default is the live /proc/cpuinfo.
+kernel_ucode_package() {
+    local cpuinfo="${1:-/proc/cpuinfo}" vendor
+    vendor="$(awk -F: '/^vendor_id/ { print $2; exit }' "$cpuinfo" 2>/dev/null | tr -d ' \t')"
+    case "$vendor" in
+        GenuineIntel) printf 'intel-ucode\n' ;;
+        AuthenticAMD) printf 'amd-ucode\n' ;;
+        *)            return 1 ;;
+    esac
+}
+
+# Installs the vendor ucode package alongside the kernel. The package needs
+# no config: grub-mkconfig (GRUB_EARLY_INITRD_LINUX_STOCK) and the mkinitcpio
+# microcode hook pick /boot/<vendor>-ucode.img up on their own, so call this
+# BEFORE regenerating either. --needed keeps an installed package untouched;
+# a CPU model without a blob in the firmware dir still gets early loading
+# through the image (task 183). Best-effort: a failure only warns, the kernel
+# install must not abort over the microcode enhancement.
+kernel_install_ucode() {
+    local ucode
+    if ! ucode="$(kernel_ucode_package)"; then
+        warn "unknown CPU vendor; no ucode package installed (early microcode loading stays off)"
+        return 0
+    fi
+    info "installing microcode: $ucode"
+    kernel_install_package "$ucode" ||
+        warn "microcode package did not install; early microcode loading stays off"
+}
+
 kernel_offer_menu() {
     local cpu="$1" level="$2"
     local -a labels=() packages=() headers_list=()
@@ -277,6 +308,8 @@ kernel_offer_menu() {
             ok "headers for $kernel installed; DKMS will rebuild modules on the next boot or upgrade"
         fi
     done
+
+    kernel_install_ucode
 
     printf '\n'
     warn "no kernel was removed; the running kernel and $FALLBACK_KERNEL_PACKAGE remain available"
@@ -344,6 +377,10 @@ install_kernel_auto() {
     if any_dkms_installed; then
         ok "headers for $kernel installed; DKMS will rebuild modules on the next boot or upgrade"
     fi
+
+    # Before the regeneration below: the ucode image must be on disk when
+    # mkinitcpio and grub-mkconfig generate (kernel_install_ucode doc).
+    kernel_install_ucode
 
     printf '\n'
     info "Regenerating the boot configuration for the new kernel"
