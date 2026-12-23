@@ -1,0 +1,3 @@
+# Hand every rotational disk to the root helper on add/change. Model names
+# stay out: identity and timers live in /etc/dotfiles/hdd-power.conf.
+ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="sd[a-z]", ATTR{queue/rotational}=="1", RUN+="/usr/local/sbin/dotfiles-hdd-power apply /dev/%k"

@@ -41,6 +41,7 @@ system_rel_component() {
         grub/*|mkinitcpio/*|modprobe/*)                   printf 'grub' ;;
         pacman/*|makepkg/*)                               printf 'pacman' ;;
         ram-cache/*)                                      printf 'ram' ;;
+        hdd-power/*)                                      printf 'hdd' ;;
     esac
 }
 
@@ -92,6 +93,10 @@ system_file_map() {
                 fi
                 ;;
             modprobe/*)                      printf '%s\t%s\t%s\n' "$src" "/etc/modprobe.d/${rel#modprobe/}" "0644" ;;
+            hdd-power/bin/*)                 printf '%s\t%s\t%s\n' "$src" "/usr/local/sbin/${rel#hdd-power/bin/}" "0755" ;;
+            hdd-power/conf/*)                printf '%s\t%s\t%s\n' "$src" "/etc/dotfiles/${rel#hdd-power/conf/}" "0644" ;;
+            hdd-power/sudoers/*)             printf '%s\t%s\t%s\n' "$src" "/etc/sudoers.d/${rel#hdd-power/sudoers/}" "0440" ;;
+            hdd-power/udev/*)                printf '%s\t%s\t%s\n' "$src" "/etc/udev/rules.d/${rel#hdd-power/udev/}" "0644" ;;
             *)                               printf 'warning: unmapped system file: %s\n' "$rel" >&2 ;;
         esac
     done < <(find "$root" -type f | sort)
@@ -119,8 +124,13 @@ system_conf_validate() {
                 unbound-checkconf "$dst" >/dev/null 2>&1
             fi
             ;;
-        *.sh|/usr/local/bin/*|/etc/default/grub.d/*.cfg|/etc/mkinitcpio.conf.d/*.conf)
+        *.sh|/usr/local/bin/*|/usr/local/sbin/*|/etc/default/grub.d/*.cfg|/etc/mkinitcpio.conf.d/*.conf)
             bash -n "$dst"
+            ;;
+        /etc/sudoers.d/*)
+            if command -v visudo >/dev/null 2>&1; then
+                visudo -cf "$dst" >/dev/null 2>&1
+            fi
             ;;
         /etc/systemd/system/*.service|/etc/systemd/system/*.socket|\
         /etc/systemd/system/*.timer|/etc/systemd/system/*.path|\
@@ -482,7 +492,7 @@ install_system_configs() {
 
     local src dst mode tmp_src iface user prev_tmp repo_src rendered
     local count=0
-    local boot_changed=0 dns_changed=0 zram_changed=0
+    local boot_changed=0 dns_changed=0 zram_changed=0 hdd_changed=0
     local rows=()
 
     mapfile -t rows < <(system_file_map)
@@ -649,6 +659,7 @@ install_system_configs() {
         case "$dst" in
             /etc/default/grub.d/*|/etc/mkinitcpio.conf.d/*) boot_changed=1 ;;
             /etc/systemd/zram-generator.conf.d/*) zram_changed=1 ;;
+            /etc/udev/rules.d/*) hdd_changed=1 ;;
         esac
         dns_is_dns_file "$dst" && dns_changed=1
         count=$((count + 1))
@@ -685,6 +696,14 @@ install_system_configs() {
     if (( zram_changed )); then
         run systemctl start systemd-zram-setup@zram0.service \
             || warn "could not start zram; check /etc/systemd/zram-generator.conf.d/99-dotfiles.conf"
+    fi
+    if (( hdd_changed )); then
+        # The rule only fires on device events; apply to the disks already
+        # attached so the first boot after install is not timer-less.
+        run udevadm control --reload \
+            || warn "udev rules were not reloaded"
+        run /usr/local/sbin/dotfiles-hdd-power apply all \
+            || warn "HDD power settings were not applied"
     fi
     if system_component_wanted cpupower; then
         run systemctl enable --now cpupower || warn "could not enable cpupower"

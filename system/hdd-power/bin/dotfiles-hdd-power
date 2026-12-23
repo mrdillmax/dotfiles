@@ -1,0 +1,174 @@
+#!/usr/bin/env bash
+# Root helper for HDD power management. Single privileged entry point: the
+# sudoers drop-in allows only this binary, and every argument is validated
+# before hdparm runs. Config and device paths stay plain text; hdparm is
+# exec'd with a fixed vector, never through a shell.
+set -euo pipefail
+
+# Test seam: one prefix for the sysfs, by-id and config roots (task 193).
+ROOT="${HDD_POWER_ROOT:-/}"
+ROOT="${ROOT%/}"
+CONF="$ROOT/etc/dotfiles/hdd-power.conf"
+BYID="$ROOT/dev/disk/by-id"
+SYS="$ROOT/sys/block"
+
+die() {
+    printf 'hdd-power: %s\n' "$*" >&2
+    exit 1
+}
+
+valid_s() {
+    [[ $1 =~ ^[0-9]+$ ]] && ((10#$1 <= 251))
+}
+
+# A by-id name: word characters only, so no "/", ".." or spaces survive.
+valid_byid() {
+    [[ $1 =~ ^[A-Za-z0-9._-]+$ ]] && [[ $1 != *..* ]]
+}
+
+# Whole rotational disk name (sda style) behind a by-id link.
+resolve_disk() {
+    local id="$1" base
+    valid_byid "$id" || die "invalid drive id: $id"
+    [[ -e $BYID/$id ]] || die "no such drive id: $id"
+    base="$(basename -- "$(readlink -f -- "$BYID/$id")")"
+    [[ $base =~ ^sd[a-z]$ ]] || die "not a whole sd disk: $id"
+    [[ $(<"$SYS/$base/queue/rotational") == 1 ]] || die "not rotational: $id"
+    printf '%s\n' "$base"
+}
+
+# by-id link pointing at a disk name, when one exists.
+byid_for() {
+    local base="$1" link target
+    [[ -d $BYID ]] || return 1
+    for link in "$BYID"/*; do
+        [[ -e $link ]] || continue
+        target="$(readlink -f -- "$link")"
+        if [[ $target == "$ROOT/dev/$base" ]]; then
+            printf '%s\n' "${link##*/}"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Config record "<enabled> <S>" for a key: the drive's own line first, then
+# the default line. Plain-text parsing; the file is never sourced.
+record_for() {
+    local key="$1" name enabled s found=0
+    [[ -r $CONF ]] || return 1
+    while read -r name enabled s; do
+        [[ -z $name || $name == \#* ]] && continue
+        if [[ $name == "$key" ]]; then
+            printf '%s %s\n' "$enabled" "$s"
+            found=1
+            break
+        fi
+    done <"$CONF"
+    if (( found )); then
+        return 0
+    fi
+    while read -r name enabled s; do
+        [[ $name == default ]] || continue
+        printf '%s %s\n' "$enabled" "$s"
+        return 0
+    done <"$CONF"
+    return 1
+}
+
+apply_disk() {
+    local base="$1" id key rec enabled s
+    id="$(byid_for "$base" || true)"
+    key="${id:-default}"
+    rec="$(record_for "$key")" || die "no config record for $key"
+    read -r enabled s <<<"$rec"
+    [[ $enabled == 0 ]] && return 0
+    valid_s "$s" || die "spindown value out of range 0..251: $s"
+    hdparm -B 254 -S "$s" "$ROOT/dev/$base"
+}
+
+cmd_apply() {
+    local target="${1:-all}" base
+    if [[ $target == all ]]; then
+        [[ -d $SYS ]] || die "no sysfs block tree under $ROOT"
+        for base in "$SYS"/sd*; do
+            base="${base##*/}"
+            [[ -r $SYS/$base/queue/rotational ]] || continue
+            [[ $(<"$SYS/$base/queue/rotational") == 1 ]] || continue
+            apply_disk "$base"
+        done
+    else
+        base="${target##*/}"
+        [[ $base =~ ^sd[a-z]$ ]] || die "not a whole sd disk: $target"
+        [[ -r $SYS/$base/queue/rotational ]] || die "not a disk node: $target"
+        [[ $(<"$SYS/$base/queue/rotational") == 1 ]] || die "not rotational: $target"
+        apply_disk "$base"
+    fi
+}
+
+cmd_sleep() {
+    local base
+    base="$(resolve_disk "$1")"
+    hdparm -y "$ROOT/dev/$base"
+}
+
+cmd_status() {
+    local target="${1:-all}" base id
+    if [[ $target == all ]]; then
+        [[ -d $SYS ]] || die "no sysfs block tree under $ROOT"
+        for base in "$SYS"/sd*; do
+            base="${base##*/}"
+            [[ -r $SYS/$base/queue/rotational ]] || continue
+            [[ $(<"$SYS/$base/queue/rotational") == 1 ]] || continue
+            hdparm -C "$ROOT/dev/$base"
+        done
+    else
+        id="$target"
+        base="$(resolve_disk "$id")"
+        hdparm -C "$ROOT/dev/$base"
+    fi
+}
+
+cmd_set() {
+    local id="$1" enabled="$2" s="$3" base line tmp written=0 conf_dir
+    base="$(resolve_disk "$id")"
+    [[ $enabled == 0 || $enabled == 1 ]] || die "enabled must be 0 or 1: $enabled"
+    valid_s "$s" || die "spindown value out of range 0..251: $s"
+    conf_dir="$(dirname -- "$CONF")"
+    [[ -d $conf_dir ]] || mkdir -p -- "$conf_dir"
+    tmp="$(mktemp -- "$conf_dir/hdd-power.conf.XXXXXX")"
+    if [[ -r $CONF ]]; then
+        while IFS= read -r line; do
+            if [[ $line == "$id "* ]]; then
+                printf '%s %s %s\n' "$id" "$enabled" "$s" >>"$tmp"
+                written=1
+            else
+                printf '%s\n' "$line" >>"$tmp"
+            fi
+        done <"$CONF"
+    fi
+    if (( !written )); then
+        printf '%s %s %s\n' "$id" "$enabled" "$s" >>"$tmp"
+    fi
+    # mktemp creates 0600; the installed config stays world-readable.
+    chmod 0644 -- "$tmp"
+    mv -- "$tmp" "$CONF"
+    apply_disk "$base"
+}
+
+cmd="${1:-}"
+case "$cmd" in
+    apply) cmd_apply "${2:-all}" ;;
+    sleep)
+        [[ $# == 2 ]] || die "usage: sleep <by-id>"
+        cmd_sleep "$2"
+        ;;
+    status) cmd_status "${2:-all}" ;;
+    set)
+        [[ $# == 4 ]] || die "usage: set <by-id> <0|1> <S>"
+        cmd_set "$2" "$3" "$4"
+        ;;
+    *)
+        die "usage: apply [dev|all] | sleep <by-id> | status [by-id|all] | set <by-id> <0|1> <S>"
+        ;;
+esac

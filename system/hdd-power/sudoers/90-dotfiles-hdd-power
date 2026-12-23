@@ -1,0 +1,4 @@
+# Single NOPASSWD entry for the HDD power helper. The security boundary is
+# the helper's own argument validation, not this pattern: sudoers globs would
+# swallow trailing hdparm flags. See task 192 spec.
+%wheel ALL=(root) NOPASSWD: /usr/local/sbin/dotfiles-hdd-power

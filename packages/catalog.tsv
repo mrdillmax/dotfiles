@@ -29,6 +29,7 @@ fisher	System	pkg	yes	any	any	A package manager for the fish shell	no
 fzf	System	pkg	yes	any	any	Command-line fuzzy finder	no
 grub-btrfs	System	pkg	no	any	any	Include btrfs snapshots in GRUB boot options	no
 grub-hook	System	pkg	no	any	any	Pacman hook to update GRUB after a kernel update	yes
+hdparm	System	pkg	yes	any	any	Tune ATA/SATA disk parameters: power management, spindown timers, cache	no
 informant	System	pkg	yes	any	any	An Arch Linux News reader and pacman hook	no
 inotify-tools	System	pkg	no	any	any	a C library and a set of command-line programs for Linux providing a simple interface to inotify.	no
 intel-mlc	System	pkg	no	any	any	Intel® Memory Latency Checker (Intel® MLC) is a tool used to measure memory latencies and b/w, and how they change with increasing load on the system.	yes

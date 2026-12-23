@@ -26,10 +26,12 @@ secret_files() {
 
     # Excluded: scanner infrastructure (lib/secrets.sh defines the patterns,
     # scripts/audit.sh and hooks/pre-commit consume them; the exclusion keeps
-    # future plumbing edits from tripping the scan) and the two git-ignored
+    # future plumbing edits from tripping the scan), the two git-ignored
     # local trees — personal/ (private data) and .tasks/logs/ (run logs that
-    # quote live-machine output). Everything else is scanned, including
-    # shipped docs/, the tracked agent docs, examples and test fixtures.
+    # quote live-machine output) — and sudoers drop-ins, whose syntax carries
+    # "NOPASSWD:" by definition and would otherwise match the passwd pattern.
+    # Everything else is scanned, including shipped docs/, the tracked agent
+    # docs, examples and test fixtures.
     find "$root" \
         -path "$root/.git" -prune -o \
         -path "$root/.superpowers" -prune -o \
@@ -40,6 +42,8 @@ secret_files() {
         ! -path "$root/lib/secrets.sh" \
         ! -path "$root/scripts/audit.sh" \
         ! -path "$root/hooks/pre-commit" \
+        ! -path '*/sudoers/*' \
+        ! -path '*/sudoers.d/*' \
         -print
 }
 
@@ -171,7 +175,9 @@ scan_staged_secrets() {
             . \
             ':(exclude)lib/secrets.sh' \
             ':(exclude)scripts/audit.sh' \
-            ':(exclude)hooks/pre-commit' 2>/dev/null)"; then
+            ':(exclude)hooks/pre-commit' \
+            ':(exclude)*/sudoers/*' \
+            ':(exclude)*/sudoers.d/*' 2>/dev/null)"; then
             printf '%s\n' "$out"
             found=1
         fi

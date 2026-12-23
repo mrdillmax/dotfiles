@@ -214,5 +214,44 @@ else
     pass "unbound-checkconf failure is reported"
 fi
 
+# --- HDD power drop-ins -----------------------------------------------------
+# Helper, config, sudoers drop-in and udev rule ship through the map with
+# their modes, and follow the hdd component filter like every other area.
+hdd_rows=(
+    "/usr/local/sbin/dotfiles-hdd-power	0755"
+    "/etc/dotfiles/hdd-power.conf	0644"
+    "/etc/sudoers.d/90-dotfiles-hdd-power	0440"
+    "/etc/udev/rules.d/69-hdparm-dotfiles.rules	0644"
+)
+missing=0
+for row in "${hdd_rows[@]}"; do
+    grep -qF "	${row%	*}	${row##*	}" <<<"$nvidia_map" || {
+        fail "map misses $row"
+        missing=1
+    }
+done
+((missing == 0)) && pass "map installs the HDD power helper, config, sudoers and udev rule with modes"
+
+hdd_map="$(GPU_PROFILE=nvidia DOTFILES_DIR="$ROOT" DRY_RUN=1 bash -c '
+    SYSTEM_COMPONENTS=(hdd)
+    source "$DOTFILES_DIR/lib/system.sh"
+    system_file_map
+' 2>&1)"
+dns_map="$(GPU_PROFILE=nvidia DOTFILES_DIR="$ROOT" DRY_RUN=1 bash -c '
+    SYSTEM_COMPONENTS=(dns)
+    source "$DOTFILES_DIR/lib/system.sh"
+    system_file_map
+' 2>&1)"
+filtered=1
+for row in "${hdd_rows[@]}"; do
+    grep -qF "	${row%	*}	${row##*	}" <<<"$hdd_map" || filtered=0
+    grep -qF "	${row%	*}	${row##*	}" <<<"$dns_map" && filtered=0
+done
+if (( filtered )); then
+    pass "HDD power files follow the hdd component filter"
+else
+    fail "hdd component filter check"
+fi
+
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))
