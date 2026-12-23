@@ -74,11 +74,11 @@ Stamp format: `[version | date | source]`, see `INDEX.md`.
 - Repo signal numbers: `8` = `custom/dunst` (the `on-click` toggles dunst
   with `dunstctl set-paused toggle`, then `pkill -RTMIN+8 waybar`),
   `9` = `custom/update` (`waybar-update.sh --refresh`, run daily by
-  `waybar-update-refresh.timer` or in the background on a stale cache,
-  recounts pacman + AUR + dotfiles into a cache and pings
-  `pkill -RTMIN+9 waybar`; `--click` opens one kitty that pulls the repo,
-  updates the system and recounts). `[repo config.jsonc;
-  modules/waybar/.local/bin/waybar-update.sh]`
+  `waybar-update-refresh.timer` or in the background once the cache is older
+  than the 6h refresh interval, recounts pacman + AUR + dotfiles into a cache
+  and pings `pkill -RTMIN+9 waybar`; `--click` opens one kitty that pulls the
+  repo, updates the system, recounts and waits for a key before closing).
+  `[repo config.jsonc; modules/waybar/.local/bin/waybar-update.sh]`
 
 ## Config file layout (this repo)
 

@@ -2,19 +2,18 @@
 # Unified update indicator: pacman repos + AUR + dotfiles commits behind.
 #
 # The daily timer (waybar-update-refresh.timer, this module) runs --refresh:
-# it syncs the pacman DBs when sudo allows, recounts every source, writes the
-# cache and pings waybar. The default read below only reads that cache, so
-# waybar starts instantly; --click opens one terminal that pulls the repo and
-# updates the system.
+# it recounts every source, writes the cache and pings waybar. The default
+# read below only reads that cache, so waybar starts instantly; --click opens
+# one terminal that pulls the repo and updates the system.
 #
 # Usage: waybar-update.sh [--refresh|--click]
 set -uo pipefail
 
 CHECK="${DOTFILES_UPDATE_CHECK:-}"
 CACHE="${UPDATE_SUMMARY_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/update-summary}"
-# A cache older than a day means the daily timer is not running; the read
-# then refreshes in the background so the indicator stays honest.
-CACHE_MAX_AGE="${UPDATE_CACHE_MAX_AGE:-93600}"
+# A cache older than the Waybar refresh interval means the timer missed it;
+# the read then refreshes in the background so the indicator stays honest.
+CACHE_MAX_AGE="${UPDATE_CACHE_MAX_AGE:-21600}"
 
 SELF="${BASH_SOURCE[0]}"
 SELF_REAL="$(readlink -f -- "$SELF" 2>/dev/null || true)"
@@ -48,10 +47,8 @@ fi
 AUR_GPG_FLAGS=(--gpgflags "--keyserver hkps://keyserver.ubuntu.com --keyserver hkps://pgp.surf.nl")
 
 do_refresh() {
-    # Sync the pacman DBs. -n keeps it silent when sudo wants a password (a
-    # user service cannot type one): without it the repo count uses the DBs
-    # of the last successful sync, which may be stale.
-    sudo -n pacman -Sy >/dev/null 2>&1 || true
+    # No sudo here: counting needs no privileges and a user service cannot
+    # type a password; the repo count follows the last synced pacman DB.
 
     local repo=0 aur=0 dotfiles=0 json behind tmp
     repo="$(pacman -Qu 2>/dev/null | wc -l)"
@@ -95,7 +92,11 @@ do_click() {
         cmd+="sudo pacman -Syu"
     fi
     cmd+="; $(printf '%q' "$SELF") --refresh"
-    exec kitty --class dotfiles-control-center --hold -e bash -lc "$cmd"
+    # --hold would drop back to the user shell, where an interactive fish
+    # covers the output with fastfetch. Hold the window on the update output
+    # until a key closes it, as dotfiles-control-center's run_terminal does.
+    cmd+="; rc=\$?; printf '\\n[exit %s] Press any key to close.' \"\$rc\"; read -rsn1"
+    exec kitty --class dotfiles-control-center -e bash -lc "$cmd"
 }
 
 do_read() {

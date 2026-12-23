@@ -143,10 +143,9 @@ if grep -q '^pacman=2$' <<<"$cache" && grep -q '^aur=1$' <<<"$cache" &&
 else
     fail "background cache: $cache"
 fi
-if grep -q -- '-n pacman -Sy' "$SUDO_LOG" 2>/dev/null &&
-    grep -q -- '-Qu' "$PACMAN_LOG" 2>/dev/null &&
+if [[ ! -e $SUDO_LOG ]] && grep -q -- '-Qu' "$PACMAN_LOG" 2>/dev/null &&
     grep -q -- '-Qua' "$YAY_LOG" 2>/dev/null; then
-    pass "the recount syncs the DBs and counts repos and AUR"
+    pass "the recount counts repos and AUR without sudo"
 else
     fail "recount calls: $(cat "$SUDO_LOG" "$PACMAN_LOG" "$YAY_LOG" 2>/dev/null)"
 fi
@@ -154,6 +153,26 @@ if grep -q -- 'RTMIN+9' "$PKILL_LOG" 2>/dev/null; then
     pass "the refresh pings waybar"
 else
     fail "no waybar ping: $(cat "$PKILL_LOG" 2>/dev/null)"
+fi
+
+# A cache older than the 6h self-heal threshold recounts in the background
+# even when the counts are zero: the badge must not freeze on stale data.
+printf 'fetched=%s\npacman=0\naur=0\ndotfiles=0\n' "$(( $(date +%s) - 90000 ))" >"$UPDATE_SUMMARY_CACHE"
+clear_logs
+out="$(run_script)"
+if [[ $out == '{"text": ""}' ]]; then
+    pass "a stale cache with zero counts still hides the module"
+else
+    fail "stale-cache output: $out"
+fi
+for _ in {1..100}; do
+    [[ -s $PKILL_LOG ]] && break
+    sleep 0.05
+done
+if grep -q -- 'RTMIN+9' "$PKILL_LOG" 2>/dev/null; then
+    pass "a 25h-old cache triggers a background recount"
+else
+    fail "stale cache did not recount: $(cat "$PKILL_LOG" 2>/dev/null)"
 fi
 
 # refresh -------------------------------------------------------------
@@ -176,10 +195,10 @@ if grep -q '^pacman=2$' <<<"$cache" && grep -q '^aur=1$' <<<"$cache" &&
 else
     fail "refresh cache: $cache"
 fi
-if grep -q -- '-n pacman -Sy' "$SUDO_LOG" 2>/dev/null; then
-    pass "the refresh tries a silent sudo sync first"
+if [[ ! -e $SUDO_LOG ]]; then
+    pass "the refresh never calls sudo"
 else
-    fail "no silent sudo sync: $(cat "$SUDO_LOG" 2>/dev/null)"
+    fail "refresh called sudo: $(cat "$SUDO_LOG")"
 fi
 
 # Without an AUR helper there is nothing to count.
@@ -201,12 +220,13 @@ run_script --click >/dev/null 2>&1
 klog="$(cat "$KITTY_LOG" 2>/dev/null)"
 quoted_root="$(printf '%q' "$ROOT")"
 if grep -qF -- '--class dotfiles-control-center' <<<"$klog" &&
-    grep -qF -- '--hold' <<<"$klog" &&
+    [[ $klog != *--hold* ]] &&
+    grep -qF -- 'read -rsn1' <<<"$klog" &&
     grep -qF -- "git -C $quoted_root pull --ff-only" <<<"$klog" &&
     grep -qF -- 'hkps://keyserver.ubuntu.com' <<<"$klog" &&
     grep -qF -- '-Syu' <<<"$klog" &&
     grep -qF -- '--refresh' <<<"$klog"; then
-    pass "the click opens one held terminal that pulls the repo, updates with yay and recounts"
+    pass "the click opens one terminal that pulls the repo, updates with yay, recounts and waits for a key"
 else
     fail "click command: $klog"
 fi
