@@ -180,8 +180,10 @@ lives in `.tasks/`.
   alignment): ask the user to invoke the user-only skills in order —
   `@grill-with-docs`, `@to-spec`, `@to-tickets`; the agent never invokes
   them itself (`disable-model-invocation: true`), so naming them and
-  waiting is the mechanism. Spec and tickets land as `.tasks/` files
-  (docs/agents/issue-tracker.md), not `.scratch/`. Skip for one-line fixes.
+  waiting is the mechanism. Where artifacts land: resolved terms into
+  `GLOSSARY.md`, approved decisions (the spec's "why") into an ADR under
+  `docs/adr/` (docs/agents/domain.md), tickets into `.tasks/todo/`
+  (docs/agents/issue-tracker.md). Skip for one-line fixes.
 - **Reading rule**: read the active task file; inspect `unverified/` and
   `done/` with `grep -n` or `tail`. Inside a subtask, read edited files
   whole, use `grep` only to locate targets, and skip unrelated files.
@@ -264,6 +266,18 @@ If blocked on user-only information, block the task instead of waiting in chat:
    work or note it in `notes:`).
 
 ## Agent skills
+
+### Issue tracker
+
+Local markdown: tasks and tickets under `.tasks/<status>/NNN-slug.md`.
+See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` (terms) plus `docs/adr/` (approved
+decisions) at the repo root. See `docs/agents/domain.md`.
+
+### Task-type mapping
 
 - Interview: `grilling`.
 - Coding discipline: `karpathy-guidelines`.
