@@ -89,8 +89,11 @@ round trip.
 ## Sandbox
 
 Inside `ai-box`, only the repo tree is writable; live system paths (`/`,
-`/etc`, `/boot`, the live `$HOME` outside the repo) are readable, services
-and other disks are out of reach, and `/tmp` starts empty. Test rendered
+`/etc`, `/boot`) are readable, but the live `$HOME` outside the repo is
+masked in this environment; services and other disks are out of reach, and
+`/tmp` starts empty. When diagnosis needs live user state (installed configs,
+caches, user services), ask the user to paste the command output instead of
+reading those paths. Test rendered
 configs in a temp `$HOME` with `Hyprland --verify-config` (no GPU needed),
 the stubbed suite, and the compositor/GUI tests described in
 `tests/AGENTS.md`. Never touch the live Wayland session: no probe windows,
@@ -173,6 +176,12 @@ user's request directly.
 Each task runs in a fresh session (`/clear` between tasks); all state
 lives in `.tasks/`.
 
+- **Skill pipeline** (before step 1, for tasks that need design
+  alignment): ask the user to invoke the user-only skills in order —
+  `@grill-with-docs`, `@to-spec`, `@to-tickets`; the agent never invokes
+  them itself (`disable-model-invocation: true`), so naming them and
+  waiting is the mechanism. Spec and tickets land as `.tasks/` files
+  (docs/agents/issue-tracker.md), not `.scratch/`. Skip for one-line fixes.
 - **Reading rule**: read the active task file; inspect `unverified/` and
   `done/` with `grep -n` or `tail`. Inside a subtask, read edited files
   whole, use `grep` only to locate targets, and skip unrelated files.

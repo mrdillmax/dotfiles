@@ -599,6 +599,13 @@ Installed version wins on every item; sources checked 2026-12-17.
   working. The repo's `kitty ... -e bash -lc ...` invocations rely on
   this. `[source simple_cli_definitions.py; changelog 0.9.1; help;
   man kitty(1)]`
+- **`--hold` leaves at the configured shell prompt**: with `-e` one-shot
+  commands the held window shows the user shell (`$SHELL`), here fish, whose
+  interactive autostart (fastfetch via config.fish) covers the command
+  output; callers that must show a finished command therefore append the
+  run_terminal tail (`[exit N] Press any key to close.` + `read -rsn1`)
+  instead of `--hold` alone. `[man kitty(1) --hold; repo
+  dotfiles-control-center run_terminal | 0.51.1 | 2026-12-23]`
 - **`kitty +list-kittens` does not exist**: the `+` entry points are
   `icat, list-fonts, hold, complete, runpy, launch, open, kitten,
   shebang`; the kitten list comes from bare `kitty +kitten`.
