@@ -85,14 +85,23 @@ return function(ctx)
     -- One bind loop for both variants: absolute targets. The plugin names its
     -- workspaces with the same absolute numbers (base index per monitor), the
     -- native variant relies on the monitors.lua rules.
-    local key_idx = 1
+    -- Digits mean their own number: key n (1-9 digits, 10 = "0", 11 =
+    -- "minus", 12 = "equal") is bound only when workspace n exists, and
+    -- focus and move share the loop and the condition, so one key means
+    -- one number for both. Keys without a same-numbered workspace stay
+    -- unbound. Caveat: identical to the old sequential scheme only for
+    -- contiguous layouts starting at 1; a range like 5-12 loses its "1"
+    -- key, and workspaces above 12 get no key at all.
+    local ws_exists = {}
     for _, range in ipairs(mon_ranges) do
         for ws = range.first, range.first + range.count - 1 do
-            if key_idx > #ws_keys then break end
-            local key = ws_keys[key_idx]
-            hl.bind(mainMod .. " + " .. key, hl.dsp.focus({ workspace = ws }), { dont_inhibit = true })
-            hl.bind(mainMod .. " + SHIFT + " .. key, hl.dsp.window.move({ workspace = ws }))
-            key_idx = key_idx + 1
+            ws_exists[ws] = true
+        end
+    end
+    for n = 1, #ws_keys do
+        if ws_exists[n] then
+            hl.bind(mainMod .. " + " .. ws_keys[n], hl.dsp.focus({ workspace = n }), { dont_inhibit = true })
+            hl.bind(mainMod .. " + SHIFT + " .. ws_keys[n], hl.dsp.window.move({ workspace = n }))
         end
     end
 end

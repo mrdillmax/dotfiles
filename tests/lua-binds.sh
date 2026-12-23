@@ -207,17 +207,29 @@ for _, b in ipairs(binds) do print("BIND\t" .. b) end
 LUA
 }
 
-if ws_out="$(ws_harness "A:1:3,B:7:6" 2>&1)"; then
+if ws_out="$(ws_harness "A:1:3,B:7:5" 2>&1)"; then
     if [[ $ws_out == *SMW_SETUP* ]]; then
         fail "gapped layout still configures the plugin"
     else
         pass "gapped layout leaves the plugin alone"
     fi
-    if [[ $ws_out == *"BIND	SUPER + 4 7"* ]]; then
-        pass "gapped layout binds absolute targets"
+    if [[ $ws_out == *"BIND	SUPER + 7 7"* ]]; then
+        pass "gapped layout binds digit keys to their own workspace"
     else
-        fail "gapped layout bind targets: $ws_out"
+        fail "gapped layout focus binds: $ws_out"
     fi
+    if [[ $ws_out == *"BIND	SUPER + 0 10"* ]]; then
+        pass "key 0 binds workspace 10"
+    else
+        fail "key 0 bind missing: $ws_out"
+    fi
+    for k in 4 5 6 equal; do
+        if [[ $ws_out == *"BIND	SUPER + $k "* || $ws_out == *"BIND	SUPER + SHIFT + $k "* ]]; then
+            fail "gapped layout binds unmatched key $k"
+        else
+            pass "gapped layout leaves key $k unbound"
+        fi
+    done
 else
     fail "workspaces.lua gapped harness: $ws_out"
 fi
@@ -232,6 +244,11 @@ if ws_out="$(ws_harness "A:1:3,B:4:3" 2>&1)"; then
         pass "contiguous layout binds digits to their own workspace"
     else
         fail "contiguous layout bind targets: $ws_out"
+    fi
+    if [[ $ws_out == *"BIND	SUPER + 7 "* ]]; then
+        fail "contiguous layout binds unmatched key 7"
+    else
+        pass "contiguous layout leaves key 7 unbound"
     fi
 else
     fail "workspaces.lua contiguous harness: $ws_out"
