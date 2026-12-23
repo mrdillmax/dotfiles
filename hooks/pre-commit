@@ -7,7 +7,7 @@
 #   * shellcheck errors in staged shell scripts (*.sh or a shell shebang)
 #   * staged text files without a final newline (the tests/style.sh rule)
 #   * generated matugen output (templates are the source of truth)
-#   * task-file layout violations in personal/ (scripts/check-task-files.sh)
+#   * task-file layout violations in .tasks/ (scripts/check-task-files.sh)
 #
 # Warns (asks for confirmation):
 #   * hardcoded /home/<user> paths
@@ -72,14 +72,14 @@ if ! scan_staged_secrets "$REPO_ROOT"; then
 fi
 
 # ----------------------------------------------------------- task files ----
-# personal/ is git-ignored, so task files never ride a commit; the layout
-# check scans the working tree on every commit instead, catching a duplicate
-# id or a broken meta block before the next session inherits it. A repository
-# without the checker skips the check.
+# .tasks/ holds the tracked task files, so they ride a commit like any other
+# file; the layout check scans the working tree on every commit as well,
+# catching a duplicate id or a broken meta block before the next session
+# inherits it. A repository without the checker skips the check.
 if [[ -x $REPO_ROOT/scripts/check-task-files.sh ]]; then
     if ! task_layout="$("$REPO_ROOT/scripts/check-task-files.sh" 2>&1)"; then
         printf '%s\n' "$task_layout"
-        block "task files violate the personal/ layout (scripts/check-task-files.sh)"
+        block "task files violate the .tasks/ layout (scripts/check-task-files.sh)"
     fi
 fi
 
@@ -139,12 +139,13 @@ fi
 # ------------------------------------------------- machine-specific WARN ----
 # Test fixtures intentionally contain synthetic examples, so skip them.
 # The lookbehinds keep repository-relative paths — modules/hypr/home/...,
-# glob modules/*/home/... and placeholder <name>/home/... — from being
-# treated as absolute user home directories. The second lookbehind exempts
+# glob modules/*/home/..., brace-expanded modules/{a,b}/home/... and
+# placeholder <name>/home/... — from being treated as absolute user home
+# directories. The second lookbehind exempts
 # only `<word>` placeholders; a bare `>` before /home/ (a redirect into the
 # user's home directory) must stay flagged, so `<>` stay out of the first
 # class.
-warn_re='(?<![A-Za-z0-9._/*-])(?<![a-z]>)/home/[A-Za-z0-9._-]+/|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
+warn_re='(?<![A-Za-z0-9._/*{}-])(?<![a-z]>)/home/[A-Za-z0-9._-]+/|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
 warnings=()
 
 while IFS= read -r hit; do

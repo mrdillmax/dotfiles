@@ -25,8 +25,9 @@ cp "$ROOT/lib/common.sh" "$ROOT/lib/diag.sh" "$ROOT/lib/kernel.sh" "$ROOT/lib/se
 : >"$repo/README.uk.md"
 
 # Exempt fixtures: a monitor name in any of them must not fail the check.
-# The tool-docs line is the regression: git-ignored agent docs used to trip
-# the check (docs/agents/ is local tooling that never ships).
+# The tool-docs line is the regression: audit filters docs/ by full path, so
+# the tracked agent-docs subtree is exempt too and a monitor name quoted
+# there must not fail the check.
 mkdir -p "$repo/docs/agents/tool-docs" "$repo/hosts/laptop"
 # shellcheck disable=SC2016 # the backticks are fixture content, kept literal
 printf '| `monitor` | open on monitor (`"1"`, `"DP-1"`) |\n' \

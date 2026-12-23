@@ -26,15 +26,15 @@ secret_files() {
 
     # Excluded: scanner infrastructure (lib/secrets.sh defines the patterns,
     # scripts/audit.sh and hooks/pre-commit consume them; the exclusion keeps
-    # future plumbing edits from tripping the scan) and docs/agents/, the
-    # git-ignored agent tooling that never ships — its config references
-    # quote password-like defaults. Everything else is scanned, including
-    # shipped docs/, examples and test fixtures.
+    # future plumbing edits from tripping the scan) and the two git-ignored
+    # local trees — personal/ (private data) and .tasks/logs/ (run logs that
+    # quote live-machine output). Everything else is scanned, including
+    # shipped docs/, the tracked agent docs, examples and test fixtures.
     find "$root" \
         -path "$root/.git" -prune -o \
         -path "$root/.superpowers" -prune -o \
         -path "$root/personal" -prune -o \
-        -path "$root/docs/agents" -prune -o \
+        -path "$root/.tasks/logs" -prune -o \
         -type f \
         ! -name 'LICENSE*' \
         ! -path "$root/lib/secrets.sh" \

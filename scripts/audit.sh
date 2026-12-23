@@ -71,9 +71,9 @@ fi
 
 # Task file layout: NNN-slug.md names, "# <title>" headings, unique ids.
 if "$DOTFILES_DIR/scripts/check-task-files.sh" >/dev/null 2>&1; then
-    pass "task files follow the personal/ layout"
+    pass "task files follow the .tasks/ layout"
 else
-    fail "task files break the personal/ layout"
+    fail "task files break the .tasks/ layout"
 fi
 
 section "Secrets"
@@ -121,7 +121,8 @@ fi
 
 section "Monitor portability"
 
-# The host preset (monitors.conf.sh), documentation (READMEs, docs/) and
+# The host preset (monitors.conf.sh), documentation (READMEs, docs/), the task
+# notes (.tasks/: historical records of what was done on which machine) and
 # lines that only start with a comment marker (#, --, *) cannot break
 # portability; the pass message below covers the preset and the docs.
 # docs/ is filtered by full path rather than --exclude-dir, which would
@@ -132,6 +133,7 @@ monitor_hits="$(grep -rnE 'HDMI-A-[0-9]|DP-[0-9]|eDP-[0-9]|HEADLESS-[0-9]' \
     --exclude-dir=.git \
     --exclude-dir=.superpowers \
     --exclude-dir=personal \
+    --exclude-dir=.tasks \
     --exclude-dir=tests \
     --exclude=monitors.conf.sh \
     --exclude=README.md \
@@ -154,14 +156,16 @@ section "Hardcoded paths"
 
 # The lookbehind mirrors hooks/pre-commit's warn_re (task 122; the copies
 # must stay in sync): repo-relative glob/placeholder paths
-# (modules/*/home/, <name>/home/) stay exempt while a redirect into a user
-# home directory stays flagged. The hook skips itself in its own scan; skip
+# (modules/*/home/, modules/{a,b}/home/, <name>/home/) stay exempt while a
+# redirect into a user home directory stays flagged. The hook skips itself in
+# its own scan; skip
 # it here too — its comments document the regex with example paths.
-home_hits="$(grep -rnP '(?<![A-Za-z0-9._/*-])(?<![a-z]>)/home/[A-Za-z0-9._-]+/' \
+home_hits="$(grep -rnP '(?<![A-Za-z0-9._/*{}-])(?<![a-z]>)/home/[A-Za-z0-9._-]+/' \
     "$DOTFILES_DIR" \
     --exclude-dir=.git \
     --exclude-dir=.superpowers \
     --exclude-dir=personal \
+    --exclude-dir=.tasks \
     --exclude-dir=tests \
     --exclude='*.md' \
     --exclude=.gitignore \

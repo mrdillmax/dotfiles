@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Move a task file between the personal/ status folders (docs/agents/task-files.md).
+# Move a task file between the .tasks/ status folders (docs/agents/task-files.md).
 # Status is the folder; the file name (NNN-slug.md) never changes.
 #
 # Usage:
@@ -17,7 +17,7 @@
 # Refuses (exit 1, changes nothing) when the title matches no file or more
 # than one.
 #
-# --root points at a directory holding personal/; it exists for the test
+# --root points at a directory holding .tasks/; it exists for the test
 # suite. Metadata rules: unverified needs --check, done needs --summary,
 # both need --commit and --files; --notes is valid everywhere except done.
 # --files takes one quoted, space-separated list: --files "a.sh b.sh".
@@ -26,7 +26,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PERSONAL="$ROOT/personal"
+TASKS="$ROOT/.tasks"
 
 STATUSES=(todo doing unverified blocked "done")
 META_KEYS='date|commit|files|check|done|notes'
@@ -74,7 +74,7 @@ while (($# > 0)); do
         --check)   check="${2:?}"; shift 2 ;;
         --summary) summary="${2:?}"; shift 2 ;;
         --notes)   notes="${2:?}"; shift 2 ;;
-        --root)    PERSONAL="${2:?}/personal"; shift 2 ;;
+        --root)    TASKS="${2:?}/.tasks"; shift 2 ;;
         *) die "unknown option: $1" ;;
     esac
 done
@@ -99,7 +99,7 @@ case "$target" in
 esac
 
 for status in "${STATUSES[@]}"; do
-    [[ -d $PERSONAL/$status ]] || die "$PERSONAL/$status not found"
+    [[ -d $TASKS/$status ]] || die "$TASKS/$status not found"
 done
 
 # --- locate the file: line 1 is exactly "# <title>", in every folder. A body
@@ -108,7 +108,7 @@ done
 heading="# $title"
 matches=()
 for status in "${STATUSES[@]}"; do
-    for f in "$PERSONAL/$status"/*.md; do
+    for f in "$TASKS/$status"/*.md; do
         [[ -e $f ]] || continue
         if [[ $(head -n1 "$f") == "$heading" ]]; then
             matches+=("$f")
@@ -119,7 +119,7 @@ done
     || die "title \"$title\" matches ${#matches[@]} files (need exactly 1): ${matches[*]}"
 
 src="${matches[0]}"
-dest="$PERSONAL/$target/$(basename "$src")"
+dest="$TASKS/$target/$(basename "$src")"
 
 # --- update the meta block ---------------------------------------------------
 # The keys to write go into a temp file in the same meta format (a known-key
@@ -252,7 +252,7 @@ awk -v sets="$sets_file" -v mstart="$meta_start" -v keys="$META_KEYS" '
 # task stays in its original folder with its original metadata. A file that
 # was already in the target folder is updated in place, not moved.
 if [[ $src != "$dest" ]]; then
-    mv -- "$src" "$PERSONAL/$target/"
+    mv -- "$src" "$TASKS/$target/"
 fi
 mv -- "$tmp_file" "$dest"
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# task-move.sh: moving task files between the personal/ status folders keeps
+# task-move.sh: moving task files between the .tasks/ status folders keeps
 # the file name, the body and the meta block intact (docs/agents/task-files.md).
 set -uo pipefail
 
@@ -15,22 +15,22 @@ TODAY="$(date +%F)"
 
 setup() {
     TMP="$(mktemp -d)"
-    PERSONAL="$TMP/personal"
-    mkdir -p "$PERSONAL"/{todo,doing,unverified,blocked,done}
-    cat > "$PERSONAL/todo/001-alpha.md" <<'EOF'
+    TASKS="$TMP/.tasks"
+    mkdir -p "$TASKS"/{todo,doing,unverified,blocked,done}
+    cat > "$TASKS/todo/001-alpha.md" <<'EOF'
 # Task Alpha
 One-sentence description.
 
 - [ ] sub one
 - [ ] sub two
 EOF
-    cat > "$PERSONAL/doing/002-beta.md" <<'EOF'
+    cat > "$TASKS/doing/002-beta.md" <<'EOF'
 # Task Beta
 Body with a standalone rule:
 ---
 More body after the rule.
 EOF
-    cat > "$PERSONAL/unverified/003-gamma.md" <<'EOF'
+    cat > "$TASKS/unverified/003-gamma.md" <<'EOF'
 # Task Gamma
 
 ---
@@ -57,24 +57,24 @@ else
     fail "unverified move exited non-zero"
 fi
 
-if [[ -f "$PERSONAL/unverified/001-alpha.md" ]] \
-    && [[ ! -e "$PERSONAL/todo/001-alpha.md" ]]; then
+if [[ -f "$TASKS/unverified/001-alpha.md" ]] \
+    && [[ ! -e "$TASKS/todo/001-alpha.md" ]]; then
     pass "file moved from todo/ to unverified/ with its name"
 else
     fail "file not moved (name or folder wrong)"
 fi
 
-if grep -q '^- \[ \] sub one$' "$PERSONAL/unverified/001-alpha.md"; then
+if grep -q '^- \[ \] sub one$' "$TASKS/unverified/001-alpha.md"; then
     pass "body is preserved"
 else
     fail "body was lost"
 fi
 
 # shellcheck disable=SC2016
-if grep -q "^date: $TODAY$" "$PERSONAL/unverified/001-alpha.md" \
-    && grep -q '^commit: `deadbee`$' "$PERSONAL/unverified/001-alpha.md" \
-    && grep -q '^files: `a.sh, b.sh`$' "$PERSONAL/unverified/001-alpha.md" \
-    && grep -q '^check: run both$' "$PERSONAL/unverified/001-alpha.md"; then
+if grep -q "^date: $TODAY$" "$TASKS/unverified/001-alpha.md" \
+    && grep -q '^commit: `deadbee`$' "$TASKS/unverified/001-alpha.md" \
+    && grep -q '^files: `a.sh, b.sh`$' "$TASKS/unverified/001-alpha.md" \
+    && grep -q '^check: run both$' "$TASKS/unverified/001-alpha.md"; then
     pass "created meta block has the documented keys"
 else
     fail "created meta block does not match docs/agents/task-files.md"
@@ -90,8 +90,8 @@ else
     fail "done move exited non-zero"
 fi
 
-gamma="$PERSONAL/done/003-gamma.md"
-if [[ -f $gamma ]] && [[ ! -e "$PERSONAL/unverified/003-gamma.md" ]]; then
+gamma="$TASKS/done/003-gamma.md"
+if [[ -f $gamma ]] && [[ ! -e "$TASKS/unverified/003-gamma.md" ]]; then
     pass "file moved from unverified/ to done/"
 else
     fail "file not moved (done)"
@@ -134,7 +134,7 @@ else
     fail "move of a file with a body rule exited non-zero"
 fi
 
-beta="$PERSONAL/unverified/002-beta.md"
+beta="$TASKS/unverified/002-beta.md"
 # shellcheck disable=SC2016
 if grep -q '^More body after the rule.$' "$beta" \
     && grep -q '^commit: `cafe111`$' "$beta"; then
@@ -151,7 +151,7 @@ if move blocked --title "No Such Task" >/dev/null 2>&1; then
 else
     pass "move with an unknown title is refused"
 fi
-if [[ -f "$PERSONAL/todo/001-alpha.md" ]] && [[ -z $(ls "$PERSONAL/blocked") ]]; then
+if [[ -f "$TASKS/todo/001-alpha.md" ]] && [[ -z $(ls "$TASKS/blocked") ]]; then
     pass "unknown-title refusal changes nothing"
 else
     fail "unknown-title refusal modified files"
@@ -160,13 +160,13 @@ teardown
 
 # --- refuses: ambiguous title --------------------------------------------------
 setup
-cp "$PERSONAL/todo/001-alpha.md" "$PERSONAL/todo/099-alpha-dupe.md"
+cp "$TASKS/todo/001-alpha.md" "$TASKS/todo/099-alpha-dupe.md"
 if move blocked --title "Task Alpha" >/dev/null 2>&1; then
     fail "move with two matching files exited 0"
 else
     pass "move with two matching files is refused"
 fi
-if [[ -f "$PERSONAL/todo/001-alpha.md" ]] && [[ -f "$PERSONAL/todo/099-alpha-dupe.md" ]]; then
+if [[ -f "$TASKS/todo/001-alpha.md" ]] && [[ -f "$TASKS/todo/099-alpha-dupe.md" ]]; then
     pass "ambiguous refusal changes nothing"
 else
     fail "ambiguous refusal modified files"
@@ -176,15 +176,15 @@ teardown
 # --- refuses: title already in the target --------------------------------------
 setup
 printf '# Task Gamma\n\n---\ndate: 2020-01-01\n' \
-    > "$PERSONAL/unverified/098-gamma-dupe.md"
+    > "$TASKS/unverified/098-gamma-dupe.md"
 if move unverified --title "Task Gamma" --commit x --files y \
         --check z >/dev/null 2>&1; then
     fail "move onto an existing title exited 0"
 else
     pass "move onto an existing title is refused"
 fi
-if [[ -f "$PERSONAL/unverified/003-gamma.md" ]] \
-    && [[ -f "$PERSONAL/unverified/098-gamma-dupe.md" ]]; then
+if [[ -f "$TASKS/unverified/003-gamma.md" ]] \
+    && [[ -f "$TASKS/unverified/098-gamma-dupe.md" ]]; then
     pass "duplicate refusal changes nothing"
 else
     fail "duplicate refusal modified files"
@@ -199,9 +199,9 @@ if move doing --title "Task Beta" --notes "waiting on the user" \
 else
     fail "in-place meta update exited non-zero"
 fi
-beta="$PERSONAL/doing/002-beta.md"
+beta="$TASKS/doing/002-beta.md"
 if [[ -f $beta ]] \
-    && [[ $(find "$PERSONAL" -name '002-beta.md' | wc -l) -eq 1 ]]; then
+    && [[ $(find "$TASKS" -name '002-beta.md' | wc -l) -eq 1 ]]; then
     pass "in-place update does not move or duplicate the file"
 else
     fail "in-place update moved or duplicated the file"
@@ -217,7 +217,7 @@ teardown
 
 # --- --notes appends to an existing notes value --------------------------------
 setup
-cat > "$PERSONAL/doing/005-delta.md" <<'EOF'
+cat > "$TASKS/doing/005-delta.md" <<'EOF'
 # Task Delta
 Body line.
 
@@ -232,9 +232,9 @@ if move doing --title "Task Delta" --notes "second note" >/dev/null 2>&1; then
 else
     fail "notes append exited non-zero"
 fi
-delta="$PERSONAL/doing/005-delta.md"
+delta="$TASKS/doing/005-delta.md"
 if [[ -f $delta ]] \
-    && [[ $(find "$PERSONAL" -name '005-delta.md' | wc -l) -eq 1 ]]; then
+    && [[ $(find "$TASKS" -name '005-delta.md' | wc -l) -eq 1 ]]; then
     pass "notes append keeps the file in its folder"
 else
     fail "notes append moved or duplicated the file"
@@ -263,7 +263,7 @@ teardown
 # that already carry indentation must not stack into a 4-space continuation
 # (docs/agents/task-files.md).
 setup
-cat > "$PERSONAL/todo/006-indent.md" <<'EOF'
+cat > "$TASKS/todo/006-indent.md" <<'EOF'
 # Task Indent
 Body line.
 EOF
@@ -275,7 +275,7 @@ if move unverified --title "Task Indent" --commit deadbee \
 else
     fail "notes append with pre-indented input exited non-zero"
 fi
-indent="$PERSONAL/unverified/006-indent.md"
+indent="$TASKS/unverified/006-indent.md"
 if grep -qxF 'notes: first leading space' "$indent" \
     && grep -qxF '  two-space line' "$indent" \
     && grep -qxF '  tab line' "$indent"; then
@@ -297,14 +297,14 @@ teardown
 # values are real; the merge must re-emit them as-is.
 setup
 printf '# Task Blank\nBody line.\n\n---\ndate: 2020-01-01\nnotes: first\n  para\n\n  second paragraph\n' \
-    > "$PERSONAL/todo/005-blank.md"
+    > "$TASKS/todo/005-blank.md"
 if move unverified --title "Task Blank" --commit deadbee \
         --files "b.sh" --check "c" --notes "n"; then
     pass "move with a blank line inside notes exits 0"
 else
     fail "move with a blank line inside notes exited non-zero"
 fi
-blank="$PERSONAL/unverified/005-blank.md"
+blank="$TASKS/unverified/005-blank.md"
 if grep -qxF 'Body line.' "$blank" \
     && grep -qxF '  para' "$blank" \
     && grep -qxF '  second paragraph' "$blank"; then
@@ -327,10 +327,11 @@ teardown
 # --- regression from a copy of 115: a long value with paragraph breaks ---------
 # Mirrors the structure of the real task file that triggered the fix: a notes
 # value with two blank-line paragraph breaks and a long indented block after
-# them. The structure is mirrored, the personal text is not copied (personal/
-# is git-ignored and the suite must run on a fresh clone).
+# them. The structure is mirrored, the task text is not copied: the fixture
+# stays synthetic so the suite asserts the meta-block mechanics, not the
+# history recorded in the real .tasks/ files.
 setup
-cat > "$PERSONAL/todo/005-mirror.md" <<'EOF'
+cat > "$TASKS/todo/005-mirror.md" <<'EOF'
 # Task Mirror
 Body line of the mirror fixture.
 
@@ -360,14 +361,14 @@ notes: Split out of another task. The first paragraph spans
     mechanism claims against the source or the live session,
     not against sandbox runs.
 EOF
-cp "$PERSONAL/todo/005-mirror.md" "$TMP/mirror.orig"
+cp "$TASKS/todo/005-mirror.md" "$TMP/mirror.orig"
 if move unverified --title "Task Mirror" --commit beef000 \
         --files "m.sh" --check "run the mirror" --notes "appended note"; then
     pass "move of a value with paragraph breaks exits 0"
 else
     fail "move of a value with paragraph breaks exited non-zero"
 fi
-mirror="$PERSONAL/unverified/005-mirror.md"
+mirror="$TASKS/unverified/005-mirror.md"
 missing=0
 while IFS= read -r line; do
     [[ -z $line || $line == "date: 2020-01-01" ]] && continue
@@ -401,13 +402,13 @@ teardown
 # --- blank lines survive in keys other than notes -------------------------------
 setup
 printf '# Task Epsilon\n\n---\ndate: 2020-01-01\ncheck:\n  1. first item\n\n  2. second item\n' \
-    > "$PERSONAL/unverified/005-epsilon.md"
+    > "$TASKS/unverified/005-epsilon.md"
 if move blocked --title "Task Epsilon"; then
     pass "move that keeps a multi-line check exits 0"
 else
     fail "move that keeps a multi-line check exited non-zero"
 fi
-epsilon="$PERSONAL/blocked/005-epsilon.md"
+epsilon="$TASKS/blocked/005-epsilon.md"
 if grep -qxF '  1. first item' "$epsilon" \
     && grep -qxF '  2. second item' "$epsilon"; then
     pass "a blank line inside a kept value does not drop its continuations"
@@ -418,15 +419,15 @@ teardown
 
 # --- refuses: the same title in the target and another folder -------------------
 setup
-cp "$PERSONAL/unverified/003-gamma.md" "$PERSONAL/todo/097-gamma-copy.md"
+cp "$TASKS/unverified/003-gamma.md" "$TASKS/todo/097-gamma-copy.md"
 if move unverified --title "Task Gamma" --commit x --files y --check z \
         --notes n >/dev/null 2>&1; then
     fail "an ambiguous in-place update exited 0"
 else
     pass "an ambiguous in-place update is refused"
 fi
-if [[ -f "$PERSONAL/unverified/003-gamma.md" ]] \
-    && [[ -f "$PERSONAL/todo/097-gamma-copy.md" ]]; then
+if [[ -f "$TASKS/unverified/003-gamma.md" ]] \
+    && [[ -f "$TASKS/todo/097-gamma-copy.md" ]]; then
     pass "ambiguous in-place update changes nothing"
 else
     fail "ambiguous in-place update modified files"
@@ -436,15 +437,15 @@ teardown
 # --- a heading-like line in the body is not a title match --------------------
 setup
 printf '# Other Task\n\n# Task Alpha\nbody mention\n' \
-    > "$PERSONAL/todo/004-body-heading.md"
+    > "$TASKS/todo/004-body-heading.md"
 if move unverified --title "Task Alpha" --commit deadbee \
         --files a.sh --check c >/dev/null 2>&1; then
     pass "only the line-1 heading matches the title"
 else
     fail "a body line made the title ambiguous"
 fi
-if [[ -f "$PERSONAL/todo/004-body-heading.md" ]] \
-    && [[ ! -e "$PERSONAL/todo/001-alpha.md" ]]; then
+if [[ -f "$TASKS/todo/004-body-heading.md" ]] \
+    && [[ ! -e "$TASKS/todo/001-alpha.md" ]]; then
     pass "the body-heading file stays in todo/"
 else
     fail "the body-heading file was moved"
@@ -453,7 +454,7 @@ teardown
 
 setup
 printf '# Real Title\n\n# Shadow Title\nbody mention\n' \
-    > "$PERSONAL/todo/004-shadow.md"
+    > "$TASKS/todo/004-shadow.md"
 if move blocked --title "Shadow Title" >/dev/null 2>&1; then
     fail "a body-only title was accepted"
 else
@@ -497,7 +498,7 @@ teardown
 setup
 move unverified --title "Task Alpha" --commit deadbee --files a.sh \
     --check c >/dev/null 2>&1
-leftovers="$(find "$PERSONAL" -name '*.tmp')"
+leftovers="$(find "$TASKS" -name '*.tmp')"
 if [[ -z $leftovers ]]; then
     pass "no .tmp files left after a move"
 else

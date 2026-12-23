@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# check-task-files.sh: layout validation of the personal/ task tree
+# check-task-files.sh: layout validation of the .tasks/ task tree
 # (docs/agents/task-files.md) — folders, names, titles, unique ids, meta
 # blocks that stay the last block of their file, and meta key order.
 set -uo pipefail
@@ -14,8 +14,8 @@ fail() { FAIL=$((FAIL + 1)); printf 'FAIL %s\n' "$*"; }
 
 setup() {
     TMP="$(mktemp -d)"
-    PERSONAL="$TMP/personal"
-    mkdir -p "$PERSONAL"/{todo,doing,unverified,blocked,done}
+    TASKS="$TMP/.tasks"
+    mkdir -p "$TASKS"/{todo,doing,unverified,blocked,done}
 }
 
 teardown() { rm -rf "$TMP"; }
@@ -35,20 +35,20 @@ else
 fi
 teardown
 
-# --- missing personal/ is not an error ------------------------------------------
+# --- missing .tasks/ is not an error ------------------------------------------
 setup
-rm -rf "$PERSONAL"
+rm -rf "$TASKS"
 check
 if ((RC == 0)) && [[ $OUT == *"not found"* ]]; then
-    pass "missing personal/ exits 0"
+    pass "missing .tasks/ exits 0"
 else
-    fail "missing personal/ rejected (rc=$RC, out=$OUT)"
+    fail "missing .tasks/ rejected (rc=$RC, out=$OUT)"
 fi
 teardown
 
 # --- missing status folder -------------------------------------------------------
 setup
-rmdir "$PERSONAL/todo"
+rmdir "$TASKS/todo"
 check
 if ((RC == 1)) && [[ $OUT == *"missing folder: todo"* ]]; then
     pass "missing folder fails"
@@ -59,7 +59,7 @@ teardown
 
 # --- bad file name ----------------------------------------------------------------
 setup
-touch "$PERSONAL/todo/001-Bad_Name.md"
+touch "$TASKS/todo/001-Bad_Name.md"
 check
 if ((RC == 1)) && [[ $OUT == *"bad name"* ]]; then
     pass "bad name fails"
@@ -70,7 +70,7 @@ teardown
 
 # --- missing "# <title>" first line ------------------------------------------------
 setup
-printf 'no heading here\n' > "$PERSONAL/todo/001-alpha.md"
+printf 'no heading here\n' > "$TASKS/todo/001-alpha.md"
 check
 if ((RC == 1)) && [[ $OUT == *'missing "# <title>"'* ]]; then
     pass "missing title fails"
@@ -81,7 +81,7 @@ teardown
 
 # --- duplicate ids ------------------------------------------------------------------
 setup
-touch "$PERSONAL/todo/001-alpha.md" "$PERSONAL/doing/001-beta.md"
+touch "$TASKS/todo/001-alpha.md" "$TASKS/doing/001-beta.md"
 check
 if ((RC == 1)) && [[ $OUT == *"duplicate ids"* ]]; then
     pass "duplicate ids fail"
@@ -92,7 +92,7 @@ teardown
 
 # --- valid meta block with an indented list ---------------------------------------
 setup
-cat > "$PERSONAL/unverified/001-alpha.md" <<'EOF'
+cat > "$TASKS/unverified/001-alpha.md" <<'EOF'
 # Task Alpha
 One-sentence description.
 
@@ -117,7 +117,7 @@ teardown
 # task-move.sh keeps blank lines inside a value as-is (task 124); the
 # validator must accept the same shape, so the two readers agree.
 setup
-cat > "$PERSONAL/unverified/006-zeta.md" <<'EOF'
+cat > "$TASKS/unverified/006-zeta.md" <<'EOF'
 # Task Zeta
 Body.
 
@@ -137,7 +137,7 @@ teardown
 
 # --- meta keys out of the canonical order ------------------------------------------
 setup
-cat > "$PERSONAL/doing/005-epsilon.md" <<'EOF'
+cat > "$TASKS/doing/005-epsilon.md" <<'EOF'
 # Task Epsilon
 Body.
 
@@ -155,14 +155,14 @@ teardown
 
 # --- text appended after a meta block (the run-tasks.sh failure mode) --------------
 setup
-cat > "$PERSONAL/doing/002-beta.md" <<'EOF'
+cat > "$TASKS/doing/002-beta.md" <<'EOF'
 # Task Beta
 Body.
 
 ---
 date: 2026-01-01
 
-Failed: rc=1, see personal/logs/002-beta.log
+Failed: rc=1, see .tasks/logs/002-beta.log
 EOF
 check
 if ((RC == 1)) && [[ $OUT == *"meta block has text after it"* ]]; then
@@ -174,7 +174,7 @@ teardown
 
 # --- two meta blocks ----------------------------------------------------------------
 setup
-cat > "$PERSONAL/blocked/003-gamma.md" <<'EOF'
+cat > "$TASKS/blocked/003-gamma.md" <<'EOF'
 # Task Gamma
 Body.
 
@@ -198,7 +198,7 @@ teardown
 
 # --- a "---" body rule is not a meta block, even with a near-miss key line ------
 setup
-cat > "$PERSONAL/doing/004-delta.md" <<'EOF'
+cat > "$TASKS/doing/004-delta.md" <<'EOF'
 # Task Delta
 Body with a standalone rule:
 

@@ -1,0 +1,42 @@
+# External dotfiles: analyze Omarchy
+
+Analyze Omarchy (https://github.com/omacom/omarchy) as part of the
+external-dotfiles chain (080 -> this -> 099). Research only; no repo
+changes. DHH's "beautiful, fun & agentic" Linux distribution — the
+most-starred setup in the ecosystem (48.8k) and the reference for
+installer/update/removal as product surface; Omarchy 4.0 reportedly runs one
+Quickshell process in place of waybar/walker/mako/hyprlock (079, TG dump —
+verify against the repo).
+
+- [x] Shallow-clone into /tmp/opencode; read the README, the `manual/` docs
+      and the installer/update scripts first; treat every repo script as
+      read-only input and run nothing (safe-borrowing checklist:
+      personal/rice-research-insights.md sections C-D)
+- [x] Map the stack: compositor config language and pinned version, bar,
+      launcher, notifications, theming pipeline, installer/update/removal
+      approach, package management
+- [x] Extract ideas worth integrating into this repo (Arch + stow +
+      Hyprland Lua + matugen + waybar/rofi/dunst + control-center):
+      control-center/menu features, keybinds, installer behavior, package
+      replacements, tool swaps, theming, scripts — small changes count; per
+      idea: what it does + rough scope
+- [x] Check each idea against the current repo (grep modules/, lib/,
+      packages/catalog.tsv): already have / worth adopting / not a fit
+      (with reason)
+- [x] Skim aorumbayev/awesome-omarchy (770★, CC0) as an ecosystem input
+- [x] Write the findings to personal/external-dotfiles/omarchy.md; record
+      dead ends and too-large material there too
+
+---
+date: 2026-12-20
+commit: `none`
+files: `none`
+check: Read personal/external-dotfiles/omarchy.md; spot-check a few cited Omarchy paths against a fresh clone (git clone --depth 1 https://github.com/omacom/omarchy — the /tmp/opencode/omarchy clone is ephemeral); confirm the 'already have' verdicts still match modules/, lib/, packages/catalog.tsv.
+notes: depends on 080 (inventory personal/external-dotfiles-inventory.md);
+  chain 080 -> 086-098 -> 099; findings feed 099; read
+  personal/rice-research-insights.md section E first so confirmed items are
+  not re-proposed.
+  Cloned /tmp/opencode/omarchy (4.0.0.alpha, MIT, 109M). 079 claim VERIFIED: one Quickshell process (shell/shell.qml, docs/omarchy-shell.md) hosts bar/dock/lock/notifications/clipboard/menu/emoji/osd/background/agents/plugins — replaces waybar/walker/mako/hyprlock. Hyprland config is Lua (config/hypr/hyprland.lua dofiles /usr/share/omarchy/default/hypr/bootstrap.lua, user overrides required after distro defaults); hyprland NOT version-pinned in install/*.packages (rolling Arch). 745 flat bin/omarchy-* commands, bin/omarchy router maps filename=route, no registry (docs/cli-router.md). Theming: themes/<n>/colors.toml + default/themed/*.tpl staged render, two-phase retint (visible_theme_commands vs other_theme_commands) + theme-set hooks + flock (docs/theming.md). Menu = data-driven JSONC + user extension overlay, hot-reload (docs/menu.md). Notifications = Quickshell NotificationServer freedesktop daemon, deck UI, dedup/grouping (docs/notifications.md). Install = two Arch packages (omarchy, omarchy-settings; PKGBUILDs in separate omarchy-pkgs), /etc/skel seed + 'omarchy finalize user' (docs/file-layout.md). Update = blessed 'omarchy update' + pacman guard + per-user migrations (docs/update-process.md). Subagent digest 1 (install/update/removal/packages) running; then digest 2 (shell + desktop manual).
+  Digest-1 (install/update/remove/packages, subagent ses_d6ee2343): INSTALL — no top-level all.sh; external ISO builder sources install/ leaf scripts via run_logged (shebang-less); deferred pkg+service queues (install/helpers/flush-packages.sh) keep image builds offline; per-platform pacman.conf/mirrorlist channels (install/helpers/pacman.sh); root leaves: snapper retention, ufw+ufw-docker, lockscreen-pam, enable-services (enable-only); provisioning: owner wizard + journaled LUKS re-key + OEM/EULA; install/user/first-run/ defers session-dependent steps to first login. UPDATE — bin/omarchy-update re-execs under script(1) tee-ing /tmp/omarchy-update.log; fixed pipeline: cache prune → snapper snapshot → keyring → system pkgs → migrate → orphans → log-analysis → post-update hook → mise → AUR → boot verify; pacman transactions inside systemd-run PID1 scope (omarchy-update-pacman); pacman hook guard refuses direct 'pacman -Syu' unless OMARCHY_ALLOW_DIRECT_PACMAN=1; per-user migration markers ~/.local/state/omarchy/migrations/<file>. REMOVE — 37 omarchy-remove-* commands; each calls lifecycle-dispatch pre-remove before package removal; remove-preinstalls = gum-confirmed + state marker. PACKAGES — ~190 base packages pacstrapped; AUR = yay only (no paru/makepkg wrappers); omarchy-pkg-add queueing via OMARCHY_PKG_DEFER. HARDWARE — 107 run_logged leaves in install/hardware/, each self-gating on omarchy-hw-* detectors (PCI IDs). ROUTER — bin/omarchy is 1548 lines, registry-less; no doctor/health; closest: omarchy-rollcall (read-only JSON hardware health), omarchy-debug. TESTING — ./test/cli (router + metadata lint + theme rendering vs stubs), test/shell.d TAP tests runnable in Node/no-compositor, acceptance drives live desktop in disposable VM over SSH, CI shards ./test/all on 4 real-install VMs.
+  Digest-2 (shell/manual/defaults, subagent ses_d6edb643): SHELL — first-party plugins: bar, dock, lock, polkit, osd, notifications, clipboard, emojis, menu, image-picker, reminders, local-models, agents, dev-gallery; panels (audio, bluetooth, clock, weather, network, power, tailscale, camera, fingerprint, disk-speedtest, recoverykey); services (battery, idle, media, nightlight, system-update). Lock is NOT hyprlock: Quickshell WlSessionLock + PAM services, keepLoaded. OSD = Quickshell layer panel (replaces swayosd). Idle service replaces hypridle: screensaver 150s (/usr/lib/omarchy-screensaver) → lock 300s. Notification daemon = the shell (NotificationServer claims org.freedesktop.Notifications): card deck, inline buttons, DND that retains+restores, history store. Video wallpapers = external 'owe' package (owed.service); shell draws stills only (division of labor vs awww). Clipboard: 2x wl-paste --watch (text+image) → JSONL history; unified Super+C/V/X/A incl. terminals. MANUAL — omasnap scrolling capture + annotation/redactions + tesseract OCR→clipboard; dictation backends Superwhisper/Voxtype/Hex; toggles = flag files in ~/.local/state/omarchy/toggles/ NAMED FOR THE OFF STATE, each with hotkey+menu row+CLI+bar glyph; nightlight = hyprsunset 4000K; automatic root-FS snapshot before every update with boot-menu rollback (omarchy-snapshot); every hotkey/menu action is also an omarchy CLI subcommand (scripting+agents). DEFAULTS — default/themed/: 21 .tpl (alacritty/foot/kitty/ghostty, btop, chromium, vscode, neovim/helix, qtengine, hyprland.lua, claude.json, obsidian, keyboard.rgb); default/omarchy/omarchy-menu.jsonc: 405 entries, dotted-ID tree, kind inferred, when/checked/disabled shell-evaluated conditions, aliases, provider: dynamic submenus; default/hypr/: Lua module path state→config→$OMARCHY_PATH with hot-reload, o.bind/o.rebind/o.bind_toggle → omarchy-* CLI or shell IPC; visual toggles = GENERATED Lua from state dir (glassy bar/dock/windows, corners, no-animations, no-gaps, opaque); users customize only override files (bindings/looknfeel/autostart/input/monitors). AGENTS — agents/skills/: 12 contributor skills (acceptance-tests, audio-tuning, command-metadata, icon-font, install-scripts, migrations, mise-tools, motion, oligarchy-tests, shell-dev, snapdragon-power-tuning, visual-verification).
+  DONE 2026-12-20. Deliverable: personal/external-dotfiles/omarchy.md (stack map, 5 adopt ideas, ~15 already-have verdicts, not-a-fit list, awesome-omarchy ecosystem input, dead ends). 079 Quickshell claim verified (docs/omarchy-shell.md). Adopt candidates for 099: waybar gamemode glyph from existing state file (small); two-phase theme retint + failure log in theme-menu.sh (small-medium); installer transcript+lock (small, optional); OCR-to-clipboard bind (small); matugen tpl for chromium/neovim alt rows (optional). Empty diff (personal/ only) -> review agents skipped per AGENTS.md; findings verified against cited repo files + this repo's modules/, lib/, catalog greps. make lint green (no repo changes). Subagent digests: ses_d6ee2343 (install/update/remove), ses_d6edb643 (shell/manual/defaults).

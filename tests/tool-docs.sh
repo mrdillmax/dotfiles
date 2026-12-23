@@ -2,8 +2,9 @@
 # Stamp guard for docs/agents/tool-docs/ (the "optional mechanical check"
 # task 085 asked for): every per-tool *.md carries at least one verification
 # stamp, its header states the verification date and a version, and it is
-# listed in INDEX.md. The directory is git-ignored local agent
-# tooling, so a fresh clone skips green; fixture directories prove the
+# listed in INDEX.md. The directory is tracked, so a clone that has it is
+# guarded; the absent path below keeps a checkout without it green. fixture
+# directories prove the
 # checker itself is not vacuous (a stamp rule that matches everything would
 # otherwise stay green on drift too).
 set -uo pipefail
@@ -159,7 +160,7 @@ fi
 # --- the real directory: skip green when absent, guard when present ----------
 real="$ROOT/docs/agents/tool-docs"
 if [[ ! -d "$real" ]]; then
-    pass "docs/agents/tool-docs absent (git-ignored): guard skipped"
+    pass "docs/agents/tool-docs absent: guard skipped"
 elif out="$(check_dir "$real")"; then
     pass "docs/agents/tool-docs: every per-tool file stamped and listed"
 else

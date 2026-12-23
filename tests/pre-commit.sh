@@ -9,8 +9,8 @@
 #     .desktop xdg-open case) are not shell scripts
 #   * the machine-specific WARN regex: repo-relative glob and placeholder
 #     paths pass; /home/<user> paths and redirects to them block off-tty
-#   * the task-file layout check (scripts/check-task-files.sh) on personal/:
-#     duplicate ids block; a valid layout and a missing personal/ pass
+#   * the task-file layout check (scripts/check-task-files.sh) on .tasks/:
+#     duplicate ids block; a valid layout and a missing .tasks/ pass
 # The hook resolves the repository from its own location and sources the real
 # secret scanner, so hooks/pre-commit and lib/secrets.sh are copied in.
 set -uo pipefail
@@ -82,7 +82,7 @@ clean_case() {
     git -C "$REPO" reset -q
     local f
     for f in "${FIXTURES[@]}"; do rm -f "$REPO/$f"; done
-    rm -rf "$REPO/personal"
+    rm -rf "$REPO/.tasks"
 }
 
 # $1: fragment the block message must name; $2: label.
@@ -192,16 +192,20 @@ else
 fi
 
 # --- machine-specific WARN regex ------------------------------------------------
-# Repo-relative paths — a glob, a `<name>` placeholder and a plain relative
-# path — are not machine-specific home directories: they must pass. The
-# placeholder line guards the second lookbehind on its own: without it only
-# the glob's `*` exemption would be covered. run_hook_notty keeps both halves
+# Repo-relative paths — a glob, a brace-expanded glob, a `<name>` placeholder
+# and a plain relative path — are not machine-specific home directories: they
+# must pass. The placeholder line guards the second lookbehind on its own:
+# without it only the glob's `*` exemption would be covered. The brace line
+# guards the first lookbehind's `}`: a `modules/{a,b}/home/...` expansion ends
+# in `}` before the path, and without it that repo-relative path warns.
+# run_hook_notty keeps both halves
 # deterministic: with the old lookbehind the WARN prompt would wait for input
 # on an interactive run.
-printf 'cp f modules/*/home/.local/bin/x\n<name>/home/.local/bin/x\nmodules/hypr/home/x/\n' >"$REPO/warn-glob.txt"
+printf 'cp f modules/*/home/.local/bin/x\n<name>/home/.local/bin/x\nmodules/hypr/home/x/\nmodules/{osd,lid}/home/.config/hypr/x.lua\n' \
+    >"$REPO/warn-glob.txt"
 git -C "$REPO" add warn-glob.txt
 run_hook_notty
-expect_ok "passes staged content with repo-relative glob, placeholder and plain paths"
+expect_ok "passes staged content with repo-relative glob, brace glob, placeholder and plain paths"
 clean_case
 
 # A redirect to /home/<user>/ must still WARN and, with no terminal to confirm
@@ -214,25 +218,26 @@ expect_block "machine-specific" "blocks staged content with a /home/<user> redir
 clean_case
 
 # --- task-file layout ----------------------------------------------------------
-# personal/ is git-ignored, so the hook checks the working tree, not staged
-# blobs: a duplicate id left by an earlier session blocks the next commit.
-# Every earlier scenario ran with personal/ absent, which the checker passes.
-mkdir -p "$REPO/personal"/{todo,doing,unverified,blocked,done}
-printf '# Sample task\nDo the thing.\n' >"$REPO/personal/todo/001-sample.md"
-printf '# Sample task\nDo the other thing.\n' >"$REPO/personal/done/002-other.md"
+# The hook runs the layout checker on the working tree, so a duplicate id
+# left by an earlier session blocks the next commit even when the task files
+# themselves are not the staged change. Every earlier scenario ran with
+# .tasks/ absent, which the checker passes.
+mkdir -p "$REPO/.tasks"/{todo,doing,unverified,blocked,done}
+printf '# Sample task\nDo the thing.\n' >"$REPO/.tasks/todo/001-sample.md"
+printf '# Sample task\nDo the other thing.\n' >"$REPO/.tasks/done/002-other.md"
 printf 'staged\n' >"$FIXTURE"
 git -C "$REPO" add fixture.txt
 run_hook
-expect_ok "passes a valid personal/ task layout"
+expect_ok "passes a valid .tasks/ task layout"
 clean_case
 
-mkdir -p "$REPO/personal"/{todo,doing,unverified,blocked,done}
-printf '# Sample task\nDo the thing.\n' >"$REPO/personal/todo/001-sample.md"
-printf '# Sample task\nDo the other thing.\n' >"$REPO/personal/done/001-duplicate.md"
+mkdir -p "$REPO/.tasks"/{todo,doing,unverified,blocked,done}
+printf '# Sample task\nDo the thing.\n' >"$REPO/.tasks/todo/001-sample.md"
+printf '# Sample task\nDo the other thing.\n' >"$REPO/.tasks/done/001-duplicate.md"
 printf 'staged\n' >"$FIXTURE"
 git -C "$REPO" add fixture.txt
 run_hook
-expect_block "duplicate ids" "blocks duplicate task-file ids across personal/ folders"
+expect_block "duplicate ids" "blocks duplicate task-file ids across .tasks/ folders"
 clean_case
 
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"

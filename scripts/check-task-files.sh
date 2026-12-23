@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Validate the personal/ task file layout (docs/agents/task-files.md).
+# Validate the .tasks/ task file layout (docs/agents/task-files.md).
 # Checks: the five status folders exist, every task file is named
 # NNN-slug.md, its first line is a "# <title>" heading, the NNN ids are
 # unique across folders, a meta block stays the file's last block, and
@@ -7,17 +7,17 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PERSONAL="$ROOT/personal"
+TASKS="$ROOT/.tasks"
 
 while (($# > 0)); do
     case "$1" in
-        --root) PERSONAL="${2:?}/personal"; shift 2 ;;
+        --root) TASKS="${2:?}/.tasks"; shift 2 ;;
         *) printf 'task files: unknown option: %s\n' "$1" >&2; exit 2 ;;
     esac
 done
 
-if [[ ! -d $PERSONAL ]]; then
-    printf 'task files: %s not found\n' "$PERSONAL"
+if [[ ! -d $TASKS ]]; then
+    printf 'task files: %s not found\n' "$TASKS"
     exit 0
 fi
 
@@ -69,7 +69,7 @@ meta_violation() { # $1=path; prints the violation, empty when the file is fine
 }
 
 for status in "${STATUSES[@]}"; do
-    if [[ ! -d $PERSONAL/$status ]]; then
+    if [[ ! -d $TASKS/$status ]]; then
         printf 'task files: missing folder: %s\n' "$status"
         bad=1
         continue
@@ -89,11 +89,11 @@ for status in "${STATUSES[@]}"; do
             printf 'task files: %s: %s\n' "$base" "$msg"
             bad=1
         fi
-    done < <(find "$PERSONAL/$status" -maxdepth 1 -name '*.md' | sort)
+    done < <(find "$TASKS/$status" -maxdepth 1 -name '*.md' | sort)
 done
 
 dupe="$(for status in "${STATUSES[@]}"; do
-    find "$PERSONAL/$status" -maxdepth 1 -name '*.md' -printf '%f\n' 2>/dev/null
+    find "$TASKS/$status" -maxdepth 1 -name '*.md' -printf '%f\n' 2>/dev/null
 done | cut -d- -f1 | sort | uniq -d)"
 if [[ -n $dupe ]]; then
     printf 'task files: duplicate ids: %s\n' "$(echo "$dupe" | tr '\n' ' ')"

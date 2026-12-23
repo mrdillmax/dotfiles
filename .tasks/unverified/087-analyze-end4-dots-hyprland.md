@@ -1,0 +1,42 @@
+# External dotfiles: analyze end-4 dots-hyprland
+
+Analyze end-4/dots-hyprland (https://github.com/end-4/dots-hyprland) as part
+of the external-dotfiles chain (080 -> this -> 099). Research only; no repo
+changes. The most-starred classic Hyprland rice (16.9k) and the
+"usability-first" reference; its transparent installer (shows every command
+before running it) is already a 099 candidate (rice-research-insights A).
+
+- [x] Shallow-clone into /tmp/opencode; read the README, the installer
+      scripts and the config layout first; treat every repo script as
+      read-only input and run nothing (safe-borrowing checklist:
+      personal/rice-research-insights.md sections C-D)
+- [x] Map the stack: compositor config language and pinned version, bar,
+      launcher, notifications, theming pipeline, installer/update/removal
+      approach, package management
+- [x] Extract ideas worth integrating into this repo (Arch + stow +
+      Hyprland Lua + matugen + waybar/rofi/dunst + control-center):
+      control-center/menu features, keybinds, installer behavior, package
+      replacements, tool swaps, theming, scripts — small changes count; per
+      idea: what it does + rough scope
+- [x] Check each idea against the current repo (grep modules/, lib/,
+      packages/catalog.tsv): already have / worth adopting / not a fit
+      (with reason)
+- [x] Compare its installer UX against install.sh --dry-run; record the
+      Quickshell-based UI layer as landscape only (task 102 governs
+      Quickshell)
+- [x] Write the findings to personal/external-dotfiles/end4-dots-hyprland.md;
+      record dead ends and too-large material there too
+
+---
+date: 2026-12-20
+commit: `none`
+files: `none`
+check: Read personal/external-dotfiles/end4-dots-hyprland.md; spot-check a few cited end-4 paths against a fresh clone (git clone --depth 1 https://github.com/end-4/dots-hyprland — the /tmp/opencode/end4-dots clone is ephemeral); confirm the 'already have' verdicts still match modules/, lib/, packages/catalog.tsv.
+notes: depends on 080 (inventory personal/external-dotfiles-inventory.md);
+  chain 080 -> 086-098 -> 099; findings feed 099; read
+  personal/rice-research-insights.md section E first so confirmed items are
+  not re-proposed.
+  Cloned 2026-12-20 to /tmp/opencode/end4-dots (8.8M, head cbd6bd0). Repo restructured: project renamed illogical-impulse (ii); install.sh -> ./setup install, update.sh -> ./setup exp-update; layout = setup + sdata/ (lib, subcmd-*, dist-arch/fedora/gentoo/nix, uv) + dots/ (configs incl .config/quickshell/ii shell, matugen templates, hypr/hyprland/{lib,scripts,services,shellOverrides}) + dots-extra/ (emacs, fcitx5, fedora, fontsets, swaylock, via-nix) + diagnose + licenses/. No top-level README; docs at ii.clsty.link. Own AUR meta-packages illogical-impulse-* (sdata/dist-arch/*/PKGBUILD, deps-info.md documents every dep). Submodule: rounded-polygon-qmljs (quickshell shapes). Subagents: 1 stack map, 2 installer, 3 quickshell landscape (sequential).
+  Stack map (subagent 1): Lua config, coupled to Hyprland 0.55 (.github/README.md:46, no runtime check); default/custom split protects user edits (services/create_custom_config.lua auto-creates custom/*.lua stubs, 'won't be overwritten'); keybinds delegate to QuickShell via hl.dsp.global('quickshell:*'); wlogout = power-menu fallback bind; hyprlock present (+check-capslock.sh); NO waybar/rofi/dunst/swayosd (QuickShell 'ii' replaces bar/launcher/notifications; dunst/mako only in ConflictKiller.qml; fuzzel = emoji picker only). Theming: matugen config.toml renders colors.json (quickshell state) + hyprland/colors.lua + hyprlock + fuzzel + gtk3/4 + kde + wallpaper.txt; templates/ags/_material.scss = legacy AGS SCSS consumed by the shell; kde-material-you-colors; switchwall.sh = full pipeline (mpvpaper video wallpapers + ffmpeg thumbnail, Upscayl upscale prompt, matugen + Python generate_colors_material.py in venv, terminal scheme JSON, KDE wrapper, GNOME gsettings, Gemini auto-categorize hook). fish+Starship transient prompt; kitty/foot/konsole themed; Bibata fork 'modern-classic' cursor packaged; dots-extra: emacs theme from matugen SCSS, fcitx5, fedora execs, swaylock legacy, via-nix tweaks. Scripts of interest: ai/ (ollama listing + primary-buffer-query.sh), launch_first_available.sh, snip_to_search.sh (grim+slurp -> Google Lens), start_geoclue_agent.sh. No CI/tests; docs at ii.clsty.link.
+  Installer map (subagent 2): transparency core = v() prints 'Next command: $*' then y/e/s/yesforall prompt + x() runs with r/e/i retry loop (sdata/lib/functions.sh:7-57); showfun shows function body before call; global 'confirm every command?' ask in 0.greeting.sh:33-50; NO install dry-run (only exp-merge/exp-update have one). Distro: /etc/os-release ID/ID_LIKE (dist-determine.sh:72-82); arch primary, gentoo/fedora unofficial, fallback -> via-nix; deps-router breaks if community dist tree lags arch (timestamp compare). Packages: yay only ('paru lacks cleanbuild', dist-arch/install-deps.sh:61-67); local illogical-impulse-* meta PKGBUILDs via makepkg -Afsi; PACMAN_AUTH=sudo; uv via curl astral.sh, venv $XDG_STATE_HOME/quickshell/.venv (python 3.12); sudo keepalive 60s loop + traps. Files: REAL copies rsync/cp, NOT symlinks/stow (3.files.sh:46-92); first-run -> .old else .new; clashes rsync'd to ~/ii-original-dots-backup; SKIP_* flags; exp-files = yq-driven yaml list vs legacy per-dir. Update: exp-update = auto git stash + pull --ff-only + submodule + PKGBUILD-rebuild offer (self-described AI-generated/redundant, 0.run.sh:7-16); exp-merge = clean-branch + upstream remote, commit user quickshell changes, rebase main, interactive replace/backup/.new/skip. Uninstall deletes per INSTALLED_LISTFILE with prompts. Firstrun state = ~/.config/illogical-impulse/installed_true gates .old-vs-.new only. diagnose = info bundle tee'd to diagnose.result + optional 0x0.st upload. Misc: prevent_sudo_or_root; set -e only top-level; try() for non-critical; auto-clones google-sans-flex/Rubik/MicroTeX; hyprctl reload at end; checkdeps downloads full AUR index (warns not to abuse).
+  DONE 2026-12-20. Deliverable: personal/external-dotfiles/end4-dots-hyprland.md (snapshot, stack map + layer table, 6 adopt ideas, ~12 already-have verdicts, not-a-fit list, installer UX comparison table vs install.sh --dry-run, Quickshell 'ii' landscape section for task 102, dead ends). Key fact: repo restructured and renamed to illogical-impulse (ii); UI stack is now the Quickshell 'ii' shell replacing waybar/rofi/dunst/swayosd (waybar absent; dunst/mako only killed by ConflictKiller; fuzzel = emoji helper); Hyprland config is Lua pinned to 0.55 with no runtime check (.github/README.md:46); user-customization protected by default/custom/ split (create_custom_config.lua auto-stubs) because installer rsync-copies. Adopt candidates for 099: (1) per-command transparency prepass v()/x() + r/e/i retry loop — concretizes 079 E#6 (small-medium); (2) catalog name-existence lint via pacman -Ssq + AUR RPC, opt-in, not full index (small); (3) sudo keepalive around root stage (very small); (4) virtmon-style hyprctl output create headless multi-monitor helper (small); (5) launch_first_available terminal fallback (very small); (6) starship transient prompt (preference). Already-have (do not re-propose): migrations > firstrun flag; timestamped backup+manifest > .old/.new; pcall(dofile) optional modules + per-host input.lua = the customization seam; matugen 22 templates cover the theme spread; powermenu/emoji/privacy/resource/tray/kbd-layout/updates/clipboard/idle/nightlight/swayosd all present; install log; audit/doctor; version-stamping stronger than end-4's README pin. Not-a-fit: Quickshell shell (102 governs), rsync+exp-merge machinery (stow+git make it moot), curl|sh entry (safe-borrowing flag), multi-distro tree, local PKGBUILD family, AI surface, video wallpapers, hyprctl-reload-at-install (tool-docs gotcha: reload resets named rules), wlogout/Kvantum/uv/i18n/ConflictKiller. Empty diff (personal/ only) -> review agents skipped per AGENTS.md; findings verified against cited repo files (v()/x() sdata/lib/functions.sh:7-57, 0.55 pin .github/README.md:46, custom/ stubs services/create_custom_config.lua, curl|sh entry README:47) + this repo's modules/, lib/, packages/catalog.tsv, tests/catalog.sh, docs/ greps. make lint green (no repo changes). Subagent digests: ses_d6ebfda4 (stack map), ses_d6ebc7fa (installer).

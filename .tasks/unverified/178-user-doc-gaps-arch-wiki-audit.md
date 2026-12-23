@@ -1,0 +1,37 @@
+# User-facing doc gaps from the arch-wiki audit
+
+The arch-wiki KB (task 171, docs/agents/arch-wiki/) audits Arch-level
+facts for agents; while auditing, these user-facing gaps surfaced. The KB
+itself stays agent-only (docs/agents/ is git-ignored); these belong in
+docs/. Each item cites the evidence found on 2026-12-19.
+
+- [ ] packages/catalog.tsv: mark AUR packages (column or description tag).
+      58 of 278 catalog names are absent from `pacman -Slq` (nvidia-580xx-*,
+      pi-hole-*, vmtouch, spicetify-cli, qt5ct-kde, qt6ct-kde, wl-clip-persist-git,
+      grimblast-git, *-bin Electron apps); a human cannot tell which packages
+      need yay or a PKGBUILD review. Only catalog.tsv:280 (hyprsysteminfo)
+      marks "(AUR)" today. Evidence: `comm` catalog vs `pacman -Slq`,
+      2026-12-19; install path lib/packages.sh:286-318.
+- [ ] docs/system.md (or docs/arch-install.md): define the six GPU profiles
+      (amd, hybrid, intel, nvidia, software, vm), how detection works
+      (detect_gpu_profile, lib/monitors.sh:39-67), and the nvidia-580xx (AUR)
+      vs nvidia-open (extra) choice (catalog.tsv:233-238).
+- [ ] docs/: update routine — read Arch News before `-Syu`, informant hook
+      (catalog.tsv:31, default yes), update-check scripts
+      (docs/modules.md:12,38). Related open task:
+      personal/todo/174-waybar-system-update-indicator.md (feature, not docs).
+- [ ] docs/: explain the hosts/ concept — host profiles vs module defaults
+      (install.sh:101-116, docs/arch-install.md:107).
+- [ ] docs/: backup/restore detail — manifest format and how to recover a
+      specific /etc file (docs/arch-install.md:89-90,156; lib/secrets.sh).
+
+---
+date: 2026-12-19
+commit: `a865efb + 8f1bf99`
+files: `packages/catalog.tsv lib/packages.sh scripts/sync.sh tests/catalog.sh docs/concepts.md docs/arch-install.md docs/arch-install.uk.md docs/system.md`
+check: make check all targets green; tests/catalog.sh 26/0 with mutation red/green on the aur check; picker label smoke-tested
+notes: PLAN: item1 = add static 'aur' column to packages/catalog.tsv (yes iff name absent from pacman -Slq, mirroring the runtime split at lib/packages.sh:286-318) + header doc + reader fixes (lib/packages.sh select_apps/catalog_default_packages/app_label, scripts/sync.sh) + picker '(AUR)' label + tests/catalog.sh structural check; items2-5 = one new docs/concepts.md (GPU profiles, host profiles, update routine, backup/restore) with pointers from arch-install.md(+.uk) and system.md. FACTS: 58/278 catalog names absent from pacman -Slq (sync DB snapshot 2026-12-17, matches task evidence 2026-12-19); six GPU profiles from detect_gpu_profile (lib/monitors.sh:39-67) + profiles/gpu/<p>/env; hosts/{desktop,laptop} each ship env-hyprland,cursor.conf,monitor-profiles.conf,control-center.conf,appearance.conf,input.lua,monitors.conf.sh; backup = ~/.dotfiles-backup/<ts>/manifest.tsv (header 'target<TAB>backup'), restore via lib/restore.sh (NOT lib/secrets.sh as the task cited - that file is the secret scanner); /etc restore needs sudo + a separate confirmation. DECISION: new concepts.md over stretching system.md (/etc-scoped) or bloating arch-install.md (needs .uk mirror); aur column is a hint only - installer still computes the split live.
+  ITEM1 DONE: added static 'aur' column to packages/catalog.tsv (58 yes / 220 no; header documents it; sync-DB snapshot 2026-12-17). Readers now consume col 8: lib/packages.sh (catalog_default_packages, select_apps read+local, app_label gains a 5th arg and appends ' (AUR)' when aur=yes; call site passes aur) and scripts/sync.sh (sync_packages read+local). Removed the now-redundant '(AUR)' from the hyprsysteminfo description (the column + picker suffix supersede it). tests/catalog.sh gained a structural check (col 8 is yes|no). DRIVE-BY: the catalog_rows_for_category column-list comment was stale (omitted 'category'); corrected it while adding 'aur'. TESTS GREEN: catalog 26, packages 6, sync-packages 9, optional-modules 34, install-dry-run 8, style 136. Picker label verified by sourcing lib: 'vmtouch — package (AUR) — ...', official rows show no marker. Installer still computes the pacman/AUR split live (pacman -Slq); the column is a hint only, no behavior change.
+  MUTATION CHECK (tests/catalog.sh new aur assertion) via Check subagent: RED yes - 'FAIL a catalog row has a missing or invalid aur column', exit 1 (25 passed/1 failed) after setting the 7zip row aur field to 'maybe'; GREEN yes - exit 0, 'PASS every catalog row marks its AUR status' (26 passed); clean restore - cmp identical, trailing \n intact, restored from a cp backup (no git checkout). Independent re-verify after: 58 yes / 220 no, all rows 8 fields. DOCS DONE: new docs/concepts.md (GPU profiles + NVIDIA driver choice, host profiles, update routine, backup/restore incl. manifest format and manual /etc recovery); pointers added from arch-install.md intro, arch-install.uk.md intro, system.md (GPU + backup bullets). The restore menu skips /etc by design (DO_SYSTEM has no production setter), so concepts.md documents manual /etc recovery from the mirrored backup path.
+  CODE REVIEW (fresh-context subagent, Standards+Spec, fixed point HEAD fbf01b5): no blocking issues; all five items addressed; informant gating claim verified against its upstream README; the 58 yes/220 no split re-verified against the sandbox sync DB with zero mismatches both ways; menu labels, backup/manifest paths and the /etc-skip claim all verified against lib/menu.sh, lib/common.sh, lib/restore.sh. FINDINGS FIXED: (1) concepts.md now documents the manifest header line 'target<TAB>backup' (lib/common.sh:93-94) - Spec asked for the manifest format; (2) concepts.md system-file skip now says '/etc and /usr/local' - real, lib/system.sh:63 installs /usr/local/bin/wait-iface.sh and lib/restore.sh:32,182 classify both as system rows; (3) tests/catalog.sh aur check tightened to NF==8 plus yes/no (review: 9-field row slipped through) with an honest pass/fail message. RE-VERIFY of the tightened check (stream-piped, repo file untouched): real catalog exit 0; original mutation (7zip aur=maybe) exit 1; 9-field row exit 1; tests/catalog.sh 26 passed/0 failed; make lint ok. NOT FIXED (judgement): app_label's 5th positional aur arg - reviewer flagged Primitive Obsession but the shape is pre-existing, the default is safe, and an options refactor would be speculative generality.
+  CODE REVIEW (two-axis subagent, fresh context, fixed point HEAD fbf01b5): no blocking issues; all five spec items confirmed addressed; reviewer independently re-verified the 58/220 split against the sync DB, the informant claim (upstream README: PreTransaction hook blocks on unread news), menu labels (lib/menu.sh), and backup/manifest paths. FINDINGS FIXED: (a) concepts.md now documents the manifest header line (target<TAB>backup, lib/common.sh:93-94); (b) concepts.md now says the restore menu skips system files under /etc AND /usr/local - real case: lib/system.sh:63 installs /usr/local/bin/wait-iface.sh; (c) tests/catalog.sh aur check now enforces NF==8 as well as aur validity (review: trailing junk in a 9-field row passed before); pass/fail messages updated to match. RE-VERIFY after tightening: real catalog exit 0; original mutation (7zip aur=maybe) still exit 1; new 9-field-row case exit 1; tests/catalog.sh 26/26; make lint ok; trailing newlines intact. ACCEPTED, NOT FIXED: app_label's 5th positional arg (Primitive Obsession judgement call - reviewer deemed acceptable; refactoring to an options struct is out of scope for this task).
