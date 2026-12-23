@@ -1,9 +1,21 @@
 # Dotfiles
 
-Personal Arch Linux + Hyprland dotfiles; storage and power terms resolved
-here by the HDD power management work (task 192 spec).
+Personal Arch Linux + Hyprland dotfiles; domain terms resolved here as they
+come up (HDD power — task 192 spec; idle on/off — task 196 spec).
 
 ## Language
+
+### Idle
+
+**Idle profile**:
+The dim, lock, screen-off and suspend timeouts applied together for one power
+source — battery or AC. _Avoid_: idle config, idle settings
+
+**Idle stage**:
+One of the four timeout-driven actions the idle daemon takes as inactivity
+grows: dim, lock, screen-off, suspend. _Avoid_: idle step, listener
+
+### HDD power
 
 **HDD**:
 A whole block device whose sysfs rotational flag is 1 — the unit HDD power
