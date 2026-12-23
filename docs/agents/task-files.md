@@ -4,6 +4,9 @@ One file per task under `.tasks/` (tracked — the history is part of the
 repository):
 
 - `.tasks/<status>/NNN-slug.md` — the task; the status folder is its state.
+- A feature spec covering several tasks lives as
+  `.tasks/todo/NNN-<slug>-spec.md`; move it with the last ticket, or it
+  stays orphaned in `todo/`.
 - `.tasks/logs/` — per-task run logs written by `run-tasks.sh`; git-ignored,
   they quote live-machine output.
 
