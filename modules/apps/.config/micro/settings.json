@@ -1,3 +1,4 @@
 {
-    "colorscheme": "matugen"
+    "colorscheme": "matugen",
+    "lsp.formatOnSave": false
 }
