@@ -13,6 +13,8 @@ return function(ctx)
 -- (2 -> 6+6, 3 -> 4, 4 -> 3, 1 -> 12). The ranges live in monitors.lua.
 -- Two variants (mutually exclusive, chosen by the plugin symlink's presence):
 --   A) split-monitor-workspaces plugin — remaps the same ranges per monitor
+--      (contiguous layouts only: the plugin's base index sums the preceding
+--      counts, so it cannot honour a gap; see the guard below)
 --   B) native dispatcher — monitors.lua pins each workspace to its monitor
 -- The plugin is detected by requiring it: Hyprland adds the config dir to
 -- package.path, so the symlink at ~/.config/hypr/plugins/split-monitor-workspaces
@@ -20,8 +22,6 @@ return function(ctx)
 -- os.execute: Hyprland embeds Lua 5.5, where it returns no bare exit status,
 -- and its child reaping makes every os.execute call fail inside the compositor.
 -- Both variants use absolute workspace targets, so one bind loop serves both.
-
-    local smw_ok, smw = pcall(require, "plugins.split-monitor-workspaces")
 
     -- Per-monitor ranges from monitors.lua; a missing or malformed file falls
     -- back to one 12-slot range.
@@ -37,6 +37,29 @@ return function(ctx)
     end
     if #mon_ranges == 0 then
         mon_ranges = { { first = 1, count = #ws_keys } }
+    end
+
+    -- The plugin derives each monitor's base index as the sum of the counts
+    -- of the monitors before it (helpers.calc_base_index), so it can only
+    -- represent layouts contiguous from 1. A gap (e.g. 1-3 + 7-12) would be
+    -- closed by the plugin (4-9 on the second monitor) while monitors.lua
+    -- pins the real ranges, and the two disagree. On gapped layouts stay on
+    -- variant B: the plugin keeps no state before setup(), so simply not
+    -- setting it up leaves monitors.lua's rules and the absolute bind
+    -- targets below governing the ranges.
+    local contiguous = mon_ranges[1].first == 1
+    if contiguous then
+        for i = 2, #mon_ranges do
+            if mon_ranges[i].first ~= mon_ranges[i - 1].first + mon_ranges[i - 1].count then
+                contiguous = false
+                break
+            end
+        end
+    end
+
+    local smw_ok, smw = false, nil
+    if contiguous then
+        smw_ok, smw = pcall(require, "plugins.split-monitor-workspaces")
     end
 
     if smw_ok then

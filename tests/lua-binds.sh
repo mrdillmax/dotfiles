@@ -163,5 +163,79 @@ else
     fail "greeter.lua enabled did not write the marker"
 fi
 
+# --- workspaces.lua variant selection -----------------------------------------
+# The plugin derives each monitor's base index as the sum of the preceding
+# counts, so it can only represent layouts contiguous from 1; a gapped layout
+# (e.g. 1-3 + 7-12) must stay on the native variant with absolute bind
+# targets, otherwise the plugin closes the gap and the ranges disagree.
+ws_harness() {
+    lua - "$ROOT/modules/hypr/.config/hypr/workspaces.lua" "$1" <<'LUA'
+local file, spec = arg[1], arg[2]
+local binds = {}
+hl = {
+    bind = function(key, action) binds[#binds + 1] = key .. " " .. tostring(action and action._ws) end,
+    on = function() end,
+    dsp = {
+        focus = function(t) return { _ws = t.workspace } end,
+        window = { move = function(t) return { _ws = t.workspace } end },
+    },
+}
+local real_require = require
+require = function(name)
+    if name == "plugins.split-monitor-workspaces" then
+        return { setup = function(cfg)
+            local prio, maxws = {}, {}
+            if cfg.monitor_priority then
+                for _, n in ipairs(cfg.monitor_priority) do prio[#prio + 1] = n end
+            end
+            if cfg.max_workspaces then
+                for n, c in pairs(cfg.max_workspaces) do maxws[#maxws + 1] = n .. "=" .. c end
+            end
+            table.sort(maxws)
+            print("SMW_SETUP\t" .. table.concat(prio, ",") .. "\t" .. table.concat(maxws, ","))
+        end }
+    end
+    return real_require(name)
+end
+local monitors = {}
+for part in spec:gmatch("[^,]+") do
+    local n, f, c = part:match("^(.-):(%d+):(%d+)$")
+    monitors[#monitors + 1] = { name = n, ws_first = tonumber(f), ws_count = tonumber(c) }
+end
+assert(dofile(file))({ mainMod = "SUPER", monitors = monitors })
+for _, b in ipairs(binds) do print("BIND\t" .. b) end
+LUA
+}
+
+if ws_out="$(ws_harness "A:1:3,B:7:6" 2>&1)"; then
+    if [[ $ws_out == *SMW_SETUP* ]]; then
+        fail "gapped layout still configures the plugin"
+    else
+        pass "gapped layout leaves the plugin alone"
+    fi
+    if [[ $ws_out == *"BIND	SUPER + 4 7"* ]]; then
+        pass "gapped layout binds absolute targets"
+    else
+        fail "gapped layout bind targets: $ws_out"
+    fi
+else
+    fail "workspaces.lua gapped harness: $ws_out"
+fi
+
+if ws_out="$(ws_harness "A:1:3,B:4:3" 2>&1)"; then
+    if [[ $ws_out == *"SMW_SETUP"*"A,B"*"A=3,B=3"* ]]; then
+        pass "contiguous layout configures the plugin with both ranges"
+    else
+        fail "contiguous layout plugin setup: $ws_out"
+    fi
+    if [[ $ws_out == *"BIND	SUPER + 4 4"* ]]; then
+        pass "contiguous layout binds digits to their own workspace"
+    else
+        fail "contiguous layout bind targets: $ws_out"
+    fi
+else
+    fail "workspaces.lua contiguous harness: $ws_out"
+fi
+
 printf '\n%s: %d passed, %d failed\n' "$(basename "$0")" "$PASS" "$FAIL"
 ((FAIL == 0))
