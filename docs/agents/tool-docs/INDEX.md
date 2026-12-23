@@ -133,6 +133,7 @@ signal: re-verify before trusting it.
 | udiskie daemon options, config.yml (`device_config` rules, notifications), udiskie-mount/-umount, udisksctl commands + not-for-scripts warning | `storage.md` |
 | ddcutil commands (detect/getvcp/setvcp), `--sleep-multiplier`, verify-default man/help disagreement, i2c group permission | `storage.md` |
 | brightnessctl (not installed) operations/values, `-m` CSV field order (`id,class,curr,percent%,max`), repo brightness chain: brightness-adjust → panel-brightness → ddc-display, udiskie.service, control-center Display page | `storage.md` |
+| hdparm `-B`/`-S`/`-y`/`-C` semantics, `-S` timeout encoding (241-251 are 30-minute units; 242 = 60 minutes), repo HDD power chain: udev rule → dotfiles-hdd-power → /etc/dotfiles/hdd-power.conf | `storage.md` |
 | wtype virtual-keyboard options (`-M/-m/-P/-p/-k/-d/-s`), no `--help`; hyprpicker 0.4.8 options (man page stale, `-rz` freeze flags) | `input-tools.md` |
 | rofimoji actions (type/copy/clipboard), typer/clipboarder/selector auto-choice, rofimoji.rc, rofi-mode limits; nwg-look flags + gsettings apply | `input-tools.md` |
 | gum choose/confirm/input/style flags, lib/tui.sh fallback chain (gum→whiptail→dialog), `--selected` comma gotcha | `input-tools.md` |

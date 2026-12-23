@@ -1,17 +1,21 @@
-# Storage: udiskie, udisksctl, ddcutil, brightnessctl reference
+# Storage: udiskie, udisksctl, ddcutil, brightnessctl, hdparm reference
 
-Cluster file covering removable-media automounting and display brightness
-control the repo invokes. Verified 2026-12-18 against the installed versions:
-**udiskie 2.8.2-1**, **udisks2 2.12.1-1**, **ddcutil 3.0.2-1** (`pacman -Q`;
-the 2026-12-17 task run found the same). **brightnessctl is not installed on
+Cluster file covering removable-media automounting, display brightness
+control and ATA power management the repo invokes. Verified 2026-12-18
+against the installed versions: **udiskie 2.8.2-1**, **udisks2 2.12.1-1**,
+**ddcutil 3.0.2-1** (`pacman -Q`; the 2026-12-17 task run found the same),
+and 2026-12-23 against **hdparm 9.65-3**. **brightnessctl is not installed on
 this host** (2026-12-18) — its facts come from the upstream man page.
 
 Sources, by trust order when they disagree:
 
 - **man**: `man udiskie(8)` (Mdocdate 2026-11-20), `man udisksctl(1)`
   (udisks 2.12.1, November 2026), `man ddcutil(1)` (2024-01-11), dumped
-  2026-12-17 in the sandbox (installed man pages).
-- **help**: `udiskie --help`, `udisksctl`, `ddcutil --help`, run 2026-12-17.
+  2026-12-17 in the sandbox (installed man pages); `man hdparm(8)`
+  (hdparm 9.65) extracted with `zcat` from the installed man page,
+  2026-12-23.
+- **help**: `udiskie --help`, `udisksctl`, `ddcutil --help`, run 2026-12-17;
+  `hdparm` usage (v9.65) on the live host, 2026-12-23.
 - **upstream man (not installed)**: brightnessctl 1 from
   `raw.githubusercontent.com/Hummer12007/brightnessctl/master/brightnessctl.1`
   (header date 2024-11-18), fetched 2026-12-18.
@@ -186,6 +190,28 @@ tool they belong to, e.g. `[udiskie man | 2.8.2-1 | 2026-12-17]`.
   on laptops); on this host it is absent and every call site guards with
   `command -v`. `[repo idle/module.conf; pacman -Q 2026-12-18]`
 
+## hdparm — ATA power management
+
+- Reads and writes ATA/SATA parameters through the kernel libata interface;
+  every operation the repo uses needs root. `[hdparm man | 9.65-3 | 2026-12-23]`
+- `-B value` sets Advanced Power Management: 1-127 permit spin-down (1 = most
+  aggressive), 128-254 do not (254 = highest I/O performance), 255 disables
+  APM altogether where the drive supports it. `[hdparm man | 9.65-3 | 2026-12-23]`
+- `-S value` sets the standby (spindown) timeout and puts the drive into
+  idle: 0 disables; 1-240 are value×5 seconds (5 seconds to 20 minutes);
+  241-251 are 1-11 units of 30 minutes (30 minutes to 5.5 hours); 252 =
+  21 minutes; 253 = vendor-defined 8-12 hours; 254 reserved; 255 =
+  21 minutes 15 seconds. `[hdparm man | 9.65-3 | 2026-12-23]`
+- `-y` forces an immediate standby; `-C` reports the power mode: unknown,
+  active/idle, standby or sleeping. `[hdparm man | 9.65-3 | 2026-12-23]`
+- Repo: task 193 ships `system/hdd-power/` — a udev rule hands every
+  rotational disk to `/usr/local/sbin/dotfiles-hdd-power`, which applies
+  `-B 254 -S <S>` from `/etc/dotfiles/hdd-power.conf` (per-disk records keyed
+  by `/dev/disk/by-id` plus a `default` record); sudo allows only the helper
+  and the validation lives in the helper
+  (`docs/adr/0001-hdd-power-privilege-boundary.md`).
+  `[repo system/hdd-power/, task 193]`
+
 ## Repo usage
 
 - **udiskie**: `modules/udisks` ships only
@@ -219,6 +245,7 @@ tool they belong to, e.g. `[udiskie man | 2.8.2-1 | 2026-12-17]`.
   idle-dim.sh:17; dotfiles-control-center:2191-2206,2587-2599]`
 - **brightnessctl**: only `panel-brightness.sh` (guarded) — see above.
 - **udisksctl**: none (manual use).
+- **hdparm**: only the task 193 chain above; no module script calls it.
 
 ## Disagreements and gotchas
 
@@ -240,3 +267,9 @@ tool they belong to, e.g. `[udiskie man | 2.8.2-1 | 2026-12-17]`.
 - **brightnessctl facts are upstream-only** on this host (package absent);
   re-verify with `man brightnessctl(1)` if it ever gets installed.
   `[pacman -Q | 2026-12-18]`
+- **`-S 242` is 60 minutes, not 2 minutes**: the 5-second-step reading ends
+  at 240 (20 minutes); 241-251 are units of 30 minutes.
+  `[hdparm man | 9.65-3 | 2026-12-23]`
+- **Sudoers must not glob hdparm arguments**: `hdparm -y *` also matches
+  dangerous trailing flags; the privilege boundary is the validating helper.
+  `[docs/adr/0001-hdd-power-privilege-boundary.md]`

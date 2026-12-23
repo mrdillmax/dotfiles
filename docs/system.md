@@ -25,8 +25,9 @@ The menu offers the whole list (**Everything**) or a single component. Then:
   validation fails, it puts the previous file back.
 - After the files are installed, the installer applies them: it reloads
   systemd, starts zram if you installed it, enables cpupower if you chose
-  it, restarts the DNS services if you changed DNS, and applies the firewall
-  policy with the services component. Installing the GRUB or mkinitcpio
+  it, restarts the DNS services if you changed DNS, applies the firewall
+  policy with the services component, and reloads the udev rules and applies
+  disk power settings when it installed them. Installing the GRUB or mkinitcpio
   files regenerates the boot configuration (`grub-mkconfig`,
   `mkinitcpio -P`). On failure, the installer warns but does not abort.
 
@@ -64,6 +65,30 @@ documentation), then run the DNS component.
 (`vm.swappiness = 1`, `vm.vfs_cache_pressure = 10`) for machines with a lot
 of RAM. It has no dedicated menu entry.
 
+**Everything** also installs the disk power files below under the `hdd`
+component; it has no dedicated menu entry either.
+
+## Disk power
+
+Rotational disks (HDDs) spin down automatically after an idle period, so
+they stay quiet and wear less. The system stage installs four files: a udev
+rule that hands every rotational disk to a root helper, the helper itself, a
+sudoers entry that lets your user run it without a password, and the config
+it reads.
+
+- The config is `/etc/dotfiles/hdd-power.conf`: one line per disk
+  (`<by-id name> <enabled 0|1> <spindown timer 0..251>`) plus a `default`
+  record for disks without their own line. The shipped default is timer
+  242, which is 60 minutes.
+- The timer follows the hdparm `-S` encoding: 1-240 are steps of 5 seconds,
+  241-251 are units of 30 minutes (241 = 30 minutes, 242 = 60 minutes), 0
+  disables spin-down.
+- Disk identity is the stable `/dev/disk/by-id` name, so device renaming
+  between boots never breaks a record.
+- Privileges stay narrow: sudo allows only the helper binary, and the helper
+  validates every argument before it calls hdparm (see
+  [ADR 0001](adr/0001-hdd-power-privilege-boundary.md)).
+
 ## Safety
 
 - Every replaced file is backed up before it changes, and a file that fails
@@ -82,6 +107,7 @@ Check what you installed:
 ```bash
 systemctl status irqbalance ananicy-cpp   # the services you enabled
 sudo ufw status verbose                   # the firewall policy
+sudo -n /usr/local/sbin/dotfiles-hdd-power status   # disk power states
 ```
 
 For DNS, run menu → **Maintenance** → **DNS check**, or `pihole status` if
