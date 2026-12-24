@@ -187,6 +187,7 @@ assets/               cursor themes, artwork
 - [Arch install guide](docs/arch-install.md) — from a blank disk to this desktop
 - [Module reference](docs/modules.md) — what each module contains
 - [System configuration](docs/system.md) — the optional /etc files
+- [Architecture](docs/architecture.md) — how the pieces fit, and the make targets
 - [Third-party licenses](THIRD_PARTY.md)
 
 MIT License. See [LICENSE](LICENSE).
