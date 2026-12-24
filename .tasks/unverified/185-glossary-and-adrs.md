@@ -20,6 +20,9 @@ English only. Do not touch `.gitignore`, `AGENTS.md`, `docs/agents/`,
 
 ---
 date: 2026-12-24
+commit: `66ab4b5`
+files: `GLOSSARY.md docs/adr/0003-stow-symlink-install-model.md docs/adr/0004-module-conf-contract.md docs/adr/0005-matugen-templates-source-of-truth.md docs/adr/0006-host-gpu-profile-split.md docs/adr/0007-version-based-migrations.md docs/adr/0008-installer-safety-model.md docs/adr/0009-stubbed-test-convention.md`
+check: Read GLOSSARY.md groups 'Install model' and 'Repo tooling' and docs/adr/0003-0009; each ADR's Evidence cites files, functions or commits that exist in the repo
 notes: Blocked by: none. Blocks 186, 187, 188, 189 (vocabulary and decisions
   are the base). Spec source: 2026-12-23 grill-with-docs → to-spec →
   to-tickets session.
