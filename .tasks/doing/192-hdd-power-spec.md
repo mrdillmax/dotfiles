@@ -3,7 +3,8 @@
 Design doc from the grill-with-docs interview (2026-12-23); implementation
 splits into tasks 193-195. Facts verified against `man hdparm` (9.55,
 man7) and repo recon of `lib/system.sh`, the control-center page table, and
-`docs/agents/tool-docs/storage.md`.
+`docs/agents/tool-docs/storage.md`; the stamped hdparm section of that tool
+doc (9.65-3, 2026-12-23) confirms the `-S` encoding the presets below use.
 
 ## Problem Statement
 
@@ -115,7 +116,8 @@ SSD/NVMe handling; USB-enclosure specifics (hdparm failures on them are
 harmless); a systemd system-sleep hook (ATA settings survive suspend);
 polkit; exposing APM in the UI; automatic removal of the host's old
 hand-written model-name rules (live verification removes them); GLOSSARY.md
-entries (deferred to task 185).
+entries (landed with task 193: HDD, standby, power state, spindown timer,
+drive identity).
 
 ## Further Notes
 
@@ -127,3 +129,8 @@ entries (deferred to task 185).
   rule; per-disk timer with global default; notifications instead of
   terminal; privileges via sudoers-on-helper after the consultation brief
   confirmed option A.
+
+---
+date: 2026-12-24
+notes: 2026-12-24 verification pass (autonomous): spec cross-checked against the shipped task-193 implementation — helper subcommands and validation (system/hdd-power/bin/dotfiles-hdd-power), udev rule match keys, sudoers %wheel NOPASSWD entry with visudo -cf (lib/system.sh), system-file map rows, hdparm catalog row, config format — all match. Preset -S values confirmed against the stamped tool doc docs/agents/tool-docs/storage.md (hdparm 9.65-3: 1-240 = 5-second steps, 241-251 = 30-minute units). Two precision edits: header now cites the stamped tool doc; the Out of Scope glossary line states the terms landed with task 193 (GLOSSARY.md carries HDD, standby, power state, spindown timer, drive identity). No behaviour change; tickets 194/195 unaffected. Per docs/agents/task-files.md a feature spec moves with the last ticket (195); this session closes the verification with a commit and the unverified move.
+  REVIEW (2026-12-24): code-review both axes. Spec axis: 0 findings — every edit fact-checked against repo state (storage.md stamp, GLOSSARY terms, shipped 193 files). Standards axis: 1 hard + 2 judgement. Hard: docs/agents/task-files.md:7-8 says a feature spec moves with the last ticket (195, still in todo/), while the user explicitly claimed this spec as the session task ('move it to doing/ yourself ... follow AGENTS.md'; autonomous steps 4-8 end at unverified). Decision: the explicit user instruction overrides the folder convention — spec content is final (193 shipped and live-verified), tickets reference it by number, so the unverified move is safe. Judgement calls accepted: notes are append-only (no hand-edit of the meta block), the dense paragraph stays as written.
