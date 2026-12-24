@@ -2717,6 +2717,12 @@ configuration_page() {
         fi
         have record.sh && specs+=($'\uf03d|Recording')
         have hyprctl && specs+=($'\uf246|Focus follows mouse')
+        if have hdparm && [[ -n $(hdd_disk_list) ]]; then
+            # The Disks settings need a rotational disk and hdparm, the same
+            # gates as the Disks tab; the row hides silently otherwise
+            # (wifi row pattern).
+            specs+=($'\uf0a0|Disks')
+        fi
         specs+=(
             $'\uf017|Idle'
             $'\uf185|Night light'
@@ -2740,6 +2746,7 @@ configuration_page() {
             "Recording") ensure_config_dep "Recording" && record_page ;;
             "Focus follows mouse") focus_mouse_page ;;
             "Idle") ensure_config_dep "Idle" && idle_page ;;
+            "Disks") hdd_settings_page ;;
             "Night light") ensure_config_dep "Night light" && nightlight_page ;;
             "Keybinds") ensure_config_dep "Keybinds" && keybinds_page ;;
             Mouse*)
@@ -3184,11 +3191,7 @@ disks_page() {
     while :; do
         specs=()
         while IFS=$'\x1f' read -r base id model; do
-            if [[ -n $model ]]; then
-                label="$model ($base)"
-            else
-                label="$base"
-            fi
+            label="$(hdd_disk_label "$base" "$model")"
             specs+=($'\uf0a0|'"$label")
         done <<<"$rows"
         specs+=($'\uf186|Standby now' $'\uf05a|Power state')
@@ -3198,6 +3201,176 @@ disks_page() {
             "Standby now") hdd_standby_now <<<"$rows" ;;
             "Power state") hdd_power_state ;;
         esac
+    done
+}
+
+# Display label for a listed disk: model and device name, base alone when
+# the model is empty. Shared by the Disks page and the settings page.
+hdd_disk_label() {
+    if [[ -n $2 ]]; then
+        printf '%s (%s)\n' "$2" "$1"
+    else
+        printf '%s\n' "$1"
+    fi
+}
+
+# The standby timer the UI offers (spec 192): 1-240 are steps of 5 seconds,
+# 241-251 are units of 30 minutes, so 242 means 60 minutes, not 2. A value
+# outside the list shows its number.
+hdd_preset_label() {
+    case "$1" in
+        120) printf '10 min' ;;
+        240) printf '20 min' ;;
+        241) printf '30 min' ;;
+        242) printf '60 min' ;;
+        0) printf 'off' ;;
+        *) printf '%s' "$1" ;;
+    esac
+}
+
+# Current "<enabled> <S>" of a config record: the key's own line first, then
+# the default line, like the helper's lookup. Plain-text parse of the
+# world-readable config, never sourced; the helper stays the write authority.
+# HDD_POWER_ROOT prefixes the tree for the tests, as in the helper.
+hdd_config_record() {
+    local key="$1" conf name enabled s found=0
+    conf="${HDD_POWER_ROOT:-/}"
+    conf="${conf%/}/etc/dotfiles/hdd-power.conf"
+    [[ -r $conf ]] || return 1
+    while read -r name enabled s; do
+        [[ -z $name || $name == \#* ]] && continue
+        if [[ $name == "$key" ]]; then
+            printf '%s %s\n' "$enabled" "$s"
+            found=1
+            break
+        fi
+    done <"$conf"
+    if ((found)); then
+        return 0
+    fi
+    while read -r name enabled s; do
+        [[ $name == default ]] || continue
+        printf '%s %s\n' "$enabled" "$s"
+        return 0
+    done <"$conf"
+    return 1
+}
+
+# Current record as display text: the preset label with a "(disabled)"
+# suffix, "no drive id" for an empty key, "not set" without a record.
+hdd_record_preset() {
+    local rec enabled s preset
+    if [[ -z $1 ]]; then
+        printf 'no drive id'
+    elif rec="$(hdd_config_record "$1")"; then
+        read -r enabled s <<<"$rec"
+        preset="$(hdd_preset_label "$s")"
+        [[ $enabled == 1 ]] || preset+=" (disabled)"
+        printf '%s' "$preset"
+    else
+        printf 'not set'
+    fi
+}
+
+# Save one record through the helper — sudo allows only the helper — and
+# notify the outcome. The helper validates the values, rewrites the config
+# atomically and applies the change to the affected disk(s) at once, so a
+# rejection arrives here as failure text, never a terminal or silence.
+hdd_save_record() {
+    local key="$1" enabled="$2" s="$3" label="$4" out
+    if out="$(sudo -n "$HDD_HELPER" set "$key" "$enabled" "$s" 2>&1)"; then
+        notify "HDD settings saved: $label"
+    else
+        notify "HDD settings failed: $out"
+    fi
+}
+
+# Pick the standby timer for one record. The enabled state rides along so a
+# preset change never flips it.
+hdd_preset_menu() {
+    local key="$1" enabled="$2" label="$3" choice s
+    choice="$(pick_icon "$label" \
+        $'\uf017|10 min' $'\uf017|20 min' $'\uf017|30 min' \
+        $'\uf017|60 min' $'\uf017|off')" || return 0
+    case "$choice" in
+        "10 min") s=120 ;;
+        "20 min") s=240 ;;
+        "30 min") s=241 ;;
+        "60 min") s=242 ;;
+        "off") s=0 ;;
+        *) return 0 ;;
+    esac
+    hdd_save_record "$key" "$enabled" "$s" "$label"
+}
+
+# Edit one record: the enabled toggle and the spindown preset. The current
+# values come from the config; a missing config falls back to the shipped
+# defaults in system/hdd-power/conf/hdd-power.conf (enabled, 60 min) so the
+# menu always has something to edit — keep the two in sync.
+hdd_disk_record_menu() {
+    local key="$1" label="$2" choice rec enabled s toggle preset
+    while :; do
+        rec="$(hdd_config_record "$key")" || rec="1 242"
+        read -r enabled s <<<"$rec"
+        preset="$(hdd_preset_label "$s")"
+        if [[ $enabled == 1 ]]; then
+            toggle=$'\uf05e|Disable disk'
+        else
+            toggle=$'\uf058|Enable disk'
+        fi
+        choice="$(pick_icon "$label" "$toggle" \
+            $'\uf017|Spindown preset: $preset')" || return 0
+        case "$choice" in
+            "Disable disk") hdd_save_record "$key" 0 "$s" "$label" ;;
+            "Enable disk") hdd_save_record "$key" 1 "$s" "$label" ;;
+            Spindown\ preset:*) hdd_preset_menu "$key" "$enabled" "$label" ;;
+        esac
+    done
+}
+
+# Per-disk standby settings behind the Configuration page's Disks row
+# (spec 192): one row per rotational disk with its current record, plus the
+# default record for disks without their own entry. Same gates as disks_page;
+# a disk without a by-id link cannot be commanded (the helper needs the id)
+# and says so instead of opening a menu.
+hdd_settings_page() {
+    local choice rows base id model label preset i
+    local -a specs=() row_labels=() row_ids=()
+    if ! have hdparm; then
+        notify "hdparm is not installed"
+        return 0
+    fi
+    rows="$(hdd_disk_list)"
+    if [[ -z $rows ]]; then
+        notify "No rotational disks"
+        return 0
+    fi
+    while :; do
+        specs=() row_labels=() row_ids=()
+        while IFS=$'\x1f' read -r base id model; do
+            label="$(hdd_disk_label "$base" "$model")"
+            preset="$(hdd_record_preset "$id")"
+            specs+=($'\uf0a0|'"$label — $preset")
+            row_labels+=("$label — $preset")
+            row_ids+=("$id")
+        done <<<"$rows"
+        preset="$(hdd_record_preset default)"
+        specs+=($'\uf0a0|'"Default — $preset")
+        row_labels+=("Default — $preset")
+        row_ids+=("default")
+        choice="$(pick_icon "Disk settings" "${specs[@]}")" || return 0
+        # Disk labels are dynamic; the parallel arrays map the chosen label
+        # back to its record key.
+        for i in "${!row_labels[@]}"; do
+            if [[ ${row_labels[$i]} == "$choice" ]]; then
+                if [[ -z ${row_ids[$i]} ]]; then
+                    notify "HDD settings skipped: no drive id for this disk"
+                else
+                    hdd_disk_record_menu "${row_ids[$i]}" "${row_labels[$i]%% — *}"
+                fi
+                break
+            fi
+        done
     done
 }
 

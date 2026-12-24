@@ -102,11 +102,36 @@ else
 fi
 : >"$log"
 
+# --- set default: the global record ------------------------------------------
+# sda has no record of its own, so the new default applies to it at once.
+printf 'default 1 242\n' >"$work/root/etc/dotfiles/hdd-power.conf"
+helper set default 1 240 >"$work/out" 2>&1
+if grep -q '^default 1 240$' "$work/root/etc/dotfiles/hdd-power.conf" &&
+    grep -q -- "-B 254 -S 240 $work/root/dev/sda" "$log"; then
+    pass "set default rewrites the record and applies it to disks without their own entry"
+else
+    fail "set default check: out=$(cat "$work/out") conf=$(cat "$work/root/etc/dotfiles/hdd-power.conf") log=$(cat "$log")"
+fi
+
+# A disk with its own record keeps it and stays untouched.
+printf 'default 1 242\nata_TEST_123 0 120\n' >"$work/root/etc/dotfiles/hdd-power.conf"
+: >"$log"
+helper set default 1 240 >"$work/out" 2>&1
+if grep -q '^default 1 240$' "$work/root/etc/dotfiles/hdd-power.conf" &&
+    grep -q '^ata_TEST_123 0 120$' "$work/root/etc/dotfiles/hdd-power.conf" &&
+    [[ ! -s $log ]]; then
+    pass "set default leaves disks with their own record untouched"
+else
+    fail "set default own-record check: out=$(cat "$work/out") conf=$(cat "$work/root/etc/dotfiles/hdd-power.conf") log=$(cat "$log")"
+fi
+
 # --- validation gates --------------------------------------------------------
 expect_reject "an unknown subcommand" bogus
 expect_reject "a by-id with a path separator" sleep ../../etc/passwd
 expect_reject "a missing by-id" sleep ata_MISSING
 expect_reject "an out-of-range timer" set ata_TEST_123 1 300
+expect_reject "an out-of-range default timer" set default 1 300
+expect_reject "a bad default enabled value" set default 2 120
 expect_reject "a non-rotational device" apply /dev/sdb
 expect_reject "a partition device" apply /dev/sda1
 

@@ -1,0 +1,32 @@
+# HDD power: disk settings in Configuration
+
+**What to build:** the Configuration page grows rows to enable or disable
+each rotational disk and to pick its spindown preset, plus one global
+default record for disks without their own entry; saving writes the root
+config atomically and applies the change immediately. Spec: task 192.
+
+**Blocked by:** 194 (HDD power: Disks page in rofi).
+
+**Status:** ready-for-agent
+
+- [ ] Per-disk rows expose enabled/disabled and the preset list 10 min,
+      20 min, 30 min, 60 min, off, mapped to hdparm -S values 120, 240, 241,
+      242, 0; the global default row edits the default record.
+- [ ] Saving rewrites the config atomically (temp file plus move in the
+      config directory) and applies the new settings to the affected disk at
+      once; settings survive reboot via the udev rule.
+- [ ] Invalid presets or disabled disks produce a notification, never a
+      terminal or a silent failure.
+- [ ] The rows render through the existing control-center page seam and are
+      covered by a test with stubbed sudo and notification tools.
+- [ ] `make lint` and the matching tests pass; one mutation check recorded
+      in notes.
+
+---
+date: 2026-12-24
+notes: Blocker 194 resolved: its code is committed in unverified/. Started autonomous run.
+  Design decisions (autonomous, evidence-based): (1) placement — a 'Disks' section row inside configuration_page (after Idle), gated on 'have hdparm' AND non-empty hdd_disk_list, hidden silently otherwise (Wi-Fi row pattern); dispatch opens a new hdd_settings_page — the Configuration page is a section menu, per-disk rows belong in a subpage (record_page/idle_page pattern). (2) settings page rows: '<model> (<base>) — <preset>[, disabled]' per disk plus a 'Default — <preset>' row; selecting a disk opens hdd_disk_record_menu <key> (key = by-id or default). Disks without a by-id link cannot be configured (helper set needs a by-id): selecting notifies 'no drive id'. (3) record menu rows: toggle row 'Disable disk'/'Enable disk' (opposite of current state) and 'Spindown preset' -> submenu 10/20/30/60 min/off -> sudo -n helper set <key> <enabled> <S>; baseline when no record exists: enabled=1 s=242 (the shipped default record). (4) notifications: 'HDD settings saved: <label>' / 'HDD settings failed: <out>' — never a terminal, no silent failure. (5) helper gap found: cmd_set resolves a real by-id, so 'set default' cannot write the global record today — extend it: validate enabled/S first (order change; no existing test asserts error order for set), then key 'default' rewrites only the default record (no resolve_disk, no apply — hdparm ioctls would wake spindown disks; disks without their own record pick the new default up on the next udev add/change event or apply all); rewrite loop refactored into write_record <key> <en> <S>; usage string updated. (6) control-center reads the config directly (0644 world-readable, plain text, never sourced): hdd_config_record <key> mirrors the helper's record_for fallback; HDD_POWER_ROOT is the same test seam as the helper and hdd_disk_list. (7) tests: hdd-power.sh gains default-record set tests (rewrite preserves other lines, no hdparm call, rejections leave config untouched); control-center.sh gains a task-195 section after the Disks section (recreate the success sudo stub — the section above leaves a failing one): Configuration row gating both ways, routing, settings rows with preset labels, disable/preset/default flows asserting sudo args + notify text, failure notify, no-by-id notify. Mutation (one): hdd_preset_label 242 mapping -> '60 min' row assertions go red.
+  Correction to decision (5): the default branch DOES apply immediately — the acceptance criterion says 'applies the new settings to the affected disk at once', so 'set default' writes the record and then runs apply_disk for every rotational disk without its own line (disks with their own record are skipped). The wake-up trade-off is the same one per-disk set already accepts since task 193. No-sysfs tree: write succeeds, apply loop skipped (no affected disks exist).
+  Implementation landed: helper set now takes <by-id|default> (validation order moved before resolve_disk; rewrite loop extracted as write_record; default branch applies to rotational disks without their own line). Control center: configuration_page Disks row (have hdparm && hdd_disk_list non-empty) -> hdd_settings_page (disk rows '<label> — <preset>[ (disabled)]' / 'no drive id', Default row, parallel-array label->key dispatch); hdd_config_record/hdd_preset_label/hdd_save_record/hdd_preset_menu/hdd_disk_record_menu helpers. Tests: hdd-power.sh 15 passed, control-center.sh 151 passed, make lint ok. Gotcha hit: $'\uf0a0|Default — $preset' single-quoted kept $preset literal — caught by the settings-rows test; also a multi-line fail value hides continuation lines from a ^FAIL grep. Next: mutations, make check, code-review, commit, unverified.
+  Mutation checks (Check subagent): (1) helper cmd_set 'default' branch key mutated to 'defaultX' -> RED 'FAIL set default check: out=hdd-power: no such drive id: default' + own-record FAIL (13 passed, 2 failed); restored cmp-identical -> GREEN 15 passed. (2) hdd_preset_label 242 arm '60 min'->'2 min' -> RED 'FAIL settings rows' (contains |Default — 2 min) + 'FAIL default row' (149 passed, 2 failed); restored cmp-identical -> GREEN 151 passed.
+  Review findings + placement correction: the Configuration Disks row sits BEFORE the fixed Idle/Night light/Keybinds/Mouse block (not after Idle as earlier notes said). Code-review both axes (parallel subagents): Spec 0 findings (all acceptance points verified against spec 192 + notes decisions). Standards 0 hard, judgement items — applied: hdd_disk_label extracted (dedups the model/base label block between disks_page and hdd_settings_page), hdd_record_preset extracted (dedups the two preset-display blocks in hdd_settings_page), fallback comment now cites system/hdd-power/conf/hdd-power.conf. Left as-is (recorded): for_each_rotational dedup inside the helper (three call sites, different bodies; task did not ask); hdd_config_record mirroring the helper's record_for (control center must not grow a second privileged path — ADR 0001 boundary; read is fine, write stays helper-only); the two preset case maps (label/value inverse — bash idiom, one shared table adds indirection); menu-title ' — ' truncation on a model containing that dash (display-only, dispatch uses row_labels). Post-refactor: control-center.sh 151 passed, make lint ok.

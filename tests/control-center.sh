@@ -2008,6 +2008,180 @@ else
     fail "no-disk hiding: notes=$(cat "$stub/hdd-notes" 2>/dev/null)"
 fi
 
+# --- Disk settings behind Configuration (task 195) ---------------------------
+
+# The config the settings page reads: the default record plus one own record
+# for sda's drive id. sdb has no by-id link, sdc is not listed at all.
+mkdir -p "$hdd_root/etc/dotfiles"
+printf 'default 1 242\nata-Fake_HDD_1 1 240\n' \
+    >"$hdd_root/etc/dotfiles/hdd-power.conf"
+# The disks section left a failing sudo stub behind; the settings tests need
+# the logging success one again.
+# shellcheck disable=SC2016 # the stub expands $* and %s at its own runtime
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/hdd-cfg-sudo"\nexit 0\n' "$stub" >"$stub/sudo"
+chmod +x "$stub/sudo"
+
+# The Configuration page lists the Disks row only with hdparm and a rotational
+# disk, and hides it silently without them.
+rm -f "$stub/cfg-rows-disks" "$stub/cfg-rows-nodisk"
+(
+    export HDD_POWER_ROOT="$hdd_root"
+    # shellcheck disable=SC2329
+    pick_icon() { printf '%s\n' "$@" >"$stub/cfg-rows-disks"; return 1; }
+    # shellcheck disable=SC2329
+    notify() { :; }
+    configuration_page
+) >/dev/null
+(
+    export HDD_POWER_ROOT="$stub/hdd-no-such-root"
+    # shellcheck disable=SC2329
+    pick_icon() { printf '%s\n' "$@" >"$stub/cfg-rows-nodisk"; return 1; }
+    # shellcheck disable=SC2329
+    notify() { :; }
+    configuration_page
+) >/dev/null
+if grep -q '|Disks$' "$stub/cfg-rows-disks" 2>/dev/null &&
+    ! grep -q '|Disks' "$stub/cfg-rows-nodisk" 2>/dev/null; then
+    pass "Configuration lists the Disks settings row only with a rotational disk"
+else
+    fail "Configuration Disks row: with=$(cat "$stub/cfg-rows-disks" 2>/dev/null) without=$(cat "$stub/cfg-rows-nodisk" 2>/dev/null)"
+fi
+
+# The row routes to the settings page.
+rm -f "$stub/cfg-route-disks" "$stub/cfg-pick-disks"
+(
+    export HDD_POWER_ROOT="$hdd_root"
+    # shellcheck disable=SC2329
+    pick_icon() {
+        [[ -e $stub/cfg-pick-disks ]] && return 1
+        : >"$stub/cfg-pick-disks"
+        printf '%s\n' "Disks"
+    }
+    # shellcheck disable=SC2329
+    hdd_settings_page() { printf 'settings\n' >"$stub/cfg-route-disks"; }
+    configuration_page
+) >/dev/null
+if [[ $(cat "$stub/cfg-route-disks" 2>/dev/null) == settings ]]; then
+    pass "the Configuration page routes the Disks row to the settings page"
+else
+    fail "Configuration routing: $(cat "$stub/cfg-route-disks" 2>/dev/null)"
+fi
+
+# The settings page lists every rotational disk with its current record and
+# the default row; a disk without a drive id says so.
+rm -f "$stub/hdd-cfg-rows"
+(
+    export HDD_POWER_ROOT="$hdd_root"
+    # shellcheck disable=SC2329
+    pick_icon() { printf '%s\n' "$@" >"$stub/hdd-cfg-rows"; return 1; }
+    hdd_settings_page
+) >/dev/null
+hdd_cfg_rows="$(cat "$stub/hdd-cfg-rows" 2>/dev/null)"
+if grep -qF 'Fake HDD 1 (sda) — 20 min' <<<"$hdd_cfg_rows" &&
+    grep -qF 'Fake HDD 2 (sdb) — no drive id' <<<"$hdd_cfg_rows" &&
+    grep -qF 'Default — 60 min' <<<"$hdd_cfg_rows" &&
+    ! grep -q 'sdc' <<<"$hdd_cfg_rows"; then
+    pass "the settings page lists each disk's record and the default row"
+else
+    fail "settings rows: $hdd_cfg_rows"
+fi
+
+# Picking a disk saves through the helper over sudo -n and notifies: the
+# disabled toggle keeps the current timer value. The pick sequence helper
+# answers by scenario and step count.
+hdd_cfg_pick() {
+    local n=0
+    [[ -e $stub/hdd-cfg-seq ]] && n="$(<"$stub/hdd-cfg-seq")"
+    n=$((n + 1))
+    printf '%s' "$n" >"$stub/hdd-cfg-seq"
+    case "$1:$n" in
+        sda:1) printf '%s\n' "Fake HDD 1 (sda) — 20 min" ;;
+        sda:2) printf '%s\n' "Disable disk" ;;
+        preset:1) printf '%s\n' "Fake HDD 1 (sda) — 20 min" ;;
+        preset:2) printf '%s\n' "Spindown preset: 20 min" ;;
+        preset:3) printf '%s\n' "30 min" ;;
+        default:1) printf '%s\n' "Default — 60 min" ;;
+        default:2) printf '%s\n' "Disable disk" ;;
+        noid:1) printf '%s\n' "Fake HDD 2 (sdb) — no drive id" ;;
+        *) return 1 ;;
+    esac
+}
+rm -f "$stub/hdd-cfg-sudo" "$stub/hdd-notes" "$stub/hdd-cfg-seq"
+(
+    export HDD_POWER_ROOT="$hdd_root"
+    # shellcheck disable=SC2329
+    pick_icon() { hdd_cfg_pick sda; }
+    hdd_settings_page
+) >/dev/null
+if grep -qxF -- '-n /usr/local/sbin/dotfiles-hdd-power set ata-Fake_HDD_1 0 240' "$stub/hdd-cfg-sudo" 2>/dev/null &&
+    grep -qF 'HDD settings saved: Fake HDD 1 (sda)' "$stub/hdd-notes" 2>/dev/null; then
+    pass "the disabled toggle saves through sudo -n and notifies"
+else
+    fail "disable toggle: calls=$(cat "$stub/hdd-cfg-sudo" 2>/dev/null) notes=$(cat "$stub/hdd-notes" 2>/dev/null)"
+fi
+
+# The preset row picks the timer and keeps the current enabled state.
+rm -f "$stub/hdd-cfg-sudo" "$stub/hdd-notes" "$stub/hdd-cfg-seq"
+(
+    export HDD_POWER_ROOT="$hdd_root"
+    # shellcheck disable=SC2329
+    pick_icon() { hdd_cfg_pick preset; }
+    hdd_settings_page
+) >/dev/null
+if grep -qxF -- '-n /usr/local/sbin/dotfiles-hdd-power set ata-Fake_HDD_1 1 241' "$stub/hdd-cfg-sudo" 2>/dev/null; then
+    pass "the preset row saves the chosen timer over sudo -n"
+else
+    fail "preset row: calls=$(cat "$stub/hdd-cfg-sudo" 2>/dev/null)"
+fi
+
+# The default row edits the global record.
+rm -f "$stub/hdd-cfg-sudo" "$stub/hdd-notes" "$stub/hdd-cfg-seq"
+(
+    export HDD_POWER_ROOT="$hdd_root"
+    # shellcheck disable=SC2329
+    pick_icon() { hdd_cfg_pick default; }
+    hdd_settings_page
+) >/dev/null
+if grep -qxF -- '-n /usr/local/sbin/dotfiles-hdd-power set default 0 242' "$stub/hdd-cfg-sudo" 2>/dev/null &&
+    grep -qF 'HDD settings saved: Default' "$stub/hdd-notes" 2>/dev/null; then
+    pass "the default row saves the global record over sudo -n"
+else
+    fail "default row: calls=$(cat "$stub/hdd-cfg-sudo" 2>/dev/null)"
+fi
+
+# A disk without a drive id cannot be configured: the page notifies and never
+# reaches sudo.
+rm -f "$stub/hdd-cfg-sudo" "$stub/hdd-notes" "$stub/hdd-cfg-seq"
+(
+    export HDD_POWER_ROOT="$hdd_root"
+    # shellcheck disable=SC2329
+    pick_icon() { hdd_cfg_pick noid; }
+    hdd_settings_page
+) >/dev/null
+if grep -qF 'HDD settings skipped: no drive id for this disk' "$stub/hdd-notes" 2>/dev/null &&
+    [[ ! -s $stub/hdd-cfg-sudo ]]; then
+    pass "a disk without a drive id notifies instead of saving"
+else
+    fail "no-drive-id settings: notes=$(cat "$stub/hdd-notes" 2>/dev/null) calls=$(cat "$stub/hdd-cfg-sudo" 2>/dev/null)"
+fi
+
+# A rejected save notifies the helper's error text, never a terminal.
+# shellcheck disable=SC2016 # the stub expands $* and %s at its own runtime
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/hdd-cfg-sudo"\nprintf "hdd-power: spindown value out of range 0..251: 300\\n" >&2\nexit 1\n' "$stub" >"$stub/sudo"
+chmod +x "$stub/sudo"
+rm -f "$stub/hdd-cfg-sudo" "$stub/hdd-notes" "$stub/hdd-cfg-seq"
+(
+    export HDD_POWER_ROOT="$hdd_root"
+    # shellcheck disable=SC2329
+    pick_icon() { hdd_cfg_pick sda; }
+    hdd_settings_page
+) >/dev/null
+if grep -qF 'HDD settings failed: hdd-power: spindown value out of range 0..251: 300' "$stub/hdd-notes" 2>/dev/null; then
+    pass "a rejected save notifies the helper's error text"
+else
+    fail "rejected save: notes=$(cat "$stub/hdd-notes" 2>/dev/null)"
+fi
+
 # The main menu routes index 2 (the page after Menu) to features_page.
 rm -f "$stub/mm-route" "$stub/mm-picks"
 (

@@ -129,18 +129,18 @@ cmd_status() {
     fi
 }
 
-cmd_set() {
-    local id="$1" enabled="$2" s="$3" base line tmp written=0 conf_dir
-    base="$(resolve_disk "$id")"
-    [[ $enabled == 0 || $enabled == 1 ]] || die "enabled must be 0 or 1: $enabled"
-    valid_s "$s" || die "spindown value out of range 0..251: $s"
+# Rewrite one record in the config: the key's line is replaced in place, or
+# appended when absent. Temp file plus move in the config dir keeps readers
+# on a whole file; mktemp creates 0600, the installed config stays 0644.
+write_record() {
+    local key="$1" enabled="$2" s="$3" line tmp written=0 conf_dir
     conf_dir="$(dirname -- "$CONF")"
     [[ -d $conf_dir ]] || mkdir -p -- "$conf_dir"
     tmp="$(mktemp -- "$conf_dir/hdd-power.conf.XXXXXX")"
     if [[ -r $CONF ]]; then
         while IFS= read -r line; do
-            if [[ $line == "$id "* ]]; then
-                printf '%s %s %s\n' "$id" "$enabled" "$s" >>"$tmp"
+            if [[ $line == "$key "* ]]; then
+                printf '%s %s %s\n' "$key" "$enabled" "$s" >>"$tmp"
                 written=1
             else
                 printf '%s\n' "$line" >>"$tmp"
@@ -148,11 +148,47 @@ cmd_set() {
         done <"$CONF"
     fi
     if (( !written )); then
-        printf '%s %s %s\n' "$id" "$enabled" "$s" >>"$tmp"
+        printf '%s %s %s\n' "$key" "$enabled" "$s" >>"$tmp"
     fi
-    # mktemp creates 0600; the installed config stays world-readable.
     chmod 0644 -- "$tmp"
     mv -- "$tmp" "$CONF"
+}
+
+# A config key with a line of its own (comments and blanks skipped).
+has_record() {
+    local key="$1" name
+    [[ -r $CONF ]] || return 1
+    while read -r name _; do
+        [[ -z $name || $name == \#* ]] && continue
+        [[ $name == "$key" ]] && return 0
+    done <"$CONF"
+    return 1
+}
+
+cmd_set() {
+    local id="$1" enabled="$2" s="$3" base disk did
+    [[ $enabled == 0 || $enabled == 1 ]] || die "enabled must be 0 or 1: $enabled"
+    valid_s "$s" || die "spindown value out of range 0..251: $s"
+    if [[ $id == default ]]; then
+        # The default record has no device of its own: write it, then apply
+        # it to every rotational disk without a record of its own. Disks
+        # with their own line keep it and are left untouched.
+        write_record default "$enabled" "$s"
+        [[ -d $SYS ]] || return 0
+        for disk in "$SYS"/sd*; do
+            disk="${disk##*/}"
+            [[ -r $SYS/$disk/queue/rotational ]] || continue
+            [[ $(<"$SYS/$disk/queue/rotational") == 1 ]] || continue
+            did="$(byid_for "$disk" || true)"
+            if [[ -n $did ]] && has_record "$did"; then
+                continue
+            fi
+            apply_disk "$disk"
+        done
+        return 0
+    fi
+    base="$(resolve_disk "$id")"
+    write_record "$id" "$enabled" "$s"
     apply_disk "$base"
 }
 
@@ -165,10 +201,10 @@ case "$cmd" in
         ;;
     status) cmd_status "${2:-all}" ;;
     set)
-        [[ $# == 4 ]] || die "usage: set <by-id> <0|1> <S>"
+        [[ $# == 4 ]] || die "usage: set <by-id|default> <0|1> <S>"
         cmd_set "$2" "$3" "$4"
         ;;
     *)
-        die "usage: apply [dev|all] | sleep <by-id> | status [by-id|all] | set <by-id> <0|1> <S>"
+        die "usage: apply [dev|all] | sleep <by-id> | status [by-id|all] | set <by-id|default> <0|1> <S>"
         ;;
 esac
