@@ -183,7 +183,9 @@ lives in `.tasks/`.
   waiting is the mechanism. Where artifacts land: resolved terms into
   `GLOSSARY.md`, approved decisions (the spec's "why") into an ADR under
   `docs/adr/` (docs/agents/domain.md), tickets into `.tasks/todo/`
-  (docs/agents/issue-tracker.md). Skip for one-line fixes.
+  (docs/agents/issue-tracker.md); the skills' own defaults (`.scratch/`,
+  triage labels, gh) never apply — `ready-for-agent` rides as a body
+  `Status:` line. Skip for one-line fixes.
 - **Reading rule**: read the active task file; inspect `unverified/` and
   `done/` with `grep -n` or `tail`. Inside a subtask, read edited files
   whole, use `grep` only to locate targets, and skip unrelated files.
@@ -285,7 +287,8 @@ decisions) at the repo root. See `docs/agents/domain.md`.
 - UI / visual / UX (waybar, rofi, hyprlock, control-center, menus):
   `ui-ux-pro-max` (existing style wins).
 - Pre-commit review: `code-review` (Spec = task file in `.tasks/doing/`).
-- Editing `AGENTS.md` or pointer docs: `writing-for-agents`.
+- Writing task files, specs, tickets, or editing `AGENTS.md` / pointer docs:
+  `writing-for-agents`.
 - Docs / README text: `technical-documentation`, then `stop-slop`.
 
 ## Style
