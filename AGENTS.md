@@ -187,8 +187,9 @@ lives in `.tasks/`.
   triage labels, gh) never apply — `ready-for-agent` rides as a body
   `Status:` line. Skip for one-line fixes.
 - **Reading rule**: read the active task file; inspect `unverified/` and
-  `done/` with `grep -n` or `tail`. Inside a subtask, read edited files
-  whole, use `grep` only to locate targets, and skip unrelated files.
+  `done/` with `grep -n` or `tail`. Orient with excerpts; read whole
+  only files you will edit. Inside a subtask, read edited files whole,
+  use `grep` only to locate targets, and skip unrelated files.
 - **Persistence rule**: append decisions, findings, facts, dead ends, and
   test baseline (green vs pre-existing failures) to the task's `notes:`
   through `scripts/task-move.sh` (`--notes` appends; never hand-edit the
