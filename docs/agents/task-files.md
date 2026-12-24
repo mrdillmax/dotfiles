@@ -98,6 +98,10 @@ scripts/task-move.sh <status> --title <t> [--commit <hash>] [--files <paths>]
                      [--check <text>] [--summary <text>] [--notes <text>]
 ```
 
+Commit a move with both sides staged (`git add -A .tasks/`): the old
+folder's deletion is unstaged by default, and a rename split across two
+commits loses the rename in each commit's diff.
+
 Move a task when:
 
 - you commit its work: `unverified`, with `--commit`, `--files` and `--check`;
