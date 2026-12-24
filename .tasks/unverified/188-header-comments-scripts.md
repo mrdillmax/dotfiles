@@ -11,6 +11,9 @@ scripts, not only the weak ones.
 
 ---
 date: 2026-12-24
+commit: `5930684`
+files: `scripts/diagnose-picker.sh scripts/dns-check.sh scripts/modules-doc.sh .tasks/doing/188-header-comments-scripts.md .tasks/todo/205-doctor-waybar-reload-condition.md`
+check: Comments-only change, nothing visible live. Confirm the touched scripts still run on the host: scripts/dns-check.sh reports the chain, scripts/modules-doc.sh --check passes.
 notes: Blocked by: 185 (glossary vocabulary). Blocks: none. Split from a
   single comment task into scripts/ + lib/ per user decision 2026-12-23.
   185 done (committed, in unverified/): GLOSSARY.md present, blocker lifted. Current state: all 12 scripts already carry headers (task 060 comment rewrite); this pass audits each against purpose/inputs-outputs/gotchas and fixes weak ones.
