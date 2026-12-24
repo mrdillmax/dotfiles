@@ -117,12 +117,16 @@ and `--check`, and `--check` replaces the stored value.
 ## Autonomous runs
 
 `run-tasks.sh` (repo root, git-ignored) runs the tasks unattended, one per
-agent session: it moves the first `todo/` file to `doing/`, runs one session
-inside the `ai-box` sandbox, and routes the result — `blocked/` when the
-agent leaves questions in the task file, `unverified/` when the work is
-committed, back to `blocked/` when the session fails. `ai-box` is the
-sandbox launcher, a host script outside the repo; the AGENTS.md Sandbox
-section describes what the sandbox enforces.
+agent session inside the `ai-box` sandbox. It never moves task files itself:
+a `.md` already in `doing/` means an earlier session left it unfinished, so
+the script tells the agent to continue after that session; otherwise it
+points at the first `todo/` file and the agent moves it to `doing/` with
+`scripts/task-move.sh`. After the session the script only reports the
+outcome — `unverified/` (plus a retro session), `blocked/`, misplaced in
+`done/`, or failed. A task left in `doing/` is picked up again on the next
+pass; after three runs on the same task the script stops so a stuck task
+cannot loop forever. `ai-box` is a host script outside the repo; the
+AGENTS.md Sandbox section describes what the sandbox enforces.
 
 ## What to leave for the next agent
 
