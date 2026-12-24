@@ -33,7 +33,12 @@ printf 'link\t%s\t%s\t-\t-\n' "$work/home/udiskie.service" \
 printf 'link\t%s\t%s\t-\t-\n' "$work/home/removed-unit" \
     "$ROOT/modules/battery/.local/bin/battery-alert.sh" \
     >>"$work/state/dotfiles/managed.tsv"
+# idle ships a rendered template; verify must see it under a stripped name.
+printf 'link\t%s\t%s\t-\t-\n' "$work/home/hypridle.service" \
+    "$ROOT/modules/idle/.config/systemd/user/hypridle.service.in" \
+    >>"$work/state/dotfiles/managed.tsv"
 : >"$work/home/udiskie.service"
+: >"$work/home/hypridle.service"
 
 run_audit() {
     AI_BOX=0 HOME="$work/home" PATH="$work/bin:$PATH" \
@@ -63,6 +68,18 @@ if grep -q 'user units and timers verify' "$work/out"; then
     pass "the filtered verification passes"
 else
     fail "the filtered verification did not pass: $(tail -n 5 "$work/out")"
+fi
+
+# The rendered template is verified under a stripped name, never as *.in.
+if grep -Eq 'hypridle\.service( |$)' "$work/analyze.log"; then
+    pass "the rendered template is verified under a stripped name"
+else
+    fail "the template never reached verify: $(cat "$work/analyze.log")"
+fi
+if grep -q 'hypridle\.service\.in' "$work/analyze.log"; then
+    fail "verify saw the raw .in name: $(cat "$work/analyze.log")"
+else
+    pass "verify never sees the raw .in name"
 fi
 
 # --- no install state at all --------------------------------------------------------

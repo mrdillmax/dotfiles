@@ -222,7 +222,9 @@ unit_files=()
 while IFS= read -r unit; do
     rel="${unit#"$DOTFILES_DIR"/modules/}"
     [[ -n ${installed_modules[${rel%%/*}]:-} ]] && unit_files+=("$unit")
-done < <(find "$DOTFILES_DIR/modules" -type f \( -name '*.service' -o -name '*.timer' \) | sort)
+done < <(find "$DOTFILES_DIR/modules" -type f \
+    \( -name '*.service' -o -name '*.timer' \
+       -o -name '*.service.in' -o -name '*.timer.in' \) | sort)
 
 if ((${#installed_modules[@]} == 0)); then
     warn "no installed modules detected; unit verification skipped"
@@ -232,11 +234,28 @@ elif ((IN_SANDBOX)); then
     warn "sandbox: systemd-analyze verify skipped (live machine paths are not fully visible; re-check the units there)"
 elif ! has systemd-analyze; then
     warn "systemd-analyze not available; skipping unit verification"
-elif output="$(systemd-analyze verify "${unit_files[@]}" 2>&1)"; then
-    pass "user units and timers verify"
 else
-    fail "systemd-analyze verify failed:"
-    printf '%s\n' "$output"
+    # verify infers the unit type from the file name, so a template checks as
+    # a stripped copy in a temp tree (host 262.3-1: the .in name itself is
+    # rejected with "Failed to prepare filename").
+    verify_dir="$(mktemp -d)"
+    verify_files=()
+    for unit in "${unit_files[@]}"; do
+        if [[ $unit == *.in ]]; then
+            rel="${unit#"$DOTFILES_DIR"/modules/}"
+            mkdir -p -- "$verify_dir/$(dirname "$rel")"
+            cp -- "$unit" "$verify_dir/${rel%.in}"
+            unit="$verify_dir/${rel%.in}"
+        fi
+        verify_files+=("$unit")
+    done
+    if output="$(systemd-analyze verify "${verify_files[@]}" 2>&1)"; then
+        pass "user units and timers verify"
+    else
+        fail "systemd-analyze verify failed:"
+        printf '%s\n' "$output"
+    fi
+    rm -rf -- "$verify_dir"
 fi
 
 # ------------------------------------------------------------ system files --
