@@ -19,10 +19,14 @@ mkdir -p "$work/bin" "$work/state" "$work/home"
 
 # hyprctl stub: records every call; answers getoption in the real two-line
 # format ("int: N" plus "set: ...") with the repo's default gaps/border, and
-# repl with fake window addresses.
+# repl with fake window addresses. The rule file tracks set_enabled calls
+# like the real compositor (a reload re-registers the rule disabled), so
+# the is_enabled repl answer and the desync scenarios drive it directly.
 cat >"$work/bin/hyprctl" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$*" >>"$HYPRCTL_LOG"
+# Like the real hyprctl, every command needs a live instance.
+[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] || exit 1
 case "$1" in
     getoption)
         case "$2" in
@@ -32,8 +36,15 @@ case "$1" in
             *) printf 'no such option\n' ;;
         esac
         ;;
+    eval)
+        case "$2" in
+            *set_enabled\(true\)*) printf 'true\n' >"$HYPRCTL_RULE" ;;
+            *set_enabled\(false\)*) printf 'false\n' >"$HYPRCTL_RULE" ;;
+        esac
+        ;;
     repl)
         case "$2" in
+            *is_enabled*) cat "$HYPRCTL_RULE" 2>/dev/null || printf 'false\n' ;;
             *retiled*) printf '2\n' ;;
             *) printf '0x1,0x2\n' ;;
         esac
@@ -46,6 +57,7 @@ chmod +x "$work/bin/hyprctl"
 export PATH="$work/bin:$PATH"
 export STATE_DIR="$work/state"
 export HYPRCTL_LOG="$work/calls"
+export HYPRCTL_RULE="$work/rule"
 export HYPRLAND_INSTANCE_SIGNATURE="test-instance"
 export HOME="$work/home"
 
@@ -200,6 +212,75 @@ else
     fail "toggle did not turn the mode off"
 fi
 
+# --- desync and truly-on toggle (task 184) -----------------------------------
+# `hyprctl reload` re-registers the rule disabled while the state file
+# survives: one toggle must enable float mode — a file-only check takes the
+# disable path first (restores values already in effect, no visible change)
+# and needs a second press. The stub's rule file tracks set_enabled, so
+# writing "false" simulates the post-reload state.
+printf 'general:gaps_in\tint:5\n' >"$STATE_DIR/hypr-float.conf"
+printf 'false\n' >"$HYPRCTL_RULE"
+: >"$HYPRCTL_LOG"
+if run toggle >"$work/toggle.out" 2>&1; then
+    if grep -qF 'eval if HYPR_FLOAT_RULE then HYPR_FLOAT_RULE:set_enabled(true) end' "$HYPRCTL_LOG" &&
+        grep -q 'float mode enabled' "$work/toggle.out" &&
+        [[ $(cat "$HYPRCTL_RULE") == true ]]; then
+        pass "one toggle from a desynced state enables float mode"
+    else
+        fail "desync toggle: out=$(cat "$work/toggle.out") rule=$(cat "$HYPRCTL_RULE" 2>/dev/null) log=$(cat "$HYPRCTL_LOG")"
+    fi
+else
+    fail "desync toggle exited non-zero: $(cat "$work/toggle.out")"
+fi
+
+# truly on (state file plus the live rule enabled): one more toggle disables
+# and restores the captured value — the live check must not break the off path.
+: >"$HYPRCTL_LOG"
+if run toggle >"$work/toggle.out" 2>&1; then
+    if grep -qF 'eval if HYPR_FLOAT_RULE then HYPR_FLOAT_RULE:set_enabled(false) end' "$HYPRCTL_LOG" &&
+        grep -qF 'eval hl.config({ general = { gaps_in = 5 } })' "$HYPRCTL_LOG" &&
+        [[ ! -e $STATE_DIR/hypr-float.conf ]]; then
+        pass "one toggle from a truly-on state disables and restores"
+    else
+        fail "truly-on toggle: out=$(cat "$work/toggle.out") log=$(cat "$HYPRCTL_LOG")"
+    fi
+else
+    fail "truly-on toggle exited non-zero: $(cat "$work/toggle.out")"
+fi
+
+# is-on: exit status for the control center — state file plus the live rule.
+printf 'general:gaps_in\tint:5\n' >"$STATE_DIR/hypr-float.conf"
+printf 'true\n' >"$HYPRCTL_RULE"
+if run is-on >/dev/null 2>&1; then
+    pass "is-on exits 0 while the rule is enabled"
+else
+    fail "is-on failed while the rule is enabled"
+fi
+printf 'false\n' >"$HYPRCTL_RULE"
+if run is-on >/dev/null 2>&1; then
+    fail "is-on exited 0 after the rule was reset"
+else
+    pass "is-on exits 1 after a reload reset the rule"
+fi
+rm -f "$STATE_DIR/hypr-float.conf"
+if run is-on >/dev/null 2>&1; then
+    fail "is-on exited 0 without a state file"
+else
+    pass "is-on exits 1 without a state file"
+fi
+
+# status of a stale state file (rule reset, file survived): disabled plus
+# the stale note — never "enabled" from the file alone.
+printf 'general:gaps_in\tint:5\n' >"$STATE_DIR/hypr-float.conf"
+printf 'false\n' >"$HYPRCTL_RULE"
+stale="$(run status)"
+if [[ $stale == *'float mode: disabled'* && $stale == *'stale'* ]]; then
+    pass "status reports disabled while the state file is stale"
+else
+    fail "stale status: $stale"
+fi
+rm -f "$STATE_DIR/hypr-float.conf"
+
 # --- dry-run -----------------------------------------------------------------
 : >"$HYPRCTL_LOG"
 dry="$(run on --dry-run)"
@@ -247,13 +328,16 @@ else
     fi
 fi
 
-# status works without a session (state file only)
+# status never claims a mode the live rule does not carry: without a
+# session the live query fails (the stub refuses without an instance
+# signature, like the real hyprctl), so a surviving state file reports
+# disabled + stale instead of enabled.
 run on
 nostate="$(env -u HYPRLAND_INSTANCE_SIGNATURE "$HELPER" status)"
-if [[ $nostate == *'float mode: enabled'* ]]; then
-    pass "status works without a session"
+if [[ $nostate == *'float mode: disabled'* && $nostate == *'stale'* ]]; then
+    pass "status without a session reports the stale state file"
 else
-    fail "status needs a session: $nostate"
+    fail "no-session status: $nostate"
 fi
 run off
 

@@ -13,8 +13,9 @@
 -- The handle lives in a global because `hyprctl eval` shares this Lua
 -- state and only globals survive between evals. A config reload re-runs
 -- this file and resets the rule to disabled while the helper's state file
--- still says on; run `hypr-float.sh on` again (or restart) to resync --
--- `on` preserves the captured values and converts newly mapped windows.
+-- still says on; `hypr-float.sh on` (or `toggle` — its live rule check
+-- takes the enable path) resyncs in one action, preserving the captured
+-- values and converting newly mapped windows.
 --
 -- Minimize (081): SUPER+X tags the focused window `minimized` and moves
 -- it to special:minimized with follow = false; pressing it again restores

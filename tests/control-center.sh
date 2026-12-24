@@ -1416,10 +1416,12 @@ else
 fi
 
 # The Menu page's float-mode row follows the gamemode pattern: gated on the
-# helper, the label follows the state file hypr-float.sh keeps, the row calls
-# toggle.
+# helper, the label follows the helper's is-on (state file plus the live
+# rule), the row calls toggle. The stub answers is-on from the state file
+# the tests drive below.
 # shellcheck disable=SC2016 # the stub expands $* and the path at its runtime
-printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/float-calls"\n' "$stub" >"$stub/hypr-float.sh"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/float-calls"\ncase "$1" in\n    is-on) [ -e "%s/float-state/hypr-float.conf" ] && exit 0; exit 1 ;;\nesac\nexit 0\n' "$stub" "$stub" \
+    >"$stub/hypr-float.sh"
 chmod +x "$stub/hypr-float.sh"
 mkdir -p "$stub/float-state" "$stub/float-empty-bin"
 
@@ -1436,10 +1438,11 @@ rm -f "$stub/float-calls" "$stub/float-rows" "$stub/float-notes" "$stub/float-pi
     menu_page
 ) >/dev/null
 if grep -q 'Enable float mode' "$stub/float-rows" &&
-    ! grep -q 'Disable float mode' "$stub/float-rows"; then
-    pass "the Menu page offers float mode while it is off"
+    ! grep -q 'Disable float mode' "$stub/float-rows" &&
+    grep -qxF 'is-on' "$stub/float-calls"; then
+    pass "the Menu page offers float mode while it is off, asked of the helper"
 else
-    fail "float mode row (off state): $(cat "$stub/float-rows" 2>/dev/null)"
+    fail "float mode row (off state): rows=$(cat "$stub/float-rows" 2>/dev/null) calls=$(cat "$stub/float-calls" 2>/dev/null)"
 fi
 
 touch "$stub/float-state/hypr-float.conf"
@@ -1524,6 +1527,13 @@ for helper in dunstctl gamemode.sh rofimoji record.sh greeter.sh lid-handler.sh;
     printf '#!/bin/sh\nexit 0\n' >"$stub/$helper"
     chmod +x "$stub/$helper"
 done
+# The gamemode.sh stub also answers is-on for the Menu label row and logs
+# every call: no state file here (the tests drive feat-state), so is-on
+# exits 1 → "Enable game mode".
+# shellcheck disable=SC2016 # the stub expands $* and the path at its runtime
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/gamemode-calls"\ncase "$1" in is-on) exit 1 ;; esac\nexit 0\n' "$stub" \
+    >"$stub/gamemode.sh"
+chmod +x "$stub/gamemode.sh"
 
 # systemctl answers the four unit queries the page makes: the units exist,
 # battery-alert.service is enabled, psd and udiskie are not.
@@ -1587,8 +1597,9 @@ else
 fi
 
 # The Menu carries the four frequent quick toggles (task 181) and still none
-# of the other feature rows.
-rm -f "$stub/menu-rows-toggles"
+# of the other feature rows. The game-mode row must ask the helper (is-on),
+# not read the state file directly — the label follows the live state.
+rm -f "$stub/menu-rows-toggles" "$stub/gamemode-calls"
 (
     # shellcheck disable=SC2034 # read by the row labels
     REAL_HOME="$stub/feat-home"
@@ -1607,11 +1618,12 @@ for label in "Pause notifications" "Disable night light" \
     grep -qF -- "$label" <<<"$menu_rows" || missing=1
 done
 if ((missing == 0)) &&
+    grep -qxF 'is-on' "$stub/gamemode-calls" 2>/dev/null &&
     ! grep -Eq 'idle|OSD|emoji|screen recording|startup lock|lid handling|battery|RAM cache|automounting|workspaces' \
         <<<"$menu_rows"; then
     pass "the Menu carries the four quick toggles and no other feature rows"
 else
-    fail "menu quick toggles: $menu_rows"
+    fail "menu quick toggles: $menu_rows (gamemode calls: $(cat "$stub/gamemode-calls" 2>/dev/null))"
 fi
 
 # feature_state reads ENABLED=0 (absent = enabled), feature_flip stores the

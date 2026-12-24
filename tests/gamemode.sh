@@ -206,13 +206,15 @@ else
     fail "toggle: $(cat "$gm_work/gm.out")"
 fi
 
-# status shows the captured values while enabled
-out="$("$GM" status)"
+# status shows the captured values while the live options carry the mode
+# (the stub answers the config value, on, unless HYPRCTL_ANIM=0 says the
+# gamemode value the mode itself set).
+out="$(HYPRCTL_ANIM=0 "$GM" status)"
 if grep -q '^gamemode: enabled' <<<"$out" &&
     grep -q 'animations:enabled' <<<"$out"; then
-    pass "status lists the captured values while enabled"
+    pass "status lists the captured values while the mode is live-on"
 else
-    fail "status while enabled: $out"
+    fail "live status: $out"
 fi
 "$GM" off >/dev/null 2>&1
 
@@ -256,6 +258,45 @@ if HYPRCTL_ANIM=0 "$GM" toggle >"$gm_work/gm.out" 2>&1; then
     fi
 else
     fail "truly-on toggle exited non-zero: $(cat "$gm_work/gm.out")"
+fi
+
+# status reflects the live state (task 184): a surviving state file must not
+# claim the mode runs after a reload reset the options; the stale file gets
+# its own wording instead.
+printf '# stale capture\nanimations:enabled\tint:1\n' >"$gm_state_file"
+out="$("$GM" status)"
+if grep -q '^gamemode: disabled' <<<"$out" &&
+    grep -q 'stale' <<<"$out"; then
+    pass "status reports disabled while the state file is stale"
+else
+    fail "stale status: $out"
+fi
+out="$(HYPRCTL_ANIM=0 "$GM" status)"
+if grep -q '^gamemode: enabled' <<<"$out"; then
+    pass "status reports enabled while the options carry the mode"
+else
+    fail "live status after stale: $out"
+fi
+rm -f "$gm_state_file"
+
+# is-on: exit status for the control center — state file plus the live
+# options, the same condition the toggle disables against.
+printf '# capture\nanimations:enabled\tint:1\n' >"$gm_state_file"
+if HYPRCTL_ANIM=0 "$GM" is-on >/dev/null 2>&1; then
+    pass "is-on exits 0 while the options carry the mode"
+else
+    fail "is-on failed while the mode is live-on"
+fi
+if "$GM" is-on >/dev/null 2>&1; then
+    fail "is-on exited 0 after a reload reset the options"
+else
+    pass "is-on exits 1 after a reload reset the options"
+fi
+rm -f "$gm_state_file"
+if "$GM" is-on >/dev/null 2>&1; then
+    fail "is-on exited 0 without a state file"
+else
+    pass "is-on exits 1 without a state file"
 fi
 
 # --dry-run changes nothing

@@ -27,8 +27,11 @@
 # start menu and the window list), `off` stops it. Like the titlebar it is
 # optional — a missing binary or config file only warns.
 #
+# The toggle decides against the live rule, not just the state file (see
+# live_float_on), and `is-on` exposes that verdict for the control center.
+#
 # Usage:
-#   hypr-float.sh on|off|toggle|status [--dry-run]
+#   hypr-float.sh on|off|toggle|status|is-on [--dry-run]
 set -uo pipefail
 
 REAL_HOME="${HOME:?HOME is not set}"
@@ -91,15 +94,17 @@ COMMAND=""
 
 usage() {
     cat <<'EOF'
-Usage: hypr-float.sh <on|off|toggle|status> [--dry-run]
+Usage: hypr-float.sh <on|off|toggle|status|is-on> [--dry-run]
 
   on       capture the current values once, zero gaps and border, float
            existing tiled windows (keeping position and size), and let the
            hypr-float-all rule float new windows at 600x400 centered
   off      re-tile the windows this script floated, restore the captured
            values, and disable the rule (no-op when float mode is off)
-  toggle   on when off, off when on
+  toggle   on when off, off when on (decided on the live rule)
   status   show whether float mode is enabled and the captured values
+  is-on    exit 0 when the mode is live-on (state file + enabled rule);
+           for the control center row label, prints nothing
   --dry-run  print the hyprctl commands, change nothing
 EOF
 }
@@ -111,7 +116,7 @@ warn() { printf 'warning: %s\n' "$*" >&2; }
 
 while (($#)); do
     case "$1" in
-        on|off|toggle|status)
+        on|off|toggle|status|is-on)
             [[ -z $COMMAND ]] || die "only one command is allowed"
             COMMAND="$1"
             ;;
@@ -148,6 +153,24 @@ read_option() {
     first="$(sed -n '1p' <<<"$raw")"
     [[ -n $first ]] || return 1
     printf '%s:%s\n' "$(trim "${first%%:*}")" "$(trim "${first#*:}")"
+}
+
+# True when the hypr-float-all rule is enabled live. The named rule is the
+# mode's dedicated runtime state: `hyprctl reload` re-registers it disabled
+# (the config declares enabled = false) while the state file survives, so a
+# file-only toggle would disable first with no visible change and need a
+# second press. `hyprctl repl` prints the result via tostring() (eval
+# discards return values); surrounding quotes are stripped like every other
+# repl result the script parses. A nil handle (helper installed without the
+# config) evaluates to false, so the check degrades to "off".
+live_float_on() {
+    local raw
+    raw="$(hyprctl repl 'return HYPR_FLOAT_RULE ~= nil and HYPR_FLOAT_RULE:is_enabled()' 2>/dev/null)" || return 1
+    [[ -n $raw ]] || return 1
+    raw="${raw%\"}"
+    raw="${raw#\"}"
+    raw="$(trim "$raw")"
+    [[ $raw == true ]]
 }
 
 # raw type:value -> Lua literal; fails on unknown or malformed values.
@@ -291,7 +314,10 @@ enable_float() {
     capture_originals
 
     if [[ -f $STATE_FILE ]]; then
-        warn "float mode is already enabled; original values are preserved"
+        # True on both the re-enable path and the post-reload desync path
+        # (the state file survived while the rule was reset), so the
+        # wording must not claim the mode is actually running.
+        warn "float originals are already captured; they are preserved"
     else
         write_state || die "cannot write $STATE_FILE"
     fi
@@ -452,21 +478,30 @@ EOF
 show_status() {
     local key value count=0
 
-    if [[ -r $STATE_FILE ]]; then
-        printf 'float mode: enabled\n'
-        printf 'state: %s\n' "$STATE_FILE"
-        while IFS=$'\t' read -r key value; do
-            if [[ $key == floated ]]; then
-                count=$((count + 1))
-                continue
-            fi
-            printf '  %-24s %s\n' "$key" "$value"
-        done < <(read_state)
-        printf '  %-24s %d windows\n' floated "$count"
-    else
+    if [[ ! -r $STATE_FILE ]]; then
         printf 'float mode: disabled\n'
         printf 'state: %s (missing)\n' "$STATE_FILE"
+        return 0
     fi
+
+    # The state file only says the mode was enabled once; the live rule
+    # says whether it still is after a reload or a restart.
+    if ! live_float_on; then
+        printf 'float mode: disabled\n'
+        printf 'state: %s (stale; toggle resyncs)\n' "$STATE_FILE"
+        return 0
+    fi
+
+    printf 'float mode: enabled\n'
+    printf 'state: %s\n' "$STATE_FILE"
+    while IFS=$'\t' read -r key value; do
+        if [[ $key == floated ]]; then
+            count=$((count + 1))
+            continue
+        fi
+        printf '  %-24s %s\n' "$key" "$value"
+    done < <(read_state)
+    printf '  %-24s %d windows\n' floated "$count"
 }
 
 # --- companion bars: titlebar (082) and taskbar (083) ------------------------
@@ -545,11 +580,20 @@ case "$COMMAND" in
     on)     enable_float ;;
     off)    disable_float ;;
     toggle)
-        if [[ -r $STATE_FILE ]]; then
+        # The state file says float mode was enabled once; the live rule
+        # says whether it still is after a reload or a restart.
+        if [[ -r $STATE_FILE ]] && live_float_on; then
             disable_float
         else
             enable_float
         fi
+        ;;
+    is-on)
+        # Exit status only, for the control center row label: 0 when the
+        # mode is live-on (state file present and the rule enabled), the
+        # same condition the toggle disables against. Never dies outside
+        # a session — the label must render even when Hyprland is gone.
+        [[ -r $STATE_FILE ]] && live_float_on
         ;;
     status) show_status ;;
 esac

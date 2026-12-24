@@ -7,10 +7,11 @@
 # Enabling again never overwrites them, so `off` always restores the real
 # pre-gamemode values.
 # The toggle decides against the live options, not just the state file
-# (see live_gamemode_on).
+# (see live_gamemode_on); `is-on` exposes that verdict for the control
+# center.
 #
 # Usage:
-#   gamemode.sh on|off|toggle|status [--dry-run]
+#   gamemode.sh on|off|toggle|status|is-on [--dry-run]
 set -uo pipefail
 
 REAL_HOME="${HOME:?HOME is not set}"
@@ -41,13 +42,15 @@ COMMAND=""
 
 usage() {
     cat <<'EOF'
-Usage: gamemode.sh <on|off|toggle|status> [--dry-run]
+Usage: gamemode.sh <on|off|toggle|status|is-on> [--dry-run]
 
   on       capture the current values once, then disable animations,
            blur, shadows, rounding, and opacity
   off      restore the captured values (no-op when gamemode is off)
-  toggle   on when off, off when on
+  toggle   on when off, off when on (decided on the live options)
   status   show whether gamemode is enabled and the captured values
+  is-on    exit 0 when the mode is live-on (state file + live options);
+           for the control center row label, prints nothing
   --dry-run  print the hyprctl commands, change nothing
 EOF
 }
@@ -59,7 +62,7 @@ warn() { printf 'warning: %s\n' "$*" >&2; }
 
 while (($#)); do
     case "$1" in
-        on|off|toggle|status)
+        on|off|toggle|status|is-on)
             [[ -z $COMMAND ]] || die "only one command is allowed"
             COMMAND="$1"
             ;;
@@ -283,16 +286,26 @@ disable_gamemode() {
 show_status() {
     local key raw
 
-    if [[ -r $STATE_FILE ]]; then
-        printf 'gamemode: enabled\n'
-        printf 'state: %s\n' "$STATE_FILE"
-        while IFS=$'\t' read -r key raw; do
-            printf '  %-28s %s\n' "$key" "$raw"
-        done < <(read_state)
-    else
+    if [[ ! -r $STATE_FILE ]]; then
         printf 'gamemode: disabled\n'
         printf 'state: %s (missing)\n' "$STATE_FILE"
+        return 0
     fi
+
+    # The state file only says the mode was enabled once; the live options
+    # say whether it still is after a reload or a restart (same sentinel
+    # the toggle decides against).
+    if ! live_gamemode_on; then
+        printf 'gamemode: disabled\n'
+        printf 'state: %s (stale; toggle resyncs)\n' "$STATE_FILE"
+        return 0
+    fi
+
+    printf 'gamemode: enabled\n'
+    printf 'state: %s\n' "$STATE_FILE"
+    while IFS=$'\t' read -r key raw; do
+        printf '  %-28s %s\n' "$key" "$raw"
+    done < <(read_state)
 }
 
 case "$COMMAND" in
@@ -306,6 +319,14 @@ case "$COMMAND" in
         else
             enable_gamemode
         fi
+        ;;
+    is-on)
+        # Exit status only, for the control center row label: 0 when the
+        # mode is live-on (state file present and the live options carry
+        # the gamemode values), the same condition the toggle disables
+        # against. Never dies outside a session — the label must render
+        # even when Hyprland is gone.
+        [[ -r $STATE_FILE ]] && live_gamemode_on
         ;;
     status) show_status ;;
 esac

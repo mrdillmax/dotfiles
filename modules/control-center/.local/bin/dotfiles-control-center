@@ -807,21 +807,22 @@ idle_page() {
     done
 }
 
-# The state file exists only while game mode is on: gamemode.sh writes it on
-# enable and removes it on disable (its toggle keys off the same check), so
-# the row mirrors the file's existence.
+# The Menu rows follow the live state, not just the state file: after
+# `hyprctl reload` the options/rule reset while gamemode.conf and
+# hypr-float.conf survive, so a file-only label would claim a mode the
+# live options do not carry. Each helper exposes `is-on` (exit 0 = state
+# file present AND the live check passes — the same condition its toggle
+# disables against), keeping the sentinel parsing in one place.
 gamemode_label() {
-    if [[ -r $STATE_DIR/gamemode.conf ]]; then
+    if gamemode.sh is-on; then
         printf 'Disable game mode'
     else
         printf 'Enable game mode'
     fi
 }
 
-# The state file exists only while float mode is on: hypr-float.sh writes it
-# on enable and removes it on disable, exactly like gamemode.conf.
 float_label() {
-    if [[ -r $STATE_DIR/hypr-float.conf ]]; then
+    if hypr-float.sh is-on; then
         printf 'Disable float mode'
     else
         printf 'Enable float mode'
