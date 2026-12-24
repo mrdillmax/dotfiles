@@ -188,6 +188,7 @@ assets/               cursor themes, artwork
 - [Module reference](docs/modules.md) — what each module contains
 - [System configuration](docs/system.md) — the optional /etc files
 - [Architecture](docs/architecture.md) — how the pieces fit, and the make targets
+- [Authoring and mechanics](docs/authoring.md) — add modules, tests, migrations; repo mechanics
 - [Third-party licenses](THIRD_PARTY.md)
 
 MIT License. See [LICENSE](LICENSE).

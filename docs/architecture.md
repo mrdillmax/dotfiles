@@ -166,3 +166,4 @@ The user-facing entry points, which `make help` also lists:
 - [arch-install.md](arch-install.md) — install walkthrough
 - [docs/adr/](adr/) — the decisions behind each part
 - [tests/AGENTS.md](../tests/AGENTS.md) — test conventions and gotchas
+- [authoring.md](authoring.md) — how to add modules, tests, and migrations
