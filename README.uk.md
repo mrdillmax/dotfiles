@@ -166,6 +166,7 @@ configuration**). Кожен файл показується та підтвер
 ```
 install.sh            інсталятор: інтерактивне меню + --dry-run
 bootstrap.sh          передумови нової машини, далі інсталятор
+Makefile              цілі розробника: lint, test, check, audit, doctor
 lib/                  спільні функції інсталятора
 modules/<name>/       кожен модуль: module.conf + конфіги
 hosts/<host>/         для конкретного хоста: монітори, ввід, вигляд, середовище
@@ -173,6 +174,7 @@ profiles/gpu/         шаблони GPU-профілів (nvidia, amd, …)
 system/               опційні /etc-файли (меню → System configuration)
 packages/catalog.tsv  каталог пакетів
 scripts/              скрипти обслуговування: doctor, sync, dns-check, …
+hooks/                git-хук перед комітом (встановлює make hooks)
 migrations/           скрипти оновлення версій
 tests/                набір shell-тестів
 assets/               теми курсорів, графіка
@@ -183,6 +185,7 @@ assets/               теми курсорів, графіка
 - [Посібник встановлення Arch](docs/arch-install.uk.md) — від чистого диска до цього десктопа
 - [Довідник модулів](docs/modules.md) — що містить кожен модуль
 - [Системна конфігурація](docs/system.md) — опційні /etc-файли
+- [Концепції](docs/concepts.md) — профілі GPU та хоста, оновлення, відновлення
 - [Ліцензії сторонніх компонентів](THIRD_PARTY.md)
 
 Ліцензія MIT. Див. [LICENSE](LICENSE).

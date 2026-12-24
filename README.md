@@ -170,6 +170,7 @@ files are installed, and after the kernel step installs a new kernel.
 ```
 install.sh            installer: interactive menu, plus --dry-run
 bootstrap.sh          fresh-machine prerequisites, then the installer
+Makefile              developer targets: lint, test, check, audit, doctor
 lib/                  shared installer functions
 modules/<name>/       one module each: module.conf + config files
 hosts/<host>/         per-host: monitors, input, appearance, environment
@@ -177,6 +178,7 @@ profiles/gpu/         GPU profile templates (nvidia, amd, …)
 system/               opt-in /etc files (menu → System configuration)
 packages/catalog.tsv  the package catalog
 scripts/              maintenance scripts: doctor, sync, dns-check, …
+hooks/                git pre-commit hook (install: make hooks)
 migrations/           version-upgrade scripts
 tests/                shell test suite
 assets/               cursor themes, artwork
@@ -187,6 +189,7 @@ assets/               cursor themes, artwork
 - [Arch install guide](docs/arch-install.md) — from a blank disk to this desktop
 - [Module reference](docs/modules.md) — what each module contains
 - [System configuration](docs/system.md) — the optional /etc files
+- [Concepts](docs/concepts.md) — GPU profiles, host profiles, updates, backups
 - [Architecture](docs/architecture.md) — how the pieces fit, and the make targets
 - [Authoring and mechanics](docs/authoring.md) — add modules, tests, migrations; repo mechanics
 - [Third-party licenses](THIRD_PARTY.md)
