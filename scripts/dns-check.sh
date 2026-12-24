@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Read-only DNS chain check: resolv.conf -> Pi-hole -> unbound.
+# An unverifiable chain (missing dig/drill or systemctl) fails closed.
 # Exit code is nonzero when any FAIL is reported.
 set -uo pipefail
 

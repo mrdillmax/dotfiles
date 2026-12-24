@@ -19,9 +19,6 @@ source "$DOTFILES_DIR/lib/packages.sh"
 
 HOST_NAME="${HOST_NAME:-$(detect_host_type)}"
 GPU_PROFILE="${GPU_PROFILE:-$(detect_gpu_profile)}"
-# Read by select_categories/select_apps in lib/packages.sh.
-# shellcheck disable=SC2034
-ALL=0
 # shellcheck disable=SC2034
 ASSUME_YES=0
 

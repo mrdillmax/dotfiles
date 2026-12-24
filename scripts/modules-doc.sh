@@ -18,7 +18,7 @@ case "${1:-}" in
         ;;
 esac
 
-# Print one tab-separated row: description, packages, services, requires.
+# Print one tab-separated row: description, packages, services, requires, optional.
 read_conf() {
     bash -c '
         source "$1"
