@@ -40,6 +40,11 @@ if [[ $pages == *"Configuration"$'\n'Configs$'\n'"Install"* ]]; then
 else
     fail "main menu has no Configs tab after Configuration"
 fi
+if [[ $pages == *"Update"$'\n'Disks$'\n'Power* ]]; then
+    pass "the Disks tab sits between Update and Power"
+else
+    fail "main menu has no Disks tab between Update and Power"
+fi
 if ! declare -F apps_page >/dev/null || ! declare -F docker_page >/dev/null; then
     pass "apps_page and docker_page are removed"
 else
@@ -1512,11 +1517,12 @@ fi
 # --- Features page (task 105) --------------------------------------------------
 
 # The page list carries every top-level page (Features since task 105,
-# Configs since task 182).
-if [[ $(control_center_pages | wc -l) == 10 ]] &&
+# Configs since task 182, Disks since task 194).
+if [[ $(control_center_pages | wc -l) == 11 ]] &&
     grep -qx Features <<<"$(control_center_pages)" &&
-    grep -qx Configs <<<"$(control_center_pages)"; then
-    pass "the control center lists ten pages including Features and Configs"
+    grep -qx Configs <<<"$(control_center_pages)" &&
+    grep -qx Disks <<<"$(control_center_pages)"; then
+    pass "the control center lists eleven pages including Features, Configs and Disks"
 else
     fail "page list: $(control_center_pages | tr '\n' ' ')"
 fi
@@ -1814,6 +1820,194 @@ else
     fail "Features routing: state=$(cat "$stub/route-state/emoji.conf" 2>/dev/null) notes=$(cat "$stub/route-notes" 2>/dev/null)"
 fi
 
+# --- Disks page (task 194) ----------------------------------------------------
+
+# Fake disk tree: sda rotational with a by-id link, sdb rotational without
+# one, sdc non-rotational (excluded from the list). The sda model file
+# carries trailing spaces to prove the listing trims them. HDD_POWER_ROOT
+# prefixes the sysfs and by-id trees, as in the root helper.
+hdd_root="$stub/hdd-root"
+mkdir -p "$hdd_root/sys/block/sda/queue" "$hdd_root/sys/block/sda/device" \
+    "$hdd_root/sys/block/sdb/queue" "$hdd_root/sys/block/sdb/device" \
+    "$hdd_root/sys/block/sdc/queue" "$hdd_root/dev/disk/by-id"
+# The by-id links resolve through the device nodes, so the tree carries them
+# as empty files, as tests/hdd-power.sh does.
+: >"$hdd_root/dev/sda"
+: >"$hdd_root/dev/sdb"
+printf '1\n' >"$hdd_root/sys/block/sda/queue/rotational"
+printf 'Fake HDD 1   \n' >"$hdd_root/sys/block/sda/device/model"
+printf '1\n' >"$hdd_root/sys/block/sdb/queue/rotational"
+printf 'Fake HDD 2\n' >"$hdd_root/sys/block/sdb/device/model"
+printf '0\n' >"$hdd_root/sys/block/sdc/queue/rotational"
+ln -s ../../sda "$hdd_root/dev/disk/by-id/ata-Fake_HDD_1"
+
+# The stubs: hdparm answers nothing (the page only checks its presence), sudo
+# logs every invocation and answers status all in the verbatim hdparm -C
+# format, dunstify captures the notification text.
+printf '#!/bin/sh\nexit 0\n' >"$stub/hdparm"
+# shellcheck disable=SC2016 # the stub expands $* and %s at its own runtime
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/hdd-sudo-calls"\ncase "$*" in *"status all"*) printf "/dev/sda: standby\\n/dev/sdb: active/idle\\n" ;; esac\nexit 0\n' "$stub" >"$stub/sudo"
+# shellcheck disable=SC2016 # the stub expands $* and %s at its own runtime
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/hdd-notes"\n' "$stub" >"$stub/dunstify"
+chmod +x "$stub/hdparm" "$stub/sudo" "$stub/dunstify"
+
+# The page lists every rotational disk of the tree: model and device name in
+# one row, the non-rotational disk absent.
+rm -f "$stub/hdd-rows"
+(
+    export HDD_POWER_ROOT="$hdd_root"
+    # shellcheck disable=SC2329
+    pick_icon() { printf '%s\n' "$@" >"$stub/hdd-rows"; return 1; }
+    disks_page
+) >/dev/null
+hdd_rows="$(cat "$stub/hdd-rows" 2>/dev/null)"
+if grep -qF 'Fake HDD 1 (sda)' <<<"$hdd_rows" &&
+    grep -qF 'Fake HDD 2 (sdb)' <<<"$hdd_rows" &&
+    ! grep -q 'sdc' <<<"$hdd_rows"; then
+    pass "the Disks page lists rotational disks with model and device name"
+else
+    fail "Disks rows: $hdd_rows"
+fi
+
+# The Standby now row walks the listed drives through sudo -n: only sda has a
+# by-id link, so only its id is commanded and the skip counts into the
+# notification.
+rm -f "$stub/hdd-sudo-calls" "$stub/hdd-notes" "$stub/hdd-picked-standby"
+(
+    export HDD_POWER_ROOT="$hdd_root"
+    # shellcheck disable=SC2329
+    pick_icon() {
+        [[ -e $stub/hdd-picked-standby ]] && return 1
+        : >"$stub/hdd-picked-standby"
+        printf '%s\n' "Standby now"
+    }
+    disks_page
+) >/dev/null
+sudo_calls="$(cat "$stub/hdd-sudo-calls" 2>/dev/null)"
+if grep -qxF -- '-n /usr/local/sbin/dotfiles-hdd-power sleep ata-Fake_HDD_1' <<<"$sudo_calls" &&
+    grep -qF 'HDD standby: disks spun down (1 skipped, no drive id)' "$stub/hdd-notes" 2>/dev/null; then
+    pass "the Standby now row commands each drive id over sudo -n and notifies"
+else
+    fail "Standby now: calls=$sudo_calls notes=$(cat "$stub/hdd-notes" 2>/dev/null)"
+fi
+
+# The Power state row asks the helper for every disk and notifies the states.
+rm -f "$stub/hdd-sudo-calls" "$stub/hdd-notes" "$stub/hdd-picked-state"
+(
+    export HDD_POWER_ROOT="$hdd_root"
+    # shellcheck disable=SC2329
+    pick_icon() {
+        [[ -e $stub/hdd-picked-state ]] && return 1
+        : >"$stub/hdd-picked-state"
+        printf '%s\n' "Power state"
+    }
+    disks_page
+) >/dev/null
+sudo_calls="$(cat "$stub/hdd-sudo-calls" 2>/dev/null)"
+if grep -qxF -- '-n /usr/local/sbin/dotfiles-hdd-power status all' <<<"$sudo_calls" &&
+    grep -qF 'HDD power state: /dev/sda: standby; /dev/sdb: active/idle' "$stub/hdd-notes" 2>/dev/null; then
+    pass "the Power state row notifies the helper's states"
+else
+    fail "Power state: calls=$sudo_calls notes=$(cat "$stub/hdd-notes" 2>/dev/null)"
+fi
+
+# A failing helper call notifies its error text, exit code included.
+# shellcheck disable=SC2016 # the stub expands $* and %s at its own runtime
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/hdd-sudo-calls"\nprintf "sudo: a password is required\\n" >&2\nexit 1\n' "$stub" >"$stub/sudo"
+chmod +x "$stub/sudo"
+rm -f "$stub/hdd-sudo-calls" "$stub/hdd-notes" "$stub/hdd-picked-fail"
+(
+    export HDD_POWER_ROOT="$hdd_root"
+    # shellcheck disable=SC2329
+    pick_icon() {
+        [[ -e $stub/hdd-picked-fail ]] && return 1
+        : >"$stub/hdd-picked-fail"
+        printf '%s\n' "Standby now"
+    }
+    disks_page
+) >/dev/null
+if grep -qF 'HDD standby failed: ata-Fake_HDD_1: sudo: a password is required' "$stub/hdd-notes" 2>/dev/null; then
+    pass "a failing helper call notifies its error text"
+else
+    fail "standby failure: notes=$(cat "$stub/hdd-notes" 2>/dev/null)"
+fi
+
+# The Power state row notifies a failing query the same way.
+rm -f "$stub/hdd-sudo-calls" "$stub/hdd-notes" "$stub/hdd-picked-state-fail"
+(
+    export HDD_POWER_ROOT="$hdd_root"
+    # shellcheck disable=SC2329
+    pick_icon() {
+        [[ -e $stub/hdd-picked-state-fail ]] && return 1
+        : >"$stub/hdd-picked-state-fail"
+        printf '%s\n' "Power state"
+    }
+    disks_page
+) >/dev/null
+if grep -qF 'HDD power state failed: sudo: a password is required' "$stub/hdd-notes" 2>/dev/null; then
+    pass "the Power state row notifies a failing query with its error text"
+else
+    fail "power state failure: notes=$(cat "$stub/hdd-notes" 2>/dev/null)"
+fi
+
+# A tree whose disks carry no by-id link cannot be commanded: the standby row
+# says so instead of claiming success, and sudo is never invoked.
+mkdir -p "$stub/hdd-noid-root/sys/block/sda/queue"
+printf '1\n' >"$stub/hdd-noid-root/sys/block/sda/queue/rotational"
+rm -f "$stub/hdd-sudo-calls" "$stub/hdd-notes" "$stub/hdd-picked-noid"
+(
+    export HDD_POWER_ROOT="$stub/hdd-noid-root"
+    # shellcheck disable=SC2329
+    pick_icon() {
+        [[ -e $stub/hdd-picked-noid ]] && return 1
+        : >"$stub/hdd-picked-noid"
+        printf '%s\n' "Standby now"
+    }
+    disks_page
+) >/dev/null
+if grep -qF 'HDD standby skipped: no disk has a drive id' "$stub/hdd-notes" 2>/dev/null &&
+    [[ ! -s $stub/hdd-sudo-calls ]]; then
+    pass "standby without any drive id notifies the skip instead of success"
+else
+    fail "no-drive-id skip: notes=$(cat "$stub/hdd-notes" 2>/dev/null) calls=$(cat "$stub/hdd-sudo-calls" 2>/dev/null)"
+fi
+
+# The page hides without hdparm: an empty PATH leaves only shell builtins, and
+# the reason notifies instead of opening a pick.
+rm -f "$stub/hdd-notes" "$stub/hdd-rows-nohdparm"
+mkdir -p "$stub/hdd-empty-path"
+(
+    # shellcheck disable=SC2123 # deliberately a one-directory PATH
+    PATH="$stub/hdd-empty-path"
+    # shellcheck disable=SC2329
+    notify() { printf '%s\n' "$*"; }
+    # shellcheck disable=SC2329
+    pick_icon() { printf '%s\n' "$@" >"$stub/hdd-rows-nohdparm"; return 1; }
+    disks_page
+) >"$stub/hdd-hidden-out" 2>/dev/null
+if grep -qF 'hdparm is not installed' "$stub/hdd-hidden-out" 2>/dev/null &&
+    [[ ! -e $stub/hdd-rows-nohdparm ]]; then
+    pass "the Disks page hides without hdparm"
+else
+    fail "no-hdparm hiding: out=$(cat "$stub/hdd-hidden-out" 2>/dev/null)"
+fi
+
+# The page hides without a rotational disk: a missing sysfs tree lists
+# nothing and no pick opens.
+rm -f "$stub/hdd-notes" "$stub/hdd-rows-nodisk"
+(
+    export HDD_POWER_ROOT="$stub/hdd-no-such-root"
+    # shellcheck disable=SC2329
+    pick_icon() { printf '%s\n' "$@" >"$stub/hdd-rows-nodisk"; return 1; }
+    disks_page
+) >/dev/null
+if grep -qF 'No rotational disks' "$stub/hdd-notes" 2>/dev/null &&
+    [[ ! -e $stub/hdd-rows-nodisk ]]; then
+    pass "the Disks page hides without a rotational disk"
+else
+    fail "no-disk hiding: notes=$(cat "$stub/hdd-notes" 2>/dev/null)"
+fi
+
 # The main menu routes index 2 (the page after Menu) to features_page.
 rm -f "$stub/mm-route" "$stub/mm-picks"
 (
@@ -1833,6 +2027,27 @@ if [[ $(cat "$stub/mm-route" 2>/dev/null) == features ]]; then
     pass "the main menu routes index 2 to the Features page"
 else
     fail "main menu routing: $(cat "$stub/mm-route" 2>/dev/null)"
+fi
+
+# The main menu routes index 9 (Disks since task 194) to disks_page.
+rm -f "$stub/mm-route-disks" "$stub/mm-picks-disks"
+(
+    # shellcheck disable=SC2329
+    rofi_index() {
+        [[ -e $stub/mm-picks-disks ]] && return 1
+        : >"$stub/mm-picks-disks"
+        printf '9\n'
+    }
+    # shellcheck disable=SC2329
+    disks_page() { printf 'disks\n' >"$stub/mm-route-disks"; }
+    # shellcheck disable=SC2329
+    docs_page() { printf 'docs\n' >"$stub/mm-route-disks"; }
+    main_menu
+) >/dev/null
+if [[ $(cat "$stub/mm-route-disks" 2>/dev/null) == disks ]]; then
+    pass "the main menu routes index 9 to the Disks page"
+else
+    fail "main menu disks routing: $(cat "$stub/mm-route-disks" 2>/dev/null)"
 fi
 
 # --- Workspaces layout editor (task 113) --------------------------------------

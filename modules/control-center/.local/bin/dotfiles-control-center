@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Rofi control center for daily settings.
 #
-# Nine top-level pages: docs, menu, features, style, configuration, install,
-# uninstall, updates and power. Installation and updates run through
-# small helpers or a terminal, so this menu never edits the system silently.
+# Eleven top-level pages: docs, menu, features, style, configuration,
+# configs, install, uninstall, updates, disks and power. Installation and
+# updates run through small helpers or a terminal, so this menu never edits
+# the system silently.
 set -uo pipefail
 
 REAL_HOME="${HOME:?HOME is not set}"
@@ -3086,11 +3087,125 @@ power_page() {
     fi
 }
 
+# ------------------------------------------------------------------ disks ---
+
+# The root helper installed by the system stage; sudo allows only it
+# (docs/adr/0001-hdd-power-privilege-boundary.md).
+HDD_HELPER="/usr/local/sbin/dotfiles-hdd-power"
+
+# Rotational disks as "<base>\x1f<by-id>\x1f<model>" rows: the sysfs
+# rotational flag, the sysfs model attribute and by-id symlink resolution
+# only, so listing never issues a command that could wake a spinned-down
+# disk. The by-id column is the helper's drive identity; it stays empty when
+# no link exists. Fields are unit separators (0x1f): a tab is IFS whitespace,
+# so consecutive tabs would collapse the empty by-id field. HDD_POWER_ROOT
+# prefixes both trees for the tests, as in the helper.
+hdd_disk_list() {
+    local root="${HDD_POWER_ROOT:-/}" sys byid base link target model id
+    root="${root%/}"
+    sys="$root/sys/block"
+    byid="$root/dev/disk/by-id"
+    [[ -d $sys ]] || return 0
+    for base in "$sys"/sd*; do
+        base="${base##*/}"
+        [[ -r $sys/$base/queue/rotational ]] || continue
+        [[ $(<"$sys/$base/queue/rotational") == 1 ]] || continue
+        model=""
+        if [[ -r $sys/$base/device/model ]]; then
+            model="$(<"$sys/$base/device/model")"
+            model="${model#"${model%%[![:space:]]*}"}"
+            model="${model%"${model##*[![:space:]]}"}"
+        fi
+        id=""
+        for link in "$byid"/*; do
+            [[ -e $link ]] || continue
+            target="$(readlink -f -- "$link")"
+            [[ $target == "$root/dev/$base" ]] || continue
+            id="${link##*/}"
+            break
+        done
+        printf '%s\x1f%s\x1f%s\n' "$base" "$id" "$model"
+    done
+}
+
+# Spin every listed disk down now. The helper takes one drive id per call, so
+# sudo walks the list with one invocation per id; disks without a by-id link
+# cannot be commanded and count as skipped. The outcome, errors and skips
+# included, arrives as a notification, never a terminal.
+hdd_standby_now() {
+    local base id model out err="" rc=0 ran=0 skipped=0
+    while IFS=$'\x1f' read -r base id model; do
+        if [[ -z $id ]]; then
+            skipped=$((skipped + 1))
+            continue
+        fi
+        ran=$((ran + 1))
+        if ! out="$(sudo -n "$HDD_HELPER" sleep "$id" 2>&1)"; then
+            err+="${err:+; }$id: $out"
+            rc=1
+        fi
+    done
+    if ((rc)); then
+        notify "HDD standby failed: $err"
+    elif ((ran == 0)); then
+        notify "HDD standby skipped: no disk has a drive id"
+    elif ((skipped)); then
+        notify "HDD standby: disks spun down ($skipped skipped, no drive id)"
+    else
+        notify "HDD standby: disks spun down"
+    fi
+}
+
+# Query every disk's power mode through the helper and notify the answer;
+# hdparm -C names each device and its state, one line per disk.
+hdd_power_state() {
+    local out
+    if out="$(sudo -n "$HDD_HELPER" status all 2>&1)"; then
+        notify "HDD power state: ${out//$'\n'/; }"
+    else
+        notify "HDD power state failed: $out"
+    fi
+}
+
+disks_page() {
+    local choice rows base id model label
+    local -a specs=()
+    # The page needs a rotational disk to list and hdparm for the helper to
+    # run; without either it hides (wifi_page pattern).
+    if ! have hdparm; then
+        notify "hdparm is not installed"
+        return 0
+    fi
+    rows="$(hdd_disk_list)"
+    if [[ -z $rows ]]; then
+        notify "No rotational disks"
+        return 0
+    fi
+    while :; do
+        specs=()
+        while IFS=$'\x1f' read -r base id model; do
+            if [[ -n $model ]]; then
+                label="$model ($base)"
+            else
+                label="$base"
+            fi
+            specs+=($'\uf0a0|'"$label")
+        done <<<"$rows"
+        specs+=($'\uf186|Standby now' $'\uf05a|Power state')
+        # Disk rows list the drives; only the two action rows dispatch.
+        choice="$(pick_icon "Disks" "${specs[@]}")" || return 0
+        case "$choice" in
+            "Standby now") hdd_standby_now <<<"$rows" ;;
+            "Power state") hdd_power_state ;;
+        esac
+    done
+}
+
 # ------------------------------------------------------------- main menu ----
 
 # Main menu order. Icons line up with this list by index.
 control_center_pages() {
-    printf '%s\n' Docs Menu Features Style Configuration Configs Install Uninstall Update Power
+    printf '%s\n' Docs Menu Features Style Configuration Configs Install Uninstall Update Disks Power
 }
 
 main_menu() {
@@ -3098,7 +3213,7 @@ main_menu() {
     # Icon codepoints: older entries are raw PUA bytes, newer ones
     # $'\ufXXXX' escapes. Text round-trips mangle the raw bytes: change
     # them through python3 and add new icons in escape form.
-    local -a icons=($'' $'' $'\uf1de' $'' $'' $'\uf0ad' $'' $'' $'' $'')
+    local -a icons=($'' $'' $'\uf1de' $'' $'' $'\uf0ad' $'' $'' $'' $'\uf0a0' $'')
     local -a names=() rows=()
 
     mapfile -t names < <(control_center_pages)
@@ -3119,7 +3234,8 @@ main_menu() {
             6) install_page ;;
             7) uninstall_page ;;
             8) update_page ;;
-            9) power_page ;;
+            9) disks_page ;;
+            10) power_page ;;
             *) return 0 ;;
         esac
     done
@@ -3132,9 +3248,9 @@ case "${1:-}" in
 Usage: dotfiles-control-center [--wifi|--bluetooth]
 
 Opens the rofi control center: docs, menu, feature toggles, style,
-configuration, configs, install, uninstall, updates and power. --wifi and
---bluetooth open those pages directly, which is what the Waybar status
-modules do.
+configuration, configs, install, uninstall, updates, disks and power.
+--wifi and --bluetooth open those pages directly, which is what the Waybar
+status modules do.
 
 Esc closes the current page. When scripting, run the module scripts
 directly instead (nightlight.sh, idle-tune.sh, ...).
