@@ -1,6 +1,9 @@
 # shellcheck shell=bash
 # Interactive main menu. Every entry calls the lib/ action or the module script
-# directly, in the installer process, so there is no flag map to keep in sync.
+# directly, in the installer process, so there is no flag map to keep in sync;
+# the /etc entries are the exception — unless already root or in dry-run,
+# they re-run their stage under sudo in a fresh installer process. Reads
+# HOST_NAME, GPU_PROFILE and DRY_RUN from the installer environment.
 [[ -n ${_DOTFILES_MENU:-} ]] && return 0
 _DOTFILES_MENU=1
 

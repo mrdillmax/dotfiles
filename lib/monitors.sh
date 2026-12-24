@@ -1,5 +1,14 @@
 # shellcheck shell=bash
-# Monitor detection, layout selection and rendering.
+# Monitor detection, layout selection and rendering, plus the host-type and
+# GPU detection (battery/chassis, lspci) that install.sh, doctor.sh and the
+# sync scripts read.
+#
+# The layout source of truth is hosts/<host>/monitors.conf.sh; detection
+# (hyprctl inside a session, /sys/class/drm outside one) fills it in when it
+# is absent. A missing or invalid preset never fails the install: the 12
+# bindable workspace keys (WS_KEY_POOL) are split automatically and the
+# fallback is recorded. Rendering writes ~/.config/hypr/monitors.lua and
+# monitors.conf.sh.
 [[ -n ${_DOTFILES_MONITORS:-} ]] && return 0
 _DOTFILES_MONITORS=1
 

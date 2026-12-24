@@ -1,5 +1,13 @@
 # shellcheck shell=bash
 # Config version and ordered migrations.
+#
+# Runs migrations/NNN-*.sh in numeric order from the stored version
+# ($STATE_DIR/version; a pre-framework install with only STATE_FILE counts
+# as 0) up to the repo VERSION. Each migration runs in a subshell with the
+# installer globals exported; the stored version is written only after all
+# of them succeed, so a failure replays the pending set on the next run.
+# A stored version newer than the repo is left alone with a warning; a
+# dry-run lists the plan and executes nothing.
 [[ -n ${_DOTFILES_MIGRATE:-} ]] && return 0
 _DOTFILES_MIGRATE=1
 

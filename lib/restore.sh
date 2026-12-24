@@ -1,5 +1,13 @@
 # shellcheck shell=bash
 # Backup listing and manifest-driven restore. Never touches services.
+#
+# Backups live in ~/.dotfiles-backup (DOTFILES_BACKUP_DIR overrides), one
+# directory per date with a manifest.tsv. /etc rows restore only with
+# DO_SYSTEM and a separate confirmation, and only under sudo. A symlink at
+# the target is removed before the backup replaces it, and the current state
+# is backed up again before the restore writes anything. Also hosts the
+# pre-install snapper offer (maybe_create_snapshot), which never creates
+# snapper configs.
 [[ -n ${_DOTFILES_RESTORE:-} ]] && return 0
 _DOTFILES_RESTORE=1
 

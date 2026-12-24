@@ -1,5 +1,11 @@
 # shellcheck shell=bash
 # Package catalog selection, per-application picker and installation.
+#
+# Source of truth is packages/catalog.tsv; the host and GPU columns gate
+# every row, so a laptop-only or NVIDIA-only entry never appears on the
+# wrong machine. Non-interactive runs select nothing and install nothing.
+# spicetify-cli is installed by scripts/install-spicetify.sh, not by the
+# package manager.
 [[ -n ${_DOTFILES_PACKAGES:-} ]] && return 0
 _DOTFILES_PACKAGES=1
 

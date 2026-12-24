@@ -1,5 +1,10 @@
 # shellcheck shell=bash
 # Minimal TUI abstraction: gum -> whiptail -> dialog -> plain bash.
+#
+# Every prompt degrades in that order and answers through the same globals
+# (TUI_SELECTION, TUI_SELECTION_INDEXES, TUI_CHOICE, TUI_CHOICE_INDEX).
+# ASSUME_YES short-circuits confirm to yes and input to the default; with no
+# stdin terminal confirm answers no and the checklists select nothing.
 [[ -n ${_DOTFILES_TUI:-} ]] && return 0
 _DOTFILES_TUI=1
 

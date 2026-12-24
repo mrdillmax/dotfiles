@@ -1,5 +1,10 @@
 # shellcheck shell=bash
 # User services for the selected modules.
+#
+# enable_services reads each module's module.conf SERVICES list and enables
+# only units that exist on this machine. Interactive runs offer a checklist;
+# a non-interactive run enables nothing unless MODULES_ARG names modules,
+# whose services are then enabled without further prompts.
 [[ -n ${_DOTFILES_SERVICES:-} ]] && return 0
 _DOTFILES_SERVICES=1
 

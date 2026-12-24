@@ -1,5 +1,12 @@
 # shellcheck shell=bash
-# Secret scanner used by scripts/audit.sh.
+# Secret scanner and forbidden-path checks shared by scripts/audit.sh,
+# scripts/doctor.sh, scripts/sync.sh and hooks/pre-commit.
+#
+# Two scan modes walk the same SECRET_PATTERNS: scan_secrets over the
+# working tree, scan_staged_secrets over the git index. Both exclude this
+# file, scripts/audit.sh, hooks/pre-commit and the sudoers drop-ins (their
+# syntax would match the patterns); secret_files lists the working-tree
+# scan's additional exclusions.
 [[ -n ${_DOTFILES_SECRETS:-} ]] && return 0
 _DOTFILES_SECRETS=1
 

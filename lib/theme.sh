@@ -1,5 +1,10 @@
 # shellcheck shell=bash
 # Wallpaper-driven colour generation (matugen).
+#
+# Inputs: the wallpaper path (~/.config/hypr/wallpaper.path, falling back to
+# the image line of colors.lua) and an optional source-colour index in the
+# dotfiles state file (theme.conf). Missing inputs warn and skip; they never
+# abort the install. After a real generation waybar receives SIGUSR2.
 [[ -n ${_DOTFILES_THEME:-} ]] && return 0
 _DOTFILES_THEME=1
 

@@ -1,5 +1,9 @@
 # shellcheck shell=bash
 # Desktop database and default-application refresh.
+#
+# Rebuilds the MIME/app caches (update-desktop-database, kbuildsycoca6) and
+# assigns mpv to the video MIME types when the user has no default yet.
+# Reads REAL_HOME; a dry-run returns without touching anything.
 [[ -n ${_DOTFILES_DESKTOP:-} ]] && return 0
 _DOTFILES_DESKTOP=1
 
