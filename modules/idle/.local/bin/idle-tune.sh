@@ -10,6 +10,11 @@
 # ~/.local/state/dotfiles/idle.conf; the generated file is
 # ~/.config/hypr/hypridle.conf (the previous file is backed up first).
 #
+# Idle on/off is a marker file, not a setting: ~/.local/state/dotfiles/idle-
+# disabled present = disabled, absent = enabled. The repo's hypridle unit
+# gates on it (ConditionPathExists=!<marker>), so a disabled idle stays off
+# across a login without anything consulting this script at boot.
+#
 # Usage:
 #   idle-tune.sh apply [--profile auto|battery|ac]
 #   idle-tune.sh set --battery-dim 150 --battery-lock 300 ...
@@ -22,6 +27,7 @@ set -uo pipefail
 REAL_HOME="${HOME:?HOME is not set}"
 STATE_DIR="${XDG_STATE_HOME:-$REAL_HOME/.local/state}/dotfiles"
 STATE_FILE="$STATE_DIR/idle.conf"
+MARKER_FILE="$STATE_DIR/idle-disabled"
 BACKUP_DIR="$STATE_DIR/idle-backup"
 CONFIG="${XDG_CONFIG_HOME:-$REAL_HOME/.config}/hypr/hypridle.conf"
 
@@ -33,7 +39,6 @@ AC_DIM=300
 AC_LOCK=600
 AC_OFF=660
 AC_SUSPEND=1800
-ENABLED=1
 
 DRY_RUN=0
 COMMAND=""
@@ -85,7 +90,7 @@ load_state() {
         [[ -z $key || $key == \#* ]] && continue
         case "$key" in
             BATTERY_DIM|BATTERY_LOCK|BATTERY_OFF|BATTERY_SUSPEND|\
-            AC_DIM|AC_LOCK|AC_OFF|AC_SUSPEND|ENABLED)
+            AC_DIM|AC_LOCK|AC_OFF|AC_SUSPEND)
                 # Values given on the command line win over the stored state.
                 if [[ -n ${CLI_OVERRIDE[$key]:-} ]]; then
                     continue
@@ -96,6 +101,10 @@ load_state() {
                     warn "ignoring invalid $key=$value in $STATE_FILE"
                 fi
                 ;;
+            # Legacy key from before the marker file: the marker is the only
+            # source of truth, so drop it silently — existing state files
+            # carry it and a warning on every load would be noise.
+            ENABLED) ;;
             *) warn "ignoring unknown key $key in $STATE_FILE" ;;
         esac
     done <"$STATE_FILE"
@@ -121,7 +130,6 @@ write_state() {
         printf 'AC_LOCK=%s\n' "$AC_LOCK"
         printf 'AC_OFF=%s\n' "$AC_OFF"
         printf 'AC_SUSPEND=%s\n' "$AC_SUSPEND"
-        printf 'ENABLED=%s\n' "$ENABLED"
     } >"$tmp"
     chmod 0600 "$tmp"
     mv -f -- "$tmp" "$STATE_FILE"
@@ -364,13 +372,14 @@ configure_interactive() {
 }
 
 show_status() {
-    local power stored_profile
+    local power stored_profile enabled=1
 
     load_state
     power="$(detect_power)"
+    is_disabled && enabled=0
 
     printf 'power: %s\n' "$power"
-    printf 'enabled: %s\n' "$ENABLED"
+    printf 'enabled: %s\n' "$enabled"
     printf 'state: %s\n' "$STATE_FILE"
     stored_profile=""
     if [[ -r $CONFIG ]]; then
@@ -391,60 +400,105 @@ is_running() {
     pgrep -x hypridle >/dev/null 2>&1
 }
 
+# The marker file is the only source of truth for idle on/off: present =
+# disabled, absent = enabled. The repo's hypridle unit gates its start on it,
+# so a disabled idle stays off across a login without anything else reading
+# the state.
+is_disabled() {
+    [[ -e $MARKER_FILE ]]
+}
+
+# Stops and disables the unit and verifies the daemon is gone. With no unit
+# installed, kills the directly-run process instead. Returns non-zero on any
+# failure so the caller can roll the marker back.
+disable_unit() {
+    if service_unit_exists; then
+        systemctl --user disable --now hypridle.service >/dev/null 2>&1 || return 1
+        # The unit must be inactive and the process gone; a failed condition
+        # leaves it inactive, so is-active is the unit-side half of the check.
+        if systemctl --user is-active --quiet hypridle.service 2>/dev/null; then
+            return 1
+        fi
+    elif is_running; then
+        pkill -x hypridle 2>/dev/null || true
+        # pkill is asynchronous: give the daemon a bounded moment to exit
+        # (same wait-loop as the Waybar restart in lib/install.sh), so a
+        # still-tearing-down daemon does not fail the gone-check and roll
+        # the marker back.
+        for _ in {1..20}; do
+            is_running || break
+            sleep 0.1
+        done
+    fi
+    ! is_running
+}
+
 set_enabled() {
-    local value="$1"
+    local value="$1" existed=0
 
     load_state
-    ENABLED="$value"
-    write_state
 
-    if service_unit_exists; then
-        if ((DRY_RUN)); then
-            if [[ $value == 1 ]]; then
+    if ((DRY_RUN)); then
+        if [[ $value == 1 ]]; then
+            info "[dry-run] would remove $MARKER_FILE"
+            if service_unit_exists; then
                 info "[dry-run] systemctl --user enable --now hypridle.service"
             else
-                info "[dry-run] systemctl --user disable --now hypridle.service"
+                info "[dry-run] would start hypridle"
             fi
-        elif [[ $value == 1 ]]; then
-            if systemctl --user enable --now hypridle.service; then
-                ok "hypridle service enabled and started"
-            else
-                warn "could not enable or start hypridle.service"
-            fi
-        elif systemctl --user disable --now hypridle.service; then
-            ok "hypridle service disabled and stopped"
         else
-            warn "could not disable or stop hypridle.service"
+            info "[dry-run] would create $MARKER_FILE"
+            if service_unit_exists; then
+                info "[dry-run] systemctl --user disable --now hypridle.service"
+            else
+                info "[dry-run] would stop hypridle"
+            fi
         fi
         return 0
     fi
 
-    if [[ $value == 1 ]]; then
-        if is_running; then
-            ok "hypridle is already running"
-        elif ((DRY_RUN)); then
-            info "[dry-run] would start hypridle"
-        elif command -v hypridle >/dev/null 2>&1; then
-            setsid hypridle >/dev/null 2>&1 &
-            ok "hypridle started"
-        else
-            warn "hypridle is not installed"
+    [[ -e $MARKER_FILE ]] && existed=1
+
+    if [[ $value == 0 ]]; then
+        # Marker first: even when the unit step fails, the state on disk
+        # already says disabled; a failure rolls it back before reporting.
+        mkdir -p -- "$STATE_DIR"
+        : >"$MARKER_FILE"
+
+        if ! disable_unit; then
+            # Never claim disabled while the daemon runs: restore the marker
+            # and report the error.
+            ((existed)) || rm -f -- "$MARKER_FILE"
+            die "could not disable hypridle; idle state restored"
         fi
+        ok "hypridle service disabled and stopped"
+        return 0
+    fi
+
+    rm -f -- "$MARKER_FILE"
+
+    if service_unit_exists; then
+        if systemctl --user enable --now hypridle.service >/dev/null 2>&1; then
+            ok "hypridle service enabled and started"
+        else
+            warn "could not enable or start hypridle.service"
+        fi
+        return 0
+    fi
+
+    if is_running; then
+        ok "hypridle is already running"
+    elif command -v hypridle >/dev/null 2>&1; then
+        setsid hypridle >/dev/null 2>&1 &
+        ok "hypridle started"
     else
-        if ((DRY_RUN)); then
-            info "[dry-run] would stop hypridle"
-        elif is_running; then
-            pkill -x hypridle 2>/dev/null || true
-            ok "hypridle stopped"
-        else
-            ok "hypridle is already stopped"
-        fi
+        warn "hypridle is not installed"
     fi
 }
 
 run_autostart() {
     load_state
-    if [[ $ENABLED != 1 ]]; then
+    if is_disabled; then
         info "idle is disabled; not starting hypridle"
         return 0
     fi
@@ -524,7 +578,7 @@ case "$COMMAND" in
         set_enabled 0
         ;;
     toggle)
-        if [[ $ENABLED == 1 ]]; then set_enabled 0; else set_enabled 1; fi
+        if is_disabled; then set_enabled 1; else set_enabled 0; fi
         ;;
     run)
         run_autostart

@@ -16,6 +16,18 @@ source — battery or AC. _Avoid_: idle config, idle settings
 One of the four timeout-driven actions the idle daemon takes as inactivity
 grows: dim, lock, screen-off, suspend. _Avoid_: idle step, listener
 
+**State-file marker**:
+A file under the dotfiles state directory whose presence alone carries state —
+here `idle-disabled`: present = idle disabled, absent = enabled. The unit gate
+and every reader consult the same file, so they cannot disagree.
+_Avoid_: flag file, toggle file
+
+**Gated unit**:
+A systemd unit whose start is conditioned on a state-file marker
+(`ConditionPathExists=!<marker>`), so systemd itself skips it while the feature
+is disabled and nothing has to consult the state at login.
+_Avoid_: conditional unit
+
 ### HDD power
 
 **HDD**:

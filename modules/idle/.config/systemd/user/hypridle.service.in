@@ -1,0 +1,28 @@
+# hypridle — the repo unit shadows the hypridle package unit: install renders
+# this file into ~/.config/systemd/user/, which systemd searches before
+# /usr/lib/systemd/user/ (first match wins), so the idle-disabled marker can
+# gate startup. The marker is the only source of truth for idle on/off
+# (managed by idle-tune.sh): absent = run, present = skip. A failed condition
+# skips the unit without marking it failed and without restarting it.
+#
+# One-time manual migration from a checkout that shipped no unit of its own
+# (re-points the .wants symlink from the package unit to this one):
+#   systemctl --user disable hypridle.service
+#   systemctl --user daemon-reload
+#   systemctl --user enable hypridle.service
+#   systemctl --user start hypridle.service   # only if idle was enabled
+[Unit]
+Description=Hyprland's idle daemon
+Documentation=https://wiki.hyprland.org/Hypr-Ecosystem/hypridle
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+ConditionPathExists=!@STATE_DIR@/idle-disabled
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/hypridle
+Restart=on-failure
+
+[Install]
+WantedBy=graphical-session.target

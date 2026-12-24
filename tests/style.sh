@@ -38,6 +38,7 @@ CONFIGS=(
     modules/rofi/.config/rofi/powermenu.rasi
     modules/idle/.config/hypr/hypridle.conf.in
     modules/idle/.config/hypr/hyprlock.conf.in
+    modules/idle/.config/systemd/user/hypridle.service.in
     modules/fish/.config/fish/config.fish
     modules/matugen/.config/matugen/config.toml.in
     modules/matugen/.config/matugen/templates/hyprlock.conf

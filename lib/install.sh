@@ -295,6 +295,9 @@ render_template() {
     fi
 
     content="${content//@HOME@/$REAL_HOME}"
+    # The dotfiles state directory, matching install.sh's STATE_DIR: idle-tune
+    # markers and the hypridle unit gate resolve here.
+    content="${content//@STATE_DIR@/${XDG_STATE_HOME:-$REAL_HOME/.local/state}/dotfiles}"
     # ${var//pat/$(cmd)} evaluates $(cmd) even when the pattern matches nothing.
     if [[ $content == *@OBSIDIAN_VAULT@* ]]; then
         content="${content//@OBSIDIAN_VAULT@/$(obsidian_vault)}"

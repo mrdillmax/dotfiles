@@ -27,6 +27,7 @@ case "$*" in
         ;;
     *is-enabled*) [[ ${SERVICE_ENABLED:-1} == 1 ]] ;;
     *is-active*)  [[ ${SERVICE_ACTIVE:-1} == 1 ]] ;;
+    *disable*)    [[ ${DISABLE_FAIL:-0} != 1 ]] ;;
     *) exit 0 ;;
 esac
 SYSTEMCTL
@@ -130,26 +131,128 @@ else
     fail "the idle module does not enable hypridle.service: '$services'"
 fi
 
+# The marker is the only source of truth for idle on/off: present = disabled,
+# absent = enabled. The unit gate and every command below key off it.
+MARKER="$XDG_STATE_HOME/dotfiles/idle-disabled"
+marker_state() { [[ -e $MARKER ]] && echo present || echo absent; }
+
 : >"$SYSTEMCTL_LOG"
+rm -f "$MARKER"
 SERVICE_ENABLED=0 run_idle enable
 if grep -q -- '--user enable --now hypridle.service' "$SYSTEMCTL_LOG" &&
-    grep -qx 'ENABLED=1' "$XDG_STATE_HOME/dotfiles/idle.conf"; then
-    pass "enable starts the user service"
+    [[ ! -e $MARKER ]]; then
+    pass "enable removes the marker and starts the user service"
 else
-    fail "enable did not start the service: $(cat "$SYSTEMCTL_LOG")"
+    fail "enable did not start the service: log=$(cat "$SYSTEMCTL_LOG") marker=$(marker_state)"
+fi
+
+# The stored state keeps the timer values only; the enabled flag is gone.
+run_idle set --battery-dim 120
+if grep -q '^BATTERY_DIM=120' "$XDG_STATE_HOME/dotfiles/idle.conf" &&
+    ! grep -q '^ENABLED=' "$XDG_STATE_HOME/dotfiles/idle.conf"; then
+    pass "the stored state carries timers only, no enabled flag"
+else
+    fail "state file: $(cat "$XDG_STATE_HOME/dotfiles/idle.conf")"
 fi
 
 : >"$SYSTEMCTL_LOG"
-SERVICE_ENABLED=1 run_idle disable
+SERVICE_ACTIVE=0 PGREP_EXIT=1 run_idle disable
 if grep -q -- '--user disable --now hypridle.service' "$SYSTEMCTL_LOG" &&
-    grep -qx 'ENABLED=0' "$XDG_STATE_HOME/dotfiles/idle.conf"; then
-    pass "disable stops the user service"
+    [[ -e $MARKER ]]; then
+    pass "disable creates the marker and stops the user service"
 else
-    fail "disable did not stop the service: $(cat "$SYSTEMCTL_LOG")"
+    fail "disable did not stop the service: log=$(cat "$SYSTEMCTL_LOG") marker=$(marker_state)"
 fi
 
-# Re-enable for the autostart checks below.
-SERVICE_ENABLED=0 run_idle enable
+# A failed disable must never claim success: the marker rolls back and the
+# error is reported (a failed unit stop here exits 1).
+rm -f "$MARKER"
+out="$(DISABLE_FAIL=1 SERVICE_ACTIVE=0 PGREP_EXIT=1 "$SCRIPT" disable 2>&1)"; rc=$?
+if ((rc != 0)) && [[ ! -e $MARKER ]] && [[ $out == *'could not disable'* ]]; then
+    pass "a failed disable rolls the marker back and reports an error"
+else
+    fail "failed disable leaked state: rc=$rc marker=$(marker_state) out=[$out]"
+fi
+
+# Same rollback when the stop command succeeds but the unit stays active.
+rm -f "$MARKER"
+out="$(SERVICE_ACTIVE=1 PGREP_EXIT=1 "$SCRIPT" disable 2>&1)"; rc=$?
+if ((rc != 0)) && [[ ! -e $MARKER ]] && [[ $out == *'could not disable'* ]]; then
+    pass "a still-active unit rolls the marker back"
+else
+    fail "still-active disable leaked state: rc=$rc marker=$(marker_state) out=[$out]"
+fi
+
+# The manual guard stays a no-op while the marker is present.
+rm -f "$MARKER"
+touch "$MARKER"
+: >"$SYSTEMCTL_LOG"
+run_idle run
+if [[ ! -s $SYSTEMCTL_LOG ]]; then
+    pass "run is a no-op while the marker is present"
+else
+    fail "run touched idle while disabled: $(cat "$SYSTEMCTL_LOG")"
+fi
+
+# Toggle flips through the marker, matching the unit gate.
+touch "$MARKER"
+: >"$SYSTEMCTL_LOG"
+SERVICE_ENABLED=0 run_idle toggle
+if [[ ! -e $MARKER ]] &&
+    grep -q -- '--user enable --now hypridle.service' "$SYSTEMCTL_LOG"; then
+    pass "toggle enables when the marker is present"
+else
+    fail "toggle did not enable: log=$(cat "$SYSTEMCTL_LOG") marker=$(marker_state)"
+fi
+
+# Status reads the marker, not the state file.
+rm -f "$MARKER"
+out="$("$SCRIPT" status 2>&1)"
+[[ $out == *'enabled: 1'* ]] || fail "status with no marker: $out"
+touch "$MARKER"
+out="$("$SCRIPT" status 2>&1)"
+[[ $out == *'enabled: 0'* ]] || fail "status with marker: $out"
+rm -f "$MARKER"
+
+# --- rendered unit -----------------------------------------------------------
+
+# The repo unit shadows the package unit and gates startup on the marker;
+# everything else mirrors /usr/lib/systemd/user/hypridle.service.
+UNIT="$ROOT/modules/idle/.config/systemd/user/hypridle.service.in"
+if grep -q 'ConditionPathExists=!@STATE_DIR@/idle-disabled' "$UNIT" &&
+    grep -q 'ExecStart=/usr/bin/hypridle' "$UNIT" &&
+    grep -q 'Restart=on-failure' "$UNIT" &&
+    grep -q 'ConditionEnvironment=WAYLAND_DISPLAY' "$UNIT" &&
+    grep -q 'PartOf=graphical-session.target' "$UNIT" &&
+    grep -q 'After=graphical-session.target' "$UNIT" &&
+    grep -q 'WantedBy=graphical-session.target' "$UNIT"; then
+    pass "the unit template mirrors the package unit and gates on the marker"
+else
+    fail "unit template: $(grep -E 'ExecStart|Restart|Condition|PartOf|After|WantedBy' "$UNIT" | tr '\n' ';')"
+fi
+
+# The install renders the template: @STATE_DIR@ resolves to the state
+# directory the marker lives in, so the gate watches the same file.
+rendered_unit="$work/home/.config/systemd/user/hypridle.service"
+(
+    export DOTFILES_DIR="$ROOT" REAL_HOME="$HOME"
+    export STATE_FILE="$work/managed.tsv" BACKUP_DIR="$work/backup"
+    export VERBOSE=0 ASSUME_YES=1 DRY_RUN=0 UI_FONT="TestFont"
+    export CURSOR_THEME="" CURSOR_SIZE="" CONTROL_CENTER_BIND="" UI_SIZE=""
+    export MONO_FONT="" MONO_SIZE="" ICON_THEME="" GTK_THEME=""
+    export QT_UI_FONT5="" QT_UI_FONT6="" QT_MONO_FONT5="" QT_MONO_FONT6=""
+    export TERMINAL_APP="" TERMINAL_SERVICE=""
+    # shellcheck source=/dev/null
+    source "$ROOT/lib/common.sh"
+    # shellcheck source=/dev/null
+    source "$ROOT/lib/install.sh"
+    render_template "$UNIT" "$rendered_unit"
+) >/dev/null 2>&1
+if grep -q "ConditionPathExists=!$XDG_STATE_HOME/dotfiles/idle-disabled" "$rendered_unit"; then
+    pass "the rendered unit gates on the resolved state directory"
+else
+    fail "rendered unit: $(grep ConditionPathExists "$rendered_unit" 2>/dev/null || echo 'not rendered')"
+fi
 
 : >"$SYSTEMCTL_LOG"
 rm -f "$work/direct-hypridle"
