@@ -215,31 +215,32 @@ User commands (Ukrainian):
 Run steps 1–8 without stopping except for interview questions, plan
 approval, and real blockers (block waiting tasks via
 `scripts/task-move.sh blocked --title <t> --notes <what it waits for>`,
-and never start a second task):
+and never start a second task). Skills named in the steps are optional
+helpers: if one is unavailable, do the step directly; this file wins on
+any conflict.
 
 1. Take the named task or the first file in `.tasks/todo/`; move it to
    `doing/` with `scripts/task-move.sh doing --title <t>`.
-2. **Interview** (`grilling`): explore the repo through Find subagents
-   first, then ask only what the repo cannot answer (observable behavior
-   over vague words); record answers in `notes:`.
-3. **Plan**: write subtasks in the task file (one file or behavior each).
-   If scope outgrows one session, move remaining parts into new task files
-   in `.tasks/todo/` and keep only the first focused slice here. Wait
-   for design confirmation before editing anything except `notes:`, and
-   create no separate plan/design files in the repo.
-4. Implement subtasks in the existing style using the smallest change
-   (existing helper first, standard tool second, new code last). Leave
-   pre-existing dead code untouched and mention it; remove only what your
-   change made unused; ask when unclear. Fixes you discover but the task
-   did not ask for: record them in the task's `notes:` and, when they are
-   actionable work, add a `.tasks/todo/` task file; the diff ships what
-   the task asked for.
+2. **Interview** until scope and acceptance criteria are clear
+   (`@grill-with-docs`): explore the repo through Find subagents first,
+   then ask only what the repo cannot answer; record answers in `notes:`.
+3. **Plan** (`@to-spec`; multi-area work: `@to-tickets`): write subtasks
+   in the task file (one file or behavior each). If scope outgrows one
+   session, move remaining parts into new task files in `.tasks/todo/`
+   and keep only the first focused slice here. Wait for design
+   confirmation before editing anything except `notes:`, and create no
+   separate plan/design files in the repo.
+4. Implement (`@implement`), test-first where testing conventions apply.
+   Fixes you discover but the task did not ask for: record them in the
+   task's `notes:` and, when they are actionable work, add a
+   `.tasks/todo/` task file; the diff ships what the task asked for.
 5. Run `make lint` and matching tests (`make check` across multiple areas).
-6. Run `code-review` on the diff, fix findings, and commit in English. An
-   empty diff (changes only in git-ignored files) skips the review agents:
-   verify the change against its sources and record it in `notes:`. If a
-   review subagent never reports, review inline against the same criteria
-   and record that in `notes:`.
+6. Review (`code-review`), fix findings, then commit in English — never
+   commit before review, even if a skill says to. An empty diff (changes
+   only in git-ignored files) skips the review agents: verify the change
+   against its sources and record it in `notes:`. If a review subagent
+   never reports, review inline against the same criteria and record
+   that in `notes:`.
 7. Move to `unverified/` (`docs/agents/task-files.md`):
    `scripts/task-move.sh unverified --title <t> --commit <hash> --files <paths> --check <text>`.
 8. Stop and report in Ukrainian: changed files, checks run, and what the
